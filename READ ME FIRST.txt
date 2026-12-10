@@ -1,0 +1,28 @@
+CANOPY — SPATIAL CANVAS FILE MANAGER FOR macOS
+===============================================
+
+1. INSTALL
+   Drag "Canopy.app" onto the "Applications" folder shortcut in this window,
+   then launch Canopy from /Applications or Spotlight.
+
+2. PERMISSIONS (FIRST LAUNCH)
+   When you open Desktop, Documents, Downloads, or external drives
+   for the first time, click "Allow" on the macOS folder access prompt.
+   For zero prompts across all drives, grant Canopy "Full Disk Access" in:
+   System Settings -> Privacy & Security -> Full Disk Access.
+
+3. KEYBOARD SHORTCUTS & WORKFLOW
+   - Click any folder row       Open subfolder as a connected child card on the canvas
+   - Double-click any file      Open in default macOS app (Premiere Pro, IINA, Preview, etc.)
+   - Spacebar                   Toggle native macOS Quick Look preview
+   - Drag rows between cards    Move files/folders (hold Option/Alt while dragging to Copy)
+   - Cmd + Drag any row         Native macOS drag straight into Premiere Pro, IINA, or Finder
+   - Drop from Finder onto app  Folders open on the canvas; files land in The Shelf
+   - Drag rows to The Shelf     Stage files from multiple folders/drives & batch Move/Copy
+   - Two-finger scroll / drag   Pan infinite blueprint canvas (Pinch or Cmd + / - to zoom)
+   - Cmd + F                    Instant search across open canvas + offline external HDD index
+   - Cmd + Shift + N            Create New Folder in active card
+   - Return / F2                Rename selected item
+   - Cmd + Backspace            Move selected item(s) to macOS Trash
+
+100% Free & Unlocked — Canopy Studio for macOS.

@@ -1,0 +1,853 @@
+import Cocoa
+import WebKit
+
+final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate {
+    var window: CanopyWindow!
+    var web: CanopyWebView!
+    let indexDB = IndexDB()
+    let updater = AutoUpdater()
+    let thumbHandler = CanopyThumbSchemeHandler()
+    lazy var webDir: URL = Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true)
+    lazy var stateFileURL: URL = {
+        let fm = FileManager.default
+        let dir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("Canopy", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("workspaces.json")
+    }()
+
+    private var watchedPaths: [String: TimeInterval] = [:]
+    private var watchTimer: Timer?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        buildMenu()
+
+        let cfg = WKWebViewConfiguration()
+        cfg.setURLSchemeHandler(thumbHandler, forURLScheme: "canopy-thumb")
+        cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "canopy")
+        cfg.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
+
+        web = CanopyWebView(frame: .zero, configuration: cfg)
+        web.uiDelegate = self
+        web.navigationDelegate = self
+        web.setValue(false, forKey: "drawsBackground")
+        web.registerForDraggedTypes([.fileURL])
+        web.onExternalFilesDropped = { [weak self] paths in
+            self?.emitToJS("externalDrop", payload: ["paths": paths])
+        }
+        if #available(macOS 13.3, *) { web.isInspectable = true }
+
+        window = CanopyWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1520, height: 940),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = NSColor(red: 0.086, green: 0.090, blue: 0.102, alpha: 1.0)
+        window.minSize = NSSize(width: 1060, height: 660)
+        window.title = "Canopy"
+        window.delegate = self
+        window.contentView = web
+        if ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"] == nil {
+            window.setFrameAutosaveName("CanopyMainWindow")
+        } else {
+            window.setContentSize(NSSize(width: 1480, height: 910))
+        }
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+
+        var startURL = webDir.appendingPathComponent("index.html")
+        if let showcaseDir = ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"], !showcaseDir.isEmpty {
+            let encoded = showcaseDir.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+            startURL = URL(string: startURL.absoluteString + "#showcase=" + encoded)!
+        } else if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] != nil {
+            startURL = URL(string: startURL.absoluteString + "#selftest")!
+        }
+        web.loadFileURL(startURL, allowingReadAccessTo: webDir)
+
+        // Watch external volume mount/unmount events in real time
+        let wsNC = NSWorkspace.shared.notificationCenter
+        wsNC.addObserver(self, selector: #selector(volumesChanged), name: NSWorkspace.didMountNotification, object: nil)
+        wsNC.addObserver(self, selector: #selector(volumesChanged), name: NSWorkspace.didUnmountNotification, object: nil)
+
+        // App Nap & battery efficiency: pause folder polling completely when Canopy is in the background!
+        let appNC = NotificationCenter.default
+        appNC.addObserver(self, selector: #selector(appDidBecomeActive), name: NSApplication.didBecomeActiveNotification, object: nil)
+        appNC.addObserver(self, selector: #selector(appDidResignActive), name: NSApplication.didResignActiveNotification, object: nil)
+
+        startWatchTimer()
+        updater.onEvent = { [weak self] ev in
+            self?.emitToJS("updateProgress", payload: ev)
+        }
+        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { [weak self] in
+                self?.updater.checkForUpdates(silent: true)
+            }
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        return true
+    }
+
+    private func startWatchTimer() {
+        watchTimer?.invalidate()
+        let t = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+            self?.checkWatchedFolders()
+        }
+        t.tolerance = 1.5 // Allow macOS kernel timer coalescing for lower battery consumption
+        watchTimer = t
+    }
+
+    @objc private func appDidBecomeActive() {
+        indexDB.isAppActive = true
+        emitToJS("appActivityChanged", payload: ["active": true])
+        checkWatchedFolders()
+        startWatchTimer()
+        // Automatically check GitHub Releases if > 4 hours since last check (0 background timers!)
+        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil,
+           Date().timeIntervalSince1970 - updater.lastCheckTimestamp > 4 * 3600 {
+            updater.checkForUpdates(silent: true)
+        }
+    }
+
+    @objc private func appDidResignActive() {
+        indexDB.isAppActive = false
+        watchTimer?.invalidate()
+        watchTimer = nil
+        emitToJS("appActivityChanged", payload: ["active": false])
+    }
+
+    @objc private func volumesChanged() {
+        let sidebar = FSInspector.discoverSidebar(indexDB: indexDB)
+        emitToJS("volumesChanged", payload: sidebar)
+        startCrawl(force: false)
+    }
+
+    private func startCrawl(force: Bool = false) {
+        indexDB.startBackgroundCrawl(force: force) { [weak self] status in
+            self?.emitToJS("indexProgress", payload: status)
+        }
+    }
+
+    private func checkWatchedFolders() {
+        let snapshot = watchedPaths
+        guard !snapshot.isEmpty else { return }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let fm = FileManager.default
+            var updates: [String: TimeInterval] = [:]
+            var changed: [String] = []
+            for (path, prevMtime) in snapshot {
+                if path.hasPrefix("__") { continue }
+                let cur = ((try? fm.attributesOfItem(atPath: path)[.modificationDate]) as? Date)?.timeIntervalSince1970 ?? -1
+                if cur != prevMtime {
+                    updates[path] = cur
+                    changed.append(path)
+                }
+            }
+            if !changed.isEmpty {
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    for (k, v) in updates where self.watchedPaths[k] != nil {
+                        self.watchedPaths[k] = v
+                    }
+                    self.emitToJS("foldersMutated", payload: ["paths": changed])
+                }
+            }
+        }
+    }
+
+    private func jsonString(_ obj: Any) -> String {
+        guard JSONSerialization.isValidJSONObject(obj),
+              let data = try? JSONSerialization.data(withJSONObject: obj),
+              let str = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return str
+    }
+
+    private func emitToJS(_ event: String, payload: Any) {
+        let jsPayload = jsonString(payload)
+        DispatchQueue.main.async { [weak self] in
+            self?.web?.evaluateJavaScript("window.__canopyEvent && window.__canopyEvent('\(event)', \(jsPayload));", completionHandler: nil)
+        }
+    }
+
+    // MARK: - WKScriptMessageHandlerWithReply
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping (Any?, String?) -> Void
+    ) {
+        guard let body = message.body as? [String: Any],
+              let cmd = body["cmd"] as? String else {
+            replyHandler(jsonString(["error": "Invalid message"]), nil)
+            return
+        }
+        let args = body["args"] as? [String: Any] ?? [:]
+        let reply: (Any) -> Void = { payload in
+            let encoded = self.jsonString(payload)
+            DispatchQueue.main.async {
+                replyHandler(encoded, nil)
+            }
+        }
+
+        switch cmd {
+        case "bootstrap":
+            let sidebar = FSInspector.discoverSidebar(indexDB: indexDB)
+            var savedState: Any = NSNull()
+            if let data = try? Data(contentsOf: stateFileURL),
+               let obj = try? JSONSerialization.jsonObject(with: data) {
+                savedState = obj
+            }
+            // Delay background crawl by 2s so initial workspace folder cards load with 100% I/O priority!
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                self?.startCrawl()
+            }
+            reply([
+                "ok": true,
+                "sidebar": sidebar,
+                "savedState": savedState,
+                "indexStatus": indexDB.statusDict(),
+                "updateStatus": updater.statusDict()
+            ])
+
+        case "saveState":
+            if let state = args["state"],
+               JSONSerialization.isValidJSONObject(state),
+               let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted]) {
+                try? data.write(to: stateFileURL, options: .atomic)
+            }
+            reply(["ok": true])
+
+        case "watchFolders":
+            let paths = args["paths"] as? [String] ?? []
+            let fm = FileManager.default
+            var next: [String: TimeInterval] = [:]
+            for p in paths where !p.hasPrefix("__") {
+                let mt = ((try? fm.attributesOfItem(atPath: p)[.modificationDate]) as? Date)?.timeIntervalSince1970 ?? -1
+                next[p] = mt
+            }
+            watchedPaths = next
+            reply(["ok": true])
+
+        case "listDir":
+            let path = args["path"] as? String ?? "/"
+            let showHidden = args["showHidden"] as? Bool ?? false
+            let calcSizes = args["calculateSizes"] as? Bool ?? false
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                guard let self = self else { return }
+                let res = FileOps.listDirectory(path: path, showHidden: showHidden, calculateSizes: calcSizes, indexDB: self.indexDB) { parentPath, updates in
+                    self.emitToJS("folderSizesUpdated", payload: ["parentPath": parentPath, "updates": updates])
+                }
+                reply(res)
+            }
+
+        case "search":
+            let q = args["query"] as? String ?? ""
+            let scope = args["scopePath"] as? String
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                let items = self.indexDB.search(query: q, scopePath: scope, limit: 160)
+                reply(["query": q, "results": items, "indexStatus": self.indexDB.statusDict()])
+            }
+
+        case "reindex":
+            startCrawl(force: true)
+            reply(["ok": true, "indexStatus": indexDB.statusDict()])
+
+        case "refreshSidebar":
+            reply(["ok": true, "sidebar": FSInspector.discoverSidebar(indexDB: indexDB)])
+
+        case "createFolder":
+            let parent = args["parentPath"] as? String ?? ""
+            let name = args["name"] as? String ?? "New Folder"
+            do {
+                let item = try FileOps.createFolder(parentPath: parent, name: name, indexDB: indexDB)
+                reply(["ok": true, "item": item])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "rename":
+            let path = args["path"] as? String ?? ""
+            let newName = args["newName"] as? String ?? ""
+            do {
+                let item = try FileOps.renameItem(path: path, newName: newName, indexDB: indexDB)
+                reply(["ok": true, "item": item])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "duplicate":
+            let paths = args["paths"] as? [String] ?? []
+            do {
+                let items = try FileOps.duplicateItems(paths: paths, indexDB: indexDB)
+                reply(["ok": true, "items": items])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "trash":
+            let paths = args["paths"] as? [String] ?? []
+            do {
+                let trashed = try FileOps.trashItems(paths: paths, indexDB: indexDB)
+                reply(["ok": true, "trashed": trashed])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "transfer":
+            let sources = args["sources"] as? [String] ?? []
+            let destDir = args["destDir"] as? String ?? ""
+            let mode = args["mode"] as? String ?? "copy"
+            let policy = args["conflictPolicy"] as? String ?? "keepBoth"
+            FileOps.transferItems(
+                sources: sources,
+                destDirPath: destDir,
+                mode: mode,
+                conflictPolicy: policy,
+                indexDB: indexDB,
+                onProgress: { [weak self] prog in
+                    self?.emitToJS("transferProgress", payload: prog)
+                },
+                completion: { result in
+                    switch result {
+                    case .success(let items):
+                        reply(["ok": true, "items": items])
+                    case .failure(let err):
+                        reply(["error": err.localizedDescription])
+                    }
+                }
+            )
+
+        case "setTags":
+            let paths = args["paths"] as? [String] ?? []
+            let tags = args["tags"] as? [String] ?? []
+            do {
+                try FileOps.setFinderTags(paths: paths, tags: tags, indexDB: indexDB)
+                reply(["ok": true])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "compareFolders":
+            let pathA = args["pathA"] as? String ?? ""
+            let pathB = args["pathB"] as? String ?? ""
+            DispatchQueue.global(qos: .userInitiated).async {
+                let res = FileOps.compareFolders(pathA: pathA, pathB: pathB)
+                reply(["ok": true, "report": res])
+            }
+
+        case "fileDetails":
+            let path = args["path"] as? String ?? ""
+            reply(["ok": true, "details": FileOps.getFileDetails(path)])
+
+        case "open":
+            let paths = args["paths"] as? [String] ?? []
+            for p in paths {
+                NSWorkspace.shared.open(URL(fileURLWithPath: p))
+            }
+            reply(["ok": true])
+
+        case "openWith":
+            let path = args["path"] as? String ?? ""
+            let appPath = args["appPath"] as? String ?? ""
+            let fileURL = URL(fileURLWithPath: path)
+            if appPath.isEmpty {
+                let panel = NSOpenPanel()
+                panel.directoryURL = URL(fileURLWithPath: "/Applications")
+                panel.canChooseFiles = true
+                panel.canChooseDirectories = false
+                panel.allowedContentTypes = [.application]
+                panel.message = "Choose an application to open '\(fileURL.lastPathComponent)'"
+                panel.beginSheetModal(for: window) { r in
+                    if r == .OK, let chosenApp = panel.url {
+                        NSWorkspace.shared.open([fileURL], withApplicationAt: chosenApp, configuration: NSWorkspace.OpenConfiguration())
+                    }
+                    reply(["ok": true])
+                }
+            } else {
+                NSWorkspace.shared.open([fileURL], withApplicationAt: URL(fileURLWithPath: appPath), configuration: NSWorkspace.OpenConfiguration())
+                reply(["ok": true])
+            }
+
+        case "reveal":
+            let paths = args["paths"] as? [String] ?? []
+            let urls = paths.map { URL(fileURLWithPath: $0) }
+            if !urls.isEmpty {
+                NSWorkspace.shared.activateFileViewerSelecting(urls)
+            }
+            reply(["ok": true])
+
+        case "quickLook":
+            let paths = args["paths"] as? [String] ?? []
+            let toggle = args["toggle"] as? Bool ?? true
+            if toggle {
+                QuickLookController.shared.toggle(paths: paths)
+            } else {
+                QuickLookController.shared.updateSelection(paths: paths, refreshIfVisible: true)
+            }
+            reply(["ok": true])
+
+        case "share":
+            let paths = args["paths"] as? [String] ?? []
+            let urls = paths.map { URL(fileURLWithPath: $0) }
+            if !urls.isEmpty {
+                let picker = NSSharingServicePicker(items: urls)
+                let x = CGFloat(args["x"] as? Double ?? 760)
+                let y = CGFloat(args["y"] as? Double ?? 48)
+                let viewH = web.bounds.height
+                let rect = NSRect(x: x, y: max(0, viewH - y - 24), width: 24, height: 24)
+                picker.show(relativeTo: rect, of: web, preferredEdge: .minY)
+            }
+            reply(["ok": true])
+
+        case "eject":
+            let path = args["path"] as? String ?? ""
+            do {
+                try FileOps.ejectVolume(path)
+                reply(["ok": true])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "chooseFolder":
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = (args["multiple"] as? Bool) ?? true
+            panel.prompt = (args["prompt"] as? String) ?? "Choose Folder"
+            panel.message = (args["message"] as? String) ?? "Select one or more folders or drives"
+            panel.beginSheetModal(for: window) { r in
+                if r == .OK {
+                    reply(["ok": true, "paths": panel.urls.map { $0.path }])
+                } else {
+                    reply(["ok": false, "paths": []])
+                }
+            }
+
+        case "newFolderWithSelection":
+            let parent = args["parentPath"] as? String ?? ""
+            let name = args["name"] as? String ?? "New Folder With Items"
+            let paths = args["paths"] as? [String] ?? []
+            do {
+                let res = try FileOps.newFolderWithSelection(parentPath: parent, name: name, selectedPaths: paths, indexDB: indexDB)
+                reply(["ok": true, "item": res])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "createNewFile":
+            let parent = args["parentPath"] as? String ?? ""
+            let name = args["name"] as? String ?? "Untitled.txt"
+            let content = args["content"] as? String ?? ""
+            do {
+                let res = try FileOps.createNewFile(parentPath: parent, name: name, content: content, indexDB: indexDB)
+                reply(["ok": true, "item": res])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "compress":
+            let paths = args["paths"] as? [String] ?? []
+            let archiveName = args["archiveName"] as? String
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                do {
+                    let item = try FileOps.compressItems(paths: paths, archiveName: archiveName, indexDB: self.indexDB)
+                    reply(["ok": true, "item": item])
+                } catch {
+                    reply(["error": error.localizedDescription])
+                }
+            }
+
+        case "extract":
+            let path = args["path"] as? String ?? ""
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                do {
+                    let item = try FileOps.extractArchive(path: path, indexDB: self.indexDB)
+                    reply(["ok": true, "item": item])
+                } catch {
+                    reply(["error": error.localizedDescription])
+                }
+            }
+
+        case "makeAlias":
+            let paths = args["paths"] as? [String] ?? []
+            let dest = args["destDir"] as? String
+            do {
+                let items = try FileOps.makeAlias(paths: paths, destDirPath: dest, indexDB: indexDB)
+                reply(["ok": true, "items": items])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "batchRename":
+            let pairs = args["pairs"] as? [[String: String]] ?? []
+            do {
+                let items = try FileOps.batchRename(pairs: pairs, indexDB: indexDB)
+                reply(["ok": true, "items": items])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "openTerminal":
+            let path = args["path"] as? String ?? ""
+            FileOps.openInTerminal(path)
+            reply(["ok": true])
+
+        case "emptyTrash":
+            do {
+                let removed = try FileOps.emptyTrash(indexDB: indexDB)
+                reply(["ok": true, "removed": removed])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "copyToClipboard":
+            let text = args["text"] as? String ?? ""
+            let paths = args["paths"] as? [String] ?? []
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            if !paths.isEmpty {
+                let urls = paths.map { NSURL(fileURLWithPath: $0) }
+                pb.writeObjects(urls)
+            } else {
+                pb.setString(text, forType: .string)
+            }
+            reply(["ok": true])
+
+        case "openPrivacySettings":
+            if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                NSWorkspace.shared.open(u)
+            }
+            reply(["ok": true])
+
+        case "openExternalURL":
+            if let raw = args["url"] as? String, let u = URL(string: raw),
+               let scheme = u.scheme?.lowercased(), ["https", "http"].contains(scheme) {
+                NSWorkspace.shared.open(u)
+            }
+            reply(["ok": true])
+
+        case "checkForUpdates":
+            let silent = args["silent"] as? Bool ?? false
+            updater.checkForUpdates(silent: silent)
+            reply(["ok": true, "status": updater.statusDict()])
+
+        case "installUpdate":
+            updater.downloadAndInstallLatest()
+            reply(["ok": true])
+
+        case "updateStatus":
+            reply(["ok": true, "status": updater.statusDict()])
+
+        case "setAppearance":
+            let mode = (args["mode"] as? String ?? "dark").lowercased()
+            window.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+            if mode == "light" {
+                window.backgroundColor = NSColor(red: 0.94, green: 0.95, blue: 0.97, alpha: 1.0)
+            } else {
+                window.backgroundColor = NSColor(red: 0.06, green: 0.08, blue: 0.11, alpha: 1.0)
+            }
+            reply(["ok": true])
+
+        case "chooseWallpaper":
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = false
+            panel.allowedContentTypes = [.image]
+            panel.prompt = "Set Wallpaper"
+            panel.message = "Choose an image to use as your Canopy backdrop wallpaper"
+            panel.beginSheetModal(for: window) { r in
+                if r == .OK, let u = panel.url {
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        do {
+                            try WallpaperHelper.saveWallpaper(from: u)
+                            let ts = Int(Date().timeIntervalSince1970)
+                            reply(["ok": true, "url": "canopy-thumb://wallpaper?v=\(ts)", "name": u.lastPathComponent])
+                        } catch {
+                            reply(["error": error.localizedDescription])
+                        }
+                    }
+                } else {
+                    reply(["ok": false])
+                }
+            }
+
+        case "useDesktopWallpaper":
+            let scr = window.screen ?? NSScreen.main ?? NSScreen.screens.first
+            guard let scr = scr, let desktopURL = NSWorkspace.shared.desktopImageURL(for: scr) else {
+                reply(["error": "Could not detect current macOS desktop wallpaper."])
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    var isDir: ObjCBool = false
+                    var targetURL = desktopURL
+                    if FileManager.default.fileExists(atPath: desktopURL.path, isDirectory: &isDir), isDir.boolValue {
+                        if let firstImg = (try? FileManager.default.contentsOfDirectory(at: desktopURL, includingPropertiesForKeys: nil))?.first(where: { ["heic", "jpg", "jpeg", "png"].contains($0.pathExtension.lowercased()) }) {
+                            targetURL = firstImg
+                        }
+                    }
+                    try WallpaperHelper.saveWallpaper(from: targetURL)
+                    let ts = Int(Date().timeIntervalSince1970)
+                    reply(["ok": true, "url": "canopy-thumb://wallpaper?v=\(ts)", "name": targetURL.lastPathComponent])
+                } catch {
+                    reply(["error": error.localizedDescription])
+                }
+            }
+
+        case "windowDrag":
+            if let ev = web.lastMouseDownEvent {
+                window.performDrag(with: ev)
+            }
+            reply(["ok": true])
+
+        case "windowZoom":
+            window.performZoom(nil)
+            reply(["ok": true])
+
+        case "nativeDragOut":
+            let paths = args["paths"] as? [String] ?? []
+            web.startNativeFileDrag(paths: paths)
+            reply(["ok": true])
+
+        case "takeSnapshot":
+            guard ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == "1",
+                  let outPath = args["path"] as? String, !outPath.isEmpty else {
+                reply(["ok": false])
+                return
+            }
+            let snapCfg = WKSnapshotConfiguration()
+            snapCfg.rect = web.bounds
+            web.takeSnapshot(with: snapCfg) { img, _ in
+                if let img = img,
+                   let tiff = img.tiffRepresentation,
+                   let bmp = NSBitmapImageRep(data: tiff),
+                   let png = bmp.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: outPath))
+                }
+                reply(["ok": true, "path": outPath])
+            }
+
+        case "selftestDone":
+            let logLines = (args["log"] as? [String] ?? []).joined(separator: "\n")
+            let logPath = NSTemporaryDirectory() + "canopy-selftest.log"
+            try? logLines.write(toFile: logPath, atomically: true, encoding: .utf8)
+
+            if let snapOut = ProcessInfo.processInfo.environment["CANOPY_SNAPSHOT"], !snapOut.isEmpty {
+                let snapCfg = WKSnapshotConfiguration()
+                snapCfg.rect = web.bounds
+                web.takeSnapshot(with: snapCfg) { img, _ in
+                    if let img = img,
+                       let tiff = img.tiffRepresentation,
+                       let bmp = NSBitmapImageRep(data: tiff),
+                       let png = bmp.representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: snapOut))
+                    }
+                    reply(["ok": true, "logPath": logPath])
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NSApp.terminate(nil) }
+                }
+            } else {
+                reply(["ok": true, "logPath": logPath])
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NSApp.terminate(nil) }
+            }
+
+        default:
+            reply(["error": "Unknown command: \(cmd)"])
+        }
+    }
+
+    // MARK: - JS Dialogs
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = NSAlert()
+        a.messageText = message
+        a.runModal()
+        completionHandler()
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = NSAlert()
+        a.messageText = message
+        a.addButton(withTitle: "OK")
+        a.addButton(withTitle: "Cancel")
+        completionHandler(a.runModal() == .alertFirstButtonReturn)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        let a = NSAlert()
+        a.messageText = prompt
+        a.addButton(withTitle: "OK")
+        a.addButton(withTitle: "Cancel")
+        let tf = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        tf.stringValue = defaultText ?? ""
+        a.accessoryView = tf
+        a.window.initialFirstResponder = tf
+        completionHandler(a.runModal() == .alertFirstButtonReturn ? tf.stringValue : nil)
+    }
+
+    // MARK: - Full Native macOS Menu Bar (Canopy | File | Edit | View | Arrange | Go | Tools | Window | Help)
+    @objc private func menuDispatch(_ sender: NSMenuItem) {
+        guard let cmd = sender.representedObject as? String else { return }
+        emitToJS("menuCommand", payload: ["cmd": cmd])
+    }
+
+    private func makeJSItem(_ title: String, cmd: String, key: String = "", mods: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(menuDispatch(_:)), keyEquivalent: key)
+        item.keyEquivalentModifierMask = mods
+        item.target = self
+        item.representedObject = cmd
+        return item
+    }
+
+    @objc private func showAboutCanopy() {
+        let credits = NSAttributedString(
+            string: "Created by NeoMyth.ai\nSpatial File Workspace & Offline Drive Vault for macOS",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: NSColor.secondaryLabelColor
+            ]
+        )
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationName: "Canopy",
+            .credits: credits
+        ])
+    }
+
+    private func buildMenu() {
+        let main = NSMenu()
+
+        // 1. Canopy App Menu
+        let appItem = NSMenuItem(); main.addItem(appItem)
+        let appMenu = NSMenu()
+        let aboutItem = NSMenuItem(title: "About Canopy", action: #selector(showAboutCanopy), keyEquivalent: "")
+        aboutItem.target = self
+        appMenu.addItem(aboutItem)
+        appMenu.addItem(makeJSItem("Check for Updates…", cmd: "checkForUpdatesMenu"))
+        appMenu.addItem(.separator())
+        appMenu.addItem(makeJSItem("Grant Full Disk Access…", cmd: "privacySettings"))
+        appMenu.addItem(makeJSItem("Rebuild Drive Index", cmd: "reindex", key: "R", mods: [.command, .shift]))
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide Canopy", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "Quit Canopy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+
+        // 2. File
+        let fileItem = NSMenuItem(); main.addItem(fileItem)
+        let fileMenu = NSMenu(title: "File")
+        fileMenu.addItem(makeJSItem("New Canvas…", cmd: "newWorkspace", key: "n"))
+        fileMenu.addItem(makeJSItem("New Spatial Sticky Note", cmd: "addStickyNote", key: "n", mods: [.command, .option]))
+        fileMenu.addItem(makeJSItem("Add Folder to Canvas…", cmd: "addRootFolder", key: "o"))
+        fileMenu.addItem(makeJSItem("New Folder in Active Card", cmd: "newFolder", key: "N", mods: [.command, .shift]))
+        fileMenu.addItem(makeJSItem("New Folder with Selection", cmd: "newFolderWithSelection", key: "n", mods: [.command, .control]))
+        fileMenu.addItem(makeJSItem("New Text File…", cmd: "newFile"))
+        fileMenu.addItem(.separator())
+        fileMenu.addItem(makeJSItem("Open Selected Item", cmd: "openSelected", key: "\r", mods: [.command]))
+        fileMenu.addItem(makeJSItem("Reveal in Finder", cmd: "revealSelected", key: "r", mods: [.command, .option]))
+        fileMenu.addItem(makeJSItem("Open in Terminal", cmd: "openTerminal", key: "t", mods: [.command, .option]))
+        fileMenu.addItem(makeJSItem("Quick Look", cmd: "quickLook", key: " ", mods: []))
+        fileMenu.addItem(makeJSItem("Get Info / Inspector", cmd: "toggleInspector", key: "i"))
+        fileMenu.addItem(.separator())
+        fileMenu.addItem(makeJSItem("Compress to ZIP", cmd: "compressSelected"))
+        fileMenu.addItem(makeJSItem("Duplicate", cmd: "duplicateSelected", key: "d"))
+        fileMenu.addItem(makeJSItem("Make Alias", cmd: "makeAliasSelected", key: "a", mods: [.command, .control]))
+        fileMenu.addItem(makeJSItem("Rename / Batch Rename…", cmd: "renameSelected"))
+        fileMenu.addItem(.separator())
+        fileMenu.addItem(makeJSItem("Move to Trash", cmd: "trashSelected", key: "\u{8}", mods: [.command]))
+        fileMenu.addItem(makeJSItem("Empty Trash…", cmd: "emptyTrash", key: "\u{8}", mods: [.command, .shift]))
+        fileItem.submenu = fileMenu
+
+        // 3. Edit
+        let editItem = NSMenuItem(); main.addItem(editItem)
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(.separator())
+        editMenu.addItem(makeJSItem("Command & Search Palette…", cmd: "openOmniPalette", key: "k"))
+        editMenu.addItem(makeJSItem("Find Folders or Files…", cmd: "focusSearch", key: "f"))
+        editItem.submenu = editMenu
+
+        // 4. View
+        let viewItem = NSMenuItem(); main.addItem(viewItem)
+        let viewMenu = NSMenu(title: "View")
+        viewMenu.addItem(makeJSItem("Toggle Sidebar", cmd: "toggleSidebar", key: "s", mods: [.command, .control]))
+        viewMenu.addItem(makeJSItem("Toggle Minimap", cmd: "toggleMinimap", key: "m", mods: [.command, .shift]))
+        viewMenu.addItem(makeJSItem("Toggle Inspector", cmd: "toggleInspector", key: "i"))
+        viewMenu.addItem(makeJSItem("Toggle Hidden Files", cmd: "toggleHidden", key: ".", mods: [.command, .shift]))
+        viewMenu.addItem(.separator())
+        viewMenu.addItem(makeJSItem("Zoom In", cmd: "zoomIn", key: "="))
+        viewMenu.addItem(makeJSItem("Zoom Out", cmd: "zoomOut", key: "-"))
+        viewMenu.addItem(makeJSItem("Actual Size (100%)", cmd: "zoomReset", key: "0"))
+        viewMenu.addItem(makeJSItem("Fit Canvas to Window", cmd: "zoomFit", key: "9"))
+        viewMenu.addItem(.separator())
+        viewMenu.addItem(makeJSItem("Refresh Open Folders", cmd: "refreshAll", key: "r"))
+        viewItem.submenu = viewMenu
+
+        // 5. Arrange
+        let arrangeItem = NSMenuItem(); main.addItem(arrangeItem)
+        let arrangeMenu = NSMenu(title: "Arrange")
+        arrangeMenu.addItem(makeJSItem("Tree Right Layout", cmd: "layoutRight", key: "1"))
+        arrangeMenu.addItem(makeJSItem("Tree Down Layout", cmd: "layoutDown", key: "2"))
+        arrangeMenu.addItem(makeJSItem("Radial / Star Layout", cmd: "layoutRadial", key: "3"))
+        arrangeMenu.addItem(makeJSItem("Tidy Grid Layout", cmd: "layoutGrid", key: "4"))
+        arrangeMenu.addItem(.separator())
+        arrangeMenu.addItem(makeJSItem("Close Child Branches of Selected", cmd: "collapseChildren"))
+        arrangeMenu.addItem(makeJSItem("Clear Canvas", cmd: "clearCanvas"))
+        arrangeItem.submenu = arrangeMenu
+
+        // 6. Go
+        let goItem = NSMenuItem(); main.addItem(goItem)
+        let goMenu = NSMenu(title: "Go")
+        goMenu.addItem(makeJSItem("Home", cmd: "goHome", key: "H", mods: [.command, .shift]))
+        goMenu.addItem(makeJSItem("Desktop", cmd: "goDesktop", key: "D", mods: [.command, .shift]))
+        goMenu.addItem(makeJSItem("Downloads", cmd: "goDownloads", key: "L", mods: [.command, .option]))
+        goMenu.addItem(makeJSItem("Applications", cmd: "goApplications", key: "A", mods: [.command, .shift]))
+        goMenu.addItem(makeJSItem("Go to Path…", cmd: "goToPath", key: "G", mods: [.command, .shift]))
+        goItem.submenu = goMenu
+
+        // 7. Tools
+        let toolsItem = NSMenuItem(); main.addItem(toolsItem)
+        let toolsMenu = NSMenu(title: "Tools")
+        toolsMenu.addItem(makeJSItem("Toggle The Shelf", cmd: "toggleShelf", key: "B", mods: [.command, .shift]))
+        toolsMenu.addItem(makeJSItem("Add Selected to Shelf", cmd: "addSelectedToShelf", key: "b"))
+        toolsMenu.addItem(.separator())
+        toolsMenu.addItem(makeJSItem("Compare Two Folders / Find Duplicates…", cmd: "openCompare", key: "K", mods: [.command, .shift]))
+        toolsMenu.addItem(makeJSItem("Offline & External Drives Manager…", cmd: "openDrivesModal"))
+        toolsItem.submenu = toolsMenu
+
+        // 8. Window
+        let winItem = NSMenuItem(); main.addItem(winItem)
+        let winMenu = NSMenu(title: "Window")
+        winMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        winMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        winMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        winItem.submenu = winMenu
+
+        // 9. Help
+        let helpItem = NSMenuItem(); main.addItem(helpItem)
+        let helpMenu = NSMenu(title: "Help")
+        helpMenu.addItem(makeJSItem("Keyboard Shortcuts & Canvas Guide", cmd: "openHelp", key: "/"))
+        helpItem.submenu = helpMenu
+
+        NSApp.mainMenu = main
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()

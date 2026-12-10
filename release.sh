@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Builds Universal Canopy.app, packages BOTH Canopy-<VER>.dmg (fresh install)
+# AND build/Canopy.app.zip (1-click in-app OTA auto-updater archive),
+# and optionally publishes a GitHub Release to https://github.com/neomyth-ai/canopy
+#
+# Usage:
+#   ./release.sh                 # Build DMG + OTA Auto-Update ZIP locally
+#   ./release.sh v2.2.0 --push   # Build + publish GitHub Release via gh CLI (notifies all users in-app!)
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+RAW_TAG="${1:-v2.1.0}"
+VER="${RAW_TAG#v}"
+DO_PUSH="${2:-}"
+
+echo "==> 1. Building universal Canopy.app, Canopy-${VER}.dmg, and Canopy.app.zip (v${VER})..."
+VER="$VER" zsh "$ROOT/build.sh"
+
+ls -lh "$ROOT/build/Canopy-${VER}.dmg" "$ROOT/build/Canopy.app.zip"
+
+if [ "$DO_PUSH" = "--push" ]; then
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "Error: gh CLI not found."
+    exit 1
+  fi
+  echo "==> 2. Publishing GitHub Release ${RAW_TAG} to neomyth-ai/canopy..."
+  gh release create "$RAW_TAG" \
+    "$ROOT/build/Canopy-${VER}.dmg" \
+    "$ROOT/build/Canopy.app.zip" \
+    --repo "neomyth-ai/canopy" \
+    --title "Canopy ${RAW_TAG}" \
+    --generate-notes
+  echo "==> Release ${RAW_TAG} is live! Running Canopy apps will auto-notify users to 1-click Update & Restart."
+fi

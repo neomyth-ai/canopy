@@ -1,0 +1,838 @@
+import Cocoa
+import CryptoKit
+import UniformTypeIdentifiers
+import AVFoundation
+import PDFKit
+import ImageIO
+
+enum FileOps {
+    static let transferQueue = DispatchQueue(label: "app.canopy.browser.transfer", qos: .userInitiated)
+
+    /// Lists a real directory, a virtual tag view (`__TAG__/Purple`), a virtual recents view (`__SPECIAL__/recents`),
+    /// or falls back to offline SQLite cache if an external drive is currently unplugged!
+    static func listDirectory(
+        path: String,
+        showHidden: Bool,
+        calculateSizes: Bool = false,
+        indexDB: IndexDB,
+        onAsyncFolderSizes: @escaping (String, [[String: Any]]) -> Void
+    ) -> [String: Any] {
+        let fm = FileManager.default
+
+        // 1. Virtual Recents card
+        if path == "__SPECIAL__/recents" {
+            let entries = indexDB.queryRecentFiles(limit: 180)
+            return [
+                "path": path,
+                "name": "Recents",
+                "isVirtual": true,
+                "isOffline": false,
+                "volumeName": "Mac",
+                "entries": entries.map { $0.toDict() }
+            ]
+        }
+
+        // 2. Virtual Finder Tag card (__TAG__/Red, __TAG__/Purple, etc.)
+        if path.hasPrefix("__TAG__/") {
+            let tag = String(path.dropFirst("__TAG__/".count))
+            var byPath: [String: FileEntryInfo] = [:]
+            for e in indexDB.queryByTag(tag, limit: 250) {
+                byPath[e.path] = e
+            }
+            // Supplement with live Spotlight query for tagged items not yet crawled
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
+            task.arguments = ["kMDItemUserTags == '\(tag)' || kMDItemUserTags == '\(tag)\n*'"]
+            let pipe = Pipe()
+            task.standardOutput = pipe
+            task.standardError = Pipe()
+            if (try? task.run()) != nil {
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                task.waitUntilExit()
+                if let str = String(data: data, encoding: .utf8) {
+                    for line in str.split(separator: "\n").prefix(200) {
+                        let p = String(line)
+                        if byPath[p] == nil, let info = FSInspector.inspect(URL(fileURLWithPath: p)) {
+                            byPath[p] = info
+                        }
+                    }
+                }
+            }
+            let sorted = byPath.values.sorted {
+                if $0.isDir != $1.isDir { return $0.isDir && !$1.isDir }
+                return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            }
+            return [
+                "path": path,
+                "name": "Tag: \(tag)",
+                "isVirtual": true,
+                "isOffline": false,
+                "volumeName": "Finder Tag",
+                "entries": sorted.map { $0.toDict() }
+            ]
+        }
+
+        // 3. Real directory (online) vs Unplugged External HDD (offline SQLite cache)
+        var isDirObj: ObjCBool = false
+        let exists = fm.fileExists(atPath: path, isDirectory: &isDirObj)
+        if !exists {
+            let offline = indexDB.listOfflineDirectory(path: path)
+            return [
+                "path": path,
+                "name": (path as NSString).lastPathComponent,
+                "isVirtual": false,
+                "isOffline": true,
+                "volumeName": offline.volumeName,
+                "entries": offline.entries.map { $0.toDict() }
+            ]
+        }
+
+        let dirURL = URL(fileURLWithPath: path, isDirectory: true)
+        let opts: FileManager.DirectoryEnumerationOptions = showHidden ? [] : [.skipsHiddenFiles]
+        let urls: [URL]
+        do {
+            urls = try fm.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: Array(FSInspector.resourceKeys), options: opts)
+        } catch {
+            return [
+                "path": path,
+                "name": dirURL.lastPathComponent.isEmpty ? path : dirURL.lastPathComponent,
+                "error": error.localizedDescription,
+                "isOffline": false,
+                "entries": []
+            ]
+        }
+
+        let cachedMetrics = indexDB.cachedFolderMetrics(parentPath: path)
+        var infos: [FileEntryInfo] = []
+        infos.reserveCapacity(urls.count)
+        var uncachedDirs: [String] = []
+
+        autoreleasepool {
+            for u in urls {
+                if !showHidden && u.lastPathComponent == ".DS_Store" { continue }
+                let cm = cachedMetrics[u.path]
+                if let info = FSInspector.inspect(u, cachedSize: cm?.calcSize ?? -1, cachedChildren: cm?.childCount ?? -1) {
+                    infos.append(info)
+                    if calculateSizes && info.isDir && info.calcSize < 0 && !FSInspector.isCloudPath(u.path) {
+                        uncachedDirs.append(u.path)
+                    }
+                }
+            }
+        }
+
+        infos.sort {
+            if $0.isDir != $1.isDir { return $0.isDir && !$1.isDir }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+
+        // Persist directory listing into SQLite index asynchronously (diff-only; zero churn on unchanged files)
+        let volUUID = FSInspector.volumeUUID(for: path)
+        indexDB.upsertEntries(infos, volumeUUID: volUUID, replaceParent: path)
+        indexDB.updateFolderMetrics(
+            path: path,
+            calcSize: infos.reduce(0) { $0 + (!$1.isDir && $1.size > 0 ? $1.size : 0) },
+            childCount: infos.count
+        )
+
+        // Only compute recursive subfolder sizes when explicitly opted-in (Finder parity; serialized on 1 background queue!)
+        if calculateSizes && !uncachedDirs.isEmpty {
+            let dirsToCalc = Array(uncachedDirs.prefix(16))
+            var updates: [[String: Any]] = []
+            let totalCount = dirsToCalc.count
+            var finished = 0
+            let lock = NSLock()
+            for dp in dirsToCalc {
+                indexDB.computeFolderSizeAsync(path: dp) { sz, cc in
+                    var readyBatch: [[String: Any]]? = nil
+                    lock.lock()
+                    if sz >= 0 {
+                        updates.append(["path": dp, "calcSize": sz, "childCount": cc])
+                    }
+                    finished += 1
+                    if finished == totalCount && !updates.isEmpty {
+                        readyBatch = updates
+                    }
+                    lock.unlock()
+                    if let b = readyBatch {
+                        onAsyncFolderSizes(path, b)
+                    }
+                }
+            }
+        }
+
+        return [
+            "path": path,
+            "name": path == "/" ? "Macintosh HD" : dirURL.lastPathComponent,
+            "isVirtual": false,
+            "isOffline": false,
+            "entries": infos.map { $0.toDict() }
+        ]
+    }
+
+    static func uniqueDestinationURL(in destDir: URL, preferredName: String) -> URL {
+        let fm = FileManager.default
+        let initial = destDir.appendingPathComponent(preferredName)
+        if !fm.fileExists(atPath: initial.path) { return initial }
+
+        let ns = preferredName as NSString
+        let ext = ns.pathExtension
+        let stem = ext.isEmpty ? preferredName : ns.deletingPathExtension
+        var idx = 2
+        while true {
+            let candidateName = ext.isEmpty ? "\(stem) (\(idx))" : "\(stem) (\(idx)).\(ext)"
+            let candidate = destDir.appendingPathComponent(candidateName)
+            if !fm.fileExists(atPath: candidate.path) { return candidate }
+            idx += 1
+        }
+    }
+
+    static func createFolder(parentPath: String, name: String, indexDB: IndexDB) throws -> [String: Any] {
+        let parent = URL(fileURLWithPath: parentPath, isDirectory: true)
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-")
+        let target = uniqueDestinationURL(in: parent, preferredName: clean.isEmpty ? "Untitled Folder" : clean)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+        if let info = FSInspector.inspect(target, cachedSize: 0, cachedChildren: 0) {
+            indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: target.path), sync: true)
+            return info.toDict()
+        }
+        return ["path": target.path, "name": target.lastPathComponent, "isDir": true]
+    }
+
+    static func renameItem(path: String, newName: String, indexDB: IndexDB) throws -> [String: Any] {
+        let fm = FileManager.default
+        let src = URL(fileURLWithPath: path)
+        let clean = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-")
+        guard !clean.isEmpty else {
+            throw NSError(domain: "Canopy", code: 400, userInfo: [NSLocalizedDescriptionKey: "Name cannot be empty."])
+        }
+        let dst = src.deletingLastPathComponent().appendingPathComponent(clean)
+        if dst.path == src.path {
+            return ["path": src.path, "name": src.lastPathComponent]
+        }
+        if fm.fileExists(atPath: dst.path) {
+            throw NSError(domain: "Canopy", code: 409, userInfo: [NSLocalizedDescriptionKey: "An item named '\(clean)' already exists."])
+        }
+        try fm.moveItem(at: src, to: dst)
+        indexDB.removePaths([src.path])
+        if let info = FSInspector.inspect(dst) {
+            indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: dst.path), sync: true)
+            return info.toDict()
+        }
+        return ["path": dst.path, "name": dst.lastPathComponent]
+    }
+
+    static func duplicateItems(paths: [String], indexDB: IndexDB) throws -> [[String: Any]] {
+        let fm = FileManager.default
+        var created: [[String: Any]] = []
+        for p in paths {
+            let src = URL(fileURLWithPath: p)
+            guard fm.fileExists(atPath: src.path) else { continue }
+            let ext = src.pathExtension
+            let stem = ext.isEmpty ? src.lastPathComponent : src.deletingPathExtension().lastPathComponent
+            let copyBase = ext.isEmpty ? "\(stem) copy" : "\(stem) copy.\(ext)"
+            let dst = uniqueDestinationURL(in: src.deletingLastPathComponent(), preferredName: copyBase)
+            try fm.copyItem(at: src, to: dst)
+            if let info = FSInspector.inspect(dst) {
+                indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: dst.path))
+                created.append(info.toDict())
+            }
+        }
+        return created
+    }
+
+    static func trashItems(paths: [String], indexDB: IndexDB) throws -> [String] {
+        let fm = FileManager.default
+        var trashed: [String] = []
+        for p in paths {
+            let u = URL(fileURLWithPath: p)
+            guard fm.fileExists(atPath: u.path) else { continue }
+            try fm.trashItem(at: u, resultingItemURL: nil)
+            trashed.append(p)
+        }
+        if !trashed.isEmpty {
+            indexDB.removePaths(trashed)
+        }
+        return trashed
+    }
+
+    /// Resumable/chunked copy & folder-merge engine with live progress updates.
+    /// conflictPolicy: "keepBoth" (default) | "replace" | "skip" | "merge"
+    static func transferItems(
+        sources: [String],
+        destDirPath: String,
+        mode: String,
+        conflictPolicy: String,
+        indexDB: IndexDB,
+        onProgress: @escaping ([String: Any]) -> Void,
+        completion: @escaping (Result<[[String: Any]], Error>) -> Void
+    ) {
+        transferQueue.async {
+            let fm = FileManager.default
+            let destDir = URL(fileURLWithPath: destDirPath, isDirectory: true)
+            var results: [[String: Any]] = []
+            let totalCount = sources.count
+
+            do {
+                if !fm.fileExists(atPath: destDir.path) {
+                    try fm.createDirectory(at: destDir, withIntermediateDirectories: true)
+                }
+
+                for (idx, srcPath) in sources.enumerated() {
+                    let src = URL(fileURLWithPath: srcPath)
+                    guard fm.fileExists(atPath: src.path) else { continue }
+                    // Prevent moving a folder into itself or its own descendant
+                    if destDir.path == src.path || destDir.path.hasPrefix(src.path + "/") {
+                        throw NSError(domain: "Canopy", code: 422, userInfo: [
+                            NSLocalizedDescriptionKey: "Cannot \(mode) '\(src.lastPathComponent)' into itself."
+                        ])
+                    }
+                    if mode == "move" && src.deletingLastPathComponent().path == destDir.path {
+                        continue
+                    }
+
+                    onProgress([
+                        "active": true,
+                        "mode": mode,
+                        "current": src.lastPathComponent,
+                        "index": idx + 1,
+                        "total": totalCount
+                    ])
+
+                    var target = destDir.appendingPathComponent(src.lastPathComponent)
+                    var srcIsDir: ObjCBool = false
+                    var dstIsDir: ObjCBool = false
+                    _ = fm.fileExists(atPath: src.path, isDirectory: &srcIsDir)
+                    let dstExists = fm.fileExists(atPath: target.path, isDirectory: &dstIsDir)
+
+                    if dstExists {
+                        if conflictPolicy == "skip" {
+                            continue
+                        } else if conflictPolicy == "merge" && srcIsDir.boolValue && dstIsDir.boolValue {
+                            try mergeDirectory(from: src, into: target, move: mode == "move")
+                            if let info = FSInspector.inspect(target) {
+                                results.append(info.toDict())
+                            }
+                            if mode == "move" { indexDB.removePaths([src.path]) }
+                            continue
+                        } else if conflictPolicy == "replace" {
+                            try fm.trashItem(at: target, resultingItemURL: nil)
+                        } else {
+                            target = uniqueDestinationURL(in: destDir, preferredName: src.lastPathComponent)
+                        }
+                    }
+
+                    if mode == "move" {
+                        // Same-volume move is atomic & instant; cross-volume move automatically copies + removes
+                        try fm.moveItem(at: src, to: target)
+                        indexDB.removePaths([src.path])
+                    } else {
+                        try copyItemResumable(from: src, to: target)
+                    }
+
+                    if let info = FSInspector.inspect(target) {
+                        indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: target.path), sync: sources.count <= 20)
+                        results.append(info.toDict())
+                    }
+                }
+
+                onProgress(["active": false, "mode": mode, "done": true, "count": results.count])
+                completion(.success(results))
+            } catch {
+                onProgress(["active": false, "error": error.localizedDescription])
+                completion(.failure(error))
+            }
+        }
+    }
+
+    /// Chunked stream copy for large regular files (resumes partial `.canopy-part` if interrupted)
+    private static func copyItemResumable(from src: URL, to dst: URL) throws {
+        let fm = FileManager.default
+        let rv = try? src.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
+        let isDir = (rv?.isDirectory ?? false) && !(rv?.isPackage ?? false)
+        let isLink = rv?.isSymbolicLink ?? false
+        let size = Int64(rv?.fileSize ?? 0)
+
+        if isDir || (rv?.isPackage ?? false) || isLink || size < 16 * 1024 * 1024 {
+            try fm.copyItem(at: src, to: dst)
+            return
+        }
+
+        let partURL = dst.deletingLastPathComponent().appendingPathComponent(".\(dst.lastPathComponent).canopy-part")
+        var offset: UInt64 = 0
+        if fm.fileExists(atPath: partURL.path),
+           let partSize = (try? fm.attributesOfItem(atPath: partURL.path)[.size] as? UInt64),
+           partSize < UInt64(size) {
+            offset = partSize
+        } else {
+            fm.createFile(atPath: partURL.path, contents: nil)
+        }
+
+        let reader = try FileHandle(forReadingFrom: src)
+        let writer = try FileHandle(forWritingTo: partURL)
+        defer {
+            try? reader.close()
+            try? writer.close()
+        }
+        if offset > 0 {
+            try reader.seek(toOffset: offset)
+            try writer.seekToEnd()
+        }
+
+        let chunkSize = 4 * 1024 * 1024
+        while true {
+            let chunk = try reader.read(upToCount: chunkSize) ?? Data()
+            if chunk.isEmpty { break }
+            try writer.write(contentsOf: chunk)
+        }
+        try writer.synchronize()
+        if fm.fileExists(atPath: dst.path) {
+            try fm.removeItem(at: dst)
+        }
+        try fm.moveItem(at: partURL, to: dst)
+        if let mod = rv?.contentModificationDate {
+            try? fm.setAttributes([.modificationDate: mod], ofItemAtPath: dst.path)
+        }
+    }
+
+    private static func mergeDirectory(from src: URL, into dst: URL, move: Bool) throws {
+        let fm = FileManager.default
+        let items = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: [])
+        for item in items {
+            let target = dst.appendingPathComponent(item.lastPathComponent)
+            var itemDir: ObjCBool = false
+            var targetDir: ObjCBool = false
+            _ = fm.fileExists(atPath: item.path, isDirectory: &itemDir)
+            let exists = fm.fileExists(atPath: target.path, isDirectory: &targetDir)
+            if exists && itemDir.boolValue && targetDir.boolValue {
+                try mergeDirectory(from: item, into: target, move: move)
+            } else {
+                let finalTarget = exists ? uniqueDestinationURL(in: dst, preferredName: item.lastPathComponent) : target
+                if move {
+                    try fm.moveItem(at: item, to: finalTarget)
+                } else {
+                    try copyItemResumable(from: item, to: finalTarget)
+                }
+            }
+        }
+        if move {
+            let remaining = (try? fm.contentsOfDirectory(atPath: src.path)) ?? []
+            if remaining.isEmpty {
+                try? fm.removeItem(at: src)
+            }
+        }
+    }
+
+    /// Sets or toggles real macOS Finder tags (`NSURLTagNamesKey`)
+    static func setFinderTags(paths: [String], tags: [String], indexDB: IndexDB) throws {
+        for p in paths {
+            let nsurl = NSURL(fileURLWithPath: p)
+            try nsurl.setResourceValue(tags, forKey: .tagNamesKey)
+            let u = URL(fileURLWithPath: p)
+            if let info = FSInspector.inspect(u) {
+                indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: p), sync: paths.count <= 20)
+            }
+        }
+    }
+
+    /// Compares two folders for Folder Sync, Diff & Duplicate Detection
+    static func compareFolders(pathA: String, pathB: String, maxEntries: Int = 5000) -> [String: Any] {
+        let fm = FileManager.default
+        let urlA = URL(fileURLWithPath: pathA, isDirectory: true)
+        let urlB = URL(fileURLWithPath: pathB, isDirectory: true)
+
+        func snapshot(_ root: URL) -> [String: (path: String, isDir: Bool, size: Int64, mtime: Double, cloudState: String)] {
+            var map: [String: (String, Bool, Int64, Double, String)] = [:]
+            guard let en = fm.enumerator(
+                at: root,
+                includingPropertiesForKeys: Array(FSInspector.resourceKeys),
+                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            ) else { return map }
+            let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+            var count = 0
+            for case let u as URL in en {
+                guard let info = FSInspector.inspect(u) else { continue }
+                let rel = u.path.hasPrefix(prefix) ? String(u.path.dropFirst(prefix.count)) : u.lastPathComponent
+                map[rel] = (u.path, info.isDir, info.size, info.mtime, info.cloudState)
+                count += 1
+                if count >= maxEntries { break }
+            }
+            return map
+        }
+
+        let mapA = snapshot(urlA)
+        let mapB = snapshot(urlB)
+        let allRels = Set(mapA.keys).union(mapB.keys).sorted()
+
+        var onlyInA: [[String: Any]] = []
+        var onlyInB: [[String: Any]] = []
+        var modified: [[String: Any]] = []
+        var identicalCount = 0
+
+        for rel in allRels {
+            switch (mapA[rel], mapB[rel]) {
+            case let (a?, nil):
+                onlyInA.append(["rel": rel, "path": a.path, "isDir": a.isDir, "size": a.size, "mtime": a.mtime])
+            case let (nil, b?):
+                onlyInB.append(["rel": rel, "path": b.path, "isDir": b.isDir, "size": b.size, "mtime": b.mtime])
+            case let (a?, b?):
+                if a.isDir && b.isDir {
+                    identicalCount += 1
+                } else if a.size != b.size {
+                    modified.append([
+                        "rel": rel, "pathA": a.path, "pathB": b.path,
+                        "sizeA": a.size, "sizeB": b.size,
+                        "mtimeA": a.mtime, "mtimeB": b.mtime
+                    ])
+                } else {
+                    // Same byte size: compare fast fingerprint if both are locally downloaded (never hydrate cloud stubs!)
+                    if a.cloudState != "cloud_stub" && b.cloudState != "cloud_stub" && a.size > 0 {
+                        if fastFileFingerprint(a.path, size: a.size) != fastFileFingerprint(b.path, size: b.size) {
+                            modified.append([
+                                "rel": rel, "pathA": a.path, "pathB": b.path,
+                                "sizeA": a.size, "sizeB": b.size,
+                                "mtimeA": a.mtime, "mtimeB": b.mtime
+                            ])
+                        } else {
+                            identicalCount += 1
+                        }
+                    } else {
+                        identicalCount += 1
+                    }
+                }
+            default:
+                break
+            }
+        }
+
+        // Also detect duplicate files inside Folder A + Folder B combined by (size, fastFingerprint)
+        var bySize: [Int64: [(side: String, rel: String, path: String, cloud: String)]] = [:]
+        for (rel, a) in mapA where !a.isDir && a.size > 0 {
+            bySize[a.size, default: []].append(("A", rel, a.path, a.cloudState))
+        }
+        for (rel, b) in mapB where !b.isDir && b.size > 0 && pathA != pathB {
+            bySize[b.size, default: []].append(("B", rel, b.path, b.cloudState))
+        }
+
+        var duplicateGroups: [[String: Any]] = []
+        for (sz, candidates) in bySize where candidates.count > 1 {
+            var byHash: [String: [[String: Any]]] = [:]
+            for c in candidates {
+                let fp = c.cloud == "cloud_stub"
+                    ? "stub:\((c.rel as NSString).lastPathComponent):\(sz)"
+                    : fastFileFingerprint(c.path, size: sz)
+                byHash[fp, default: []].append(["side": c.side, "rel": c.rel, "path": c.path, "size": sz])
+            }
+            for (_, grp) in byHash where grp.count > 1 {
+                // Skip trivial A/B identical relative path pairs unless searching duplicates inside one folder
+                if pathA != pathB && grp.count == 2 && (grp[0]["rel"] as? String) == (grp[1]["rel"] as? String) {
+                    continue
+                }
+                duplicateGroups.append(["size": sz, "items": grp])
+            }
+        }
+        duplicateGroups.sort { ($0["size"] as? Int64 ?? 0) > ($1["size"] as? Int64 ?? 0) }
+
+        return [
+            "pathA": pathA,
+            "pathB": pathB,
+            "nameA": urlA.lastPathComponent,
+            "nameB": urlB.lastPathComponent,
+            "onlyInA": onlyInA,
+            "onlyInB": onlyInB,
+            "modified": modified,
+            "identicalCount": identicalCount,
+            "duplicates": Array(duplicateGroups.prefix(120))
+        ]
+    }
+
+    private static func fastFileFingerprint(_ path: String, size: Int64) -> String {
+        guard let fh = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return "err:\(path)" }
+        defer { try? fh.close() }
+        var hasher = SHA256()
+        let sample = 65536
+        if let head = try? fh.read(upToCount: sample) {
+            hasher.update(data: head)
+        }
+        if size > Int64(sample * 2) {
+            try? fh.seek(toOffset: UInt64(size - Int64(sample)))
+            if let tail = try? fh.read(upToCount: sample) {
+                hasher.update(data: tail)
+            }
+        }
+        let digest = hasher.finalize()
+        return digest.prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func getFileDetails(_ path: String) -> [String: Any] {
+        let u = URL(fileURLWithPath: path)
+        guard let info = FSInspector.inspect(u) else {
+            return ["path": path, "exists": false]
+        }
+        var d = info.toDict()
+        d["exists"] = true
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: path) {
+            if let cdate = attrs[.creationDate] as? Date {
+                d["ctime"] = cdate.timeIntervalSince1970
+            }
+            if let perms = attrs[.posixPermissions] as? Int {
+                d["permissions"] = String(format: "%o", perms)
+            }
+        }
+
+        // Inspect real dimensions, orientation, duration, FPS & pages ONLY for locally available files (zero cloud hydration)
+        if !info.isDir && info.cloudState != "cloud_stub" {
+            if info.kind == "image", let src = CGImageSourceCreateWithURL(u as CFURL, nil),
+               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] {
+                var w = props[kCGImagePropertyPixelWidth] as? Int ?? 0
+                var h = props[kCGImagePropertyPixelHeight] as? Int ?? 0
+                if let orient = props[kCGImagePropertyOrientation] as? Int, [5, 6, 7, 8].contains(orient) {
+                    swap(&w, &h)
+                }
+                if w > 0 && h > 0 {
+                    d["pixelWidth"] = w
+                    d["pixelHeight"] = h
+                    d["dimensions"] = "\(w) × \(h)"
+                    d["orientation"] = h > w ? "Portrait" : (w > h ? "Landscape" : "Square")
+                }
+            } else if info.kind == "video" && ["mp4", "mov", "m4v"].contains(info.ext) {
+                let asset = AVURLAsset(url: u)
+                let dur = CMTimeGetSeconds(asset.duration)
+                if dur.isFinite && dur > 0 {
+                    d["duration"] = dur
+                }
+                if let track = asset.tracks(withMediaType: .video).first {
+                    let transformed = track.naturalSize.applying(track.preferredTransform)
+                    let w = Int(abs(transformed.width).rounded())
+                    let h = Int(abs(transformed.height).rounded())
+                    if w > 0 && h > 0 {
+                        d["pixelWidth"] = w
+                        d["pixelHeight"] = h
+                        d["dimensions"] = "\(w) × \(h)"
+                        d["orientation"] = h > w ? "Portrait (9:16)" : (w > h ? "Landscape" : "Square")
+                    }
+                    if track.nominalFrameRate > 0 {
+                        d["fps"] = Double((track.nominalFrameRate * 100).rounded()) / 100.0
+                    }
+                }
+            } else if info.kind == "audio" {
+                let asset = AVURLAsset(url: u)
+                let dur = CMTimeGetSeconds(asset.duration)
+                if dur.isFinite && dur > 0 {
+                    d["duration"] = dur
+                }
+            } else if info.kind == "pdf", let pdf = PDFDocument(url: u) {
+                d["pageCount"] = pdf.pageCount
+                if let page = pdf.page(at: 0) {
+                    let b = page.bounds(for: .mediaBox)
+                    if b.width > 0 && b.height > 0 {
+                        d["pixelWidth"] = Int(b.width.rounded())
+                        d["pixelHeight"] = Int(b.height.rounded())
+                        d["orientation"] = b.height > b.width ? "Portrait" : "Landscape"
+                    }
+                }
+            }
+        } else if info.isDir {
+            let count = (try? FileManager.default.contentsOfDirectory(atPath: path).filter { !$0.hasPrefix(".") }.count) ?? 0
+            d["childCount"] = count
+        }
+
+        let apps = NSWorkspace.shared.urlsForApplications(toOpen: u).prefix(8).map { appURL -> [String: String] in
+            return [
+                "name": appURL.deletingPathExtension().lastPathComponent,
+                "path": appURL.path
+            ]
+        }
+        d["openWithApps"] = apps
+        return d
+    }
+
+    static func newFolderWithSelection(parentPath: String, name: String, selectedPaths: [String], indexDB: IndexDB) throws -> [String: Any] {
+        let folderDict = try createFolder(parentPath: parentPath, name: name, indexDB: indexDB)
+        guard let newFolderPath = folderDict["path"] as? String else { return folderDict }
+        let fm = FileManager.default
+        let destDir = URL(fileURLWithPath: newFolderPath, isDirectory: true)
+        var moved = 0
+        for p in selectedPaths {
+            let src = URL(fileURLWithPath: p)
+            if !fm.fileExists(atPath: src.path) || src.path == newFolderPath { continue }
+            let dst = uniqueDestinationURL(in: destDir, preferredName: src.lastPathComponent)
+            try fm.moveItem(at: src, to: dst)
+            indexDB.removePaths([src.path])
+            if let info = FSInspector.inspect(dst) {
+                indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: dst.path), sync: selectedPaths.count <= 20)
+            }
+            moved += 1
+        }
+        var out = folderDict
+        out["movedCount"] = moved
+        return out
+    }
+
+    static func createNewFile(parentPath: String, name: String, content: String = "", indexDB: IndexDB) throws -> [String: Any] {
+        let parent = URL(fileURLWithPath: parentPath, isDirectory: true)
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
+        let target = uniqueDestinationURL(in: parent, preferredName: clean.isEmpty ? "Untitled.txt" : clean)
+        try content.write(to: target, atomically: true, encoding: .utf8)
+        if let info = FSInspector.inspect(target) {
+            indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: target.path), sync: true)
+            return info.toDict()
+        }
+        return ["path": target.path, "name": target.lastPathComponent]
+    }
+
+    static func compressItems(paths: [String], archiveName: String?, indexDB: IndexDB) throws -> [String: Any] {
+        let fm = FileManager.default
+        let valid = paths.filter { fm.fileExists(atPath: $0) }
+        guard let first = valid.first else {
+            throw NSError(domain: "Canopy", code: 404, userInfo: [NSLocalizedDescriptionKey: "No valid items to compress."])
+        }
+        let parentDir = URL(fileURLWithPath: first).deletingLastPathComponent()
+        let defaultStem = valid.count == 1
+            ? URL(fileURLWithPath: first).deletingPathExtension().lastPathComponent
+            : "Archive"
+        let baseName = (archiveName?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? "\(defaultStem).zip"
+        let zipName = baseName.lowercased().hasSuffix(".zip") ? baseName : "\(baseName).zip"
+        let zipURL = uniqueDestinationURL(in: parentDir, preferredName: zipName)
+
+        if valid.count == 1 {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            p.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", first, zipURL.path]
+            try p.run()
+            p.waitUntilExit()
+            if p.terminationStatus != 0 {
+                throw NSError(domain: "Canopy", code: 500, userInfo: [NSLocalizedDescriptionKey: "Compression failed."])
+            }
+        } else {
+            let stageDir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("canopy_zip_\(UUID().uuidString)", isDirectory: true)
+            try fm.createDirectory(at: stageDir, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: stageDir) }
+            for itemPath in valid {
+                let u = URL(fileURLWithPath: itemPath)
+                try fm.copyItem(at: u, to: stageDir.appendingPathComponent(u.lastPathComponent))
+            }
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            p.arguments = ["-c", "-k", "--sequesterRsrc", stageDir.path, zipURL.path]
+            try p.run()
+            p.waitUntilExit()
+            if p.terminationStatus != 0 {
+                throw NSError(domain: "Canopy", code: 500, userInfo: [NSLocalizedDescriptionKey: "Archive creation failed."])
+            }
+        }
+
+        if let info = FSInspector.inspect(zipURL) {
+            indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: zipURL.path), sync: true)
+            return info.toDict()
+        }
+        return ["path": zipURL.path, "name": zipURL.lastPathComponent]
+    }
+
+    static func extractArchive(path: String, indexDB: IndexDB) throws -> [String: Any] {
+        let archiveURL = URL(fileURLWithPath: path)
+        let parentDir = archiveURL.deletingLastPathComponent()
+        let stem = archiveURL.deletingPathExtension().lastPathComponent
+        let outDir = uniqueDestinationURL(in: parentDir, preferredName: stem)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let ext = archiveURL.pathExtension.lowercased()
+        let proc = Process()
+        if ext == "zip" {
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            proc.arguments = ["-x", "-k", archiveURL.path, outDir.path]
+        } else {
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+            proc.arguments = ["-xf", archiveURL.path, "-C", outDir.path]
+        }
+        try proc.run()
+        proc.waitUntilExit()
+        if proc.terminationStatus != 0 {
+            throw NSError(domain: "Canopy", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to extract archive."])
+        }
+        if let info = FSInspector.inspect(outDir) {
+            indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: outDir.path), sync: true)
+            return info.toDict()
+        }
+        return ["path": outDir.path, "name": outDir.lastPathComponent]
+    }
+
+    static func makeAlias(paths: [String], destDirPath: String?, indexDB: IndexDB) throws -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        for p in paths {
+            let src = URL(fileURLWithPath: p)
+            let destDir = destDirPath.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? src.deletingLastPathComponent()
+            let aliasURL = uniqueDestinationURL(in: destDir, preferredName: "\(src.lastPathComponent) alias")
+            let bookmark = try src.bookmarkData(options: [.suitableForBookmarkFile], includingResourceValuesForKeys: nil, relativeTo: nil)
+            try URL.writeBookmarkData(bookmark, to: aliasURL)
+            if let info = FSInspector.inspect(aliasURL) {
+                indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: aliasURL.path), sync: true)
+                out.append(info.toDict())
+            }
+        }
+        return out
+    }
+
+    /// Two-phase collision-safe Finder Batch Rename
+    static func batchRename(pairs: [[String: String]], indexDB: IndexDB) throws -> [[String: Any]] {
+        let fm = FileManager.default
+        var staged: [(origPath: String, tempURL: URL, finalURL: URL)] = []
+        for pair in pairs {
+            guard let oldPath = pair["path"], let rawNew = pair["newName"] else { continue }
+            let clean = rawNew.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
+            if clean.isEmpty { continue }
+            let src = URL(fileURLWithPath: oldPath)
+            if !fm.fileExists(atPath: src.path) { continue }
+            let dst = src.deletingLastPathComponent().appendingPathComponent(clean)
+            if dst.path == src.path { continue }
+            let tmp = src.deletingLastPathComponent().appendingPathComponent(".canopy_ren_\(UUID().uuidString)")
+            try fm.moveItem(at: src, to: tmp)
+            staged.append((oldPath, tmp, dst))
+        }
+        var results: [[String: Any]] = []
+        var removed: [String] = []
+        for item in staged {
+            let safeTarget = fm.fileExists(atPath: item.finalURL.path)
+                ? uniqueDestinationURL(in: item.finalURL.deletingLastPathComponent(), preferredName: item.finalURL.lastPathComponent)
+                : item.finalURL
+            try fm.moveItem(at: item.tempURL, to: safeTarget)
+            removed.append(item.origPath)
+            if let info = FSInspector.inspect(safeTarget) {
+                indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: safeTarget.path), sync: staged.count <= 25)
+                results.append(info.toDict())
+            }
+        }
+        if !removed.isEmpty { indexDB.removePaths(removed) }
+        return results
+    }
+
+    static func openInTerminal(_ path: String) {
+        var isDir: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
+        let targetDir = (exists && isDir.boolValue) ? URL(fileURLWithPath: path) : URL(fileURLWithPath: path).deletingLastPathComponent()
+        let termURL = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
+        NSWorkspace.shared.open([targetDir], withApplicationAt: termURL, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    static func emptyTrash(indexDB: IndexDB) throws -> Int {
+        let fm = FileManager.default
+        let trashURL = (try? fm.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false))
+            ?? fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
+        let items = (try? fm.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: nil, options: [])) ?? []
+        var count = 0
+        var removedPaths: [String] = []
+        for item in items {
+            if (try? fm.removeItem(at: item)) != nil {
+                count += 1
+                removedPaths.append(item.path)
+            }
+        }
+        if !removedPaths.isEmpty { indexDB.removePaths(removedPaths) }
+        return count
+    }
+
+    static func ejectVolume(_ path: String) throws {
+        try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: path))
+    }
+}

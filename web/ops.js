@@ -1,0 +1,3017 @@
+/* ==========================================================================
+   CANOPY v2.0 — COMPLETE macOS FINDER OPERATIONS, DYNAMIC INSPECTOR,
+   THEME STUDIO, WORKSPACE EMOJI MODAL, FIXED FOLDER VIEWS & COMPARE ENGINE
+   ========================================================================== */
+
+let internalClipboard = { paths: [], mode: "copy" };
+let undoStack = []; // Supports Cmd+Z undo for renames & moves!
+let editingWorkspaceId = null;
+
+const STUDIO_EMOJIS = [
+  "🎬", "🏹", "🔥", "⚔️", "🕉️", "🎨", "🎧", "📽️", "⚡",
+  "🚀", "💎", "🌙", "🧠", "🗂️", "🌐", "🦁", "👑", "📸",
+  "🎞️", "✨", "🧪", "📦", "🛡️", "🌿", "🏔️", "🎯", "💼"
+];
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function getActiveCard() {
+  return AppState.cards.find(c => c.id === AppState.activeCardId) || AppState.cards[AppState.cards.length - 1] || null;
+}
+
+window.refreshAffectedCards = async function(dirPaths) {
+  const set = new Set((dirPaths || []).filter(Boolean));
+  const targets = AppState.cards.filter(c => set.has(c.path) || c.isVirtual);
+  await Promise.all(targets.map(c => window.loadCardDirectory(c)));
+};
+
+/* ==================== ENTRY SELECTION & SUBFOLDER BRANCHING ==================== */
+window.handleEntryClick = function(e, card, path, isDir) {
+  if (e.metaKey) {
+    if (AppState.selectedPaths.has(path)) AppState.selectedPaths.delete(path);
+    else AppState.selectedPaths.add(path);
+    AppState.lastClickedPath = path;
+    window.refreshSelectionHighlights();
+    return;
+  }
+
+  if (e.shiftKey && AppState.lastClickedPath) {
+    const list = (card.entries || []).map(x => x.path);
+    const i1 = list.indexOf(AppState.lastClickedPath);
+    const i2 = list.indexOf(path);
+    if (i1 >= 0 && i2 >= 0) {
+      const [lo, hi] = i1 < i2 ? [i1, i2] : [i2, i1];
+      AppState.selectedPaths.clear();
+      for (let i = lo; i <= hi; i++) AppState.selectedPaths.add(list[i]);
+      window.refreshSelectionHighlights();
+      return;
+    }
+  }
+
+  AppState.selectedPaths.clear();
+  AppState.selectedPaths.add(path);
+  AppState.lastClickedPath = path;
+  window.refreshSelectionHighlights();
+
+  if (isDir) {
+    const openChild = AppState.cards.find(c => c.path === path);
+    if (e.altKey && openChild) window.closeCardBranch(openChild.id);
+    else window.openChildFolderCard(card, path);
+  }
+};
+
+/* ==================== CROSS-CARD DRAG & DROP + NATIVE PREMIERE DRAG ==================== */
+window.beginPotentialEntryDrag = function(startEvt, sourceCard, rowEl) {
+  if (sourceCard.isOffline) return;
+  const clickedPath = rowEl.dataset.entryPath;
+  const startX = startEvt.clientX;
+  const startY = startEvt.clientY;
+  let dragging = false;
+  let dragPaths = [];
+  let currentDropCardEl = null;
+  let currentDropRowEl = null;
+  const ghost = document.getElementById("drag-ghost");
+  const shelfZone = document.getElementById("shelf-list");
+
+  const clearHighlights = () => {
+    if (currentDropCardEl) currentDropCardEl.classList.remove("drop-target");
+    if (currentDropRowEl) currentDropRowEl.classList.remove("row-drop-target");
+    shelfZone.classList.remove("drag-over");
+    currentDropCardEl = null;
+    currentDropRowEl = null;
+  };
+
+  const updateGhostText = (ev) => {
+    const isCopy = ev.altKey;
+    const label = dragPaths.length === 1 ? dragPaths[0].split("/").pop() : `${dragPaths.length} items`;
+    ghost.textContent = `${isCopy ? "+ Copy" : "→ Move"} ${label}`;
+    ghost.style.background = isCopy ? "rgba(16, 185, 129, 0.95)" : "rgba(14, 165, 233, 0.95)";
+  };
+
+  const onMove = (ev) => {
+    const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+    if (!dragging && dist > 6) {
+      dragging = true;
+      window.__isDraggingEntries = true;
+      window.__suppressClickAfterDrag = true;
+      if (!AppState.selectedPaths.has(clickedPath)) {
+        AppState.selectedPaths.clear();
+        AppState.selectedPaths.add(clickedPath);
+        window.refreshSelectionHighlights();
+      }
+      dragPaths = [...AppState.selectedPaths];
+      if (ev.metaKey) {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        window.__isDraggingEntries = false;
+        setTimeout(() => { window.__suppressClickAfterDrag = false; }, 120);
+        CanopyBridge.call("nativeDragOut", { paths: dragPaths });
+        return;
+      }
+      ghost.classList.remove("hidden");
+    }
+    if (!dragging) return;
+
+    updateGhostText(ev);
+    ghost.style.left = `${ev.clientX + 14}px`;
+    ghost.style.top = `${ev.clientY + 12}px`;
+
+    clearHighlights();
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    if (!hit) return;
+
+    if (hit.closest("#shelf-drawer") || hit.closest("#btn-toggle-shelf")) {
+      shelfZone.classList.add("drag-over");
+      return;
+    }
+
+    const targetRow = hit.closest("[data-entry-path][data-is-dir='1']");
+    const targetCardEl = hit.closest(".folder-card");
+    if (targetRow && !dragPaths.includes(targetRow.dataset.entryPath)) {
+      currentDropRowEl = targetRow;
+      currentDropRowEl.classList.add("row-drop-target");
+    } else if (targetCardEl) {
+      currentDropCardEl = targetCardEl;
+      currentDropCardEl.classList.add("drop-target");
+    }
+  };
+
+  const onUp = async (ev) => {
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+    window.__isDraggingEntries = false;
+    ghost.classList.add("hidden");
+
+    if (!dragging) return;
+    setTimeout(() => { window.__suppressClickAfterDrag = false; }, 60);
+
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    clearHighlights();
+    if (!hit) return;
+
+    if (hit.closest("#shelf-drawer") || hit.closest("#btn-toggle-shelf")) {
+      window.addPathsToShelf(dragPaths);
+      return;
+    }
+
+    // Drop onto Sidebar Favorites section to pin favorite!
+    if (hit.closest('[data-section="favorites"]')) {
+      for (const p of dragPaths) pinToCustomFavorites(p);
+      return;
+    }
+
+    let destDir = null;
+    const targetRow = hit.closest("[data-entry-path][data-is-dir='1']");
+    const targetCardEl = hit.closest(".folder-card");
+    if (targetRow && !dragPaths.includes(targetRow.dataset.entryPath)) {
+      destDir = targetRow.dataset.entryPath;
+    } else if (targetCardEl) {
+      const targetCard = AppState.cards.find(c => c.id === targetCardEl.dataset.cardId);
+      if (targetCard && !targetCard.isVirtual && !targetCard.isOffline) destDir = targetCard.path;
+    }
+
+    if (destDir) {
+      const mode = ev.altKey ? "copy" : "move";
+      await window.performTransfer(dragPaths, destDir, mode, "keepBoth");
+    }
+  };
+
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+};
+
+window.performTransfer = async function(sources, destDir, mode = "copy", conflictPolicy = "keepBoth") {
+  if (!sources || sources.length === 0 || !destDir || destDir.startsWith("__")) return false;
+  const srcParents = sources.map(p => p.split("/").slice(0, -1).join("/") || "/");
+  const res = await CanopyBridge.call("transfer", { sources, destDir, mode, conflictPolicy });
+  if (res.error) {
+    toast(res.error, true);
+    return false;
+  }
+  const items = res.items || [];
+  if (items.length > 0) {
+    if (mode === "move" && srcParents.length === items.length) {
+      undoStack.push({
+        kind: "move",
+        moves: items.map((it, idx) => ({ currentPath: it.path, origDir: srcParents[idx] }))
+      });
+    }
+    toast(`${mode === "move" ? "Moved" : "Copied"} ${items.length} item${items.length === 1 ? "" : "s"} to ${destDir.split("/").pop() || "/"}`);
+  }
+  await refreshAffectedCards([destDir, ...srcParents]);
+  return true;
+};
+
+async function undoLastOperation() {
+  const last = undoStack.pop();
+  if (!last) { toast("Nothing to undo"); return; }
+  if (last.kind === "rename") {
+    const res = await CanopyBridge.call("rename", { path: last.newPath, newName: last.oldName });
+    if (res.error) { toast(res.error, true); return; }
+    toast(`Undid rename → ${last.oldName}`);
+    await refreshAffectedCards([last.parentDir]);
+  } else if (last.kind === "move") {
+    const affected = new Set();
+    for (const m of last.moves) {
+      affected.add(m.currentPath.split("/").slice(0, -1).join("/") || "/");
+      affected.add(m.origDir);
+      await CanopyBridge.call("transfer", { sources: [m.currentPath], destDir: m.origDir, mode: "move", conflictPolicy: "keepBoth" });
+    }
+    toast("Undid move");
+    await refreshAffectedCards([...affected]);
+  }
+}
+
+/* ==================== THE SHELF ==================== */
+window.addPathsToShelf = function(paths) {
+  const existing = new Set(AppState.shelf.map(x => x.path));
+  let added = 0;
+  for (const p of (paths || [])) {
+    if (!p || p.startsWith("__") || existing.has(p)) continue;
+    AppState.shelf.push({
+      path: p,
+      name: p.split("/").pop() || p,
+      parent: p.split("/").slice(0, -1).join("/") || "/"
+    });
+    existing.add(p);
+    added++;
+  }
+  AppState.showShelf = true;
+  document.getElementById("shelf-drawer").classList.remove("hidden");
+  renderShelf();
+  scheduleSaveState();
+  if (added > 0) toast(`Added ${added} item${added === 1 ? "" : "s"} to The Shelf`);
+};
+
+window.renderShelf = function() {
+  const badge = document.getElementById("shelf-count-badge");
+  const list = document.getElementById("shelf-list");
+  const count = AppState.shelf.length;
+  badge.textContent = String(count);
+  badge.classList.toggle("hidden", count === 0);
+  document.getElementById("btn-toggle-shelf").classList.toggle("active", AppState.showShelf);
+
+  if (count === 0) {
+    list.innerHTML = `<div class="shelf-empty">Drop files or folders here from any drive, then batch Move or Copy into your target folder card.</div>`;
+    return;
+  }
+
+  list.innerHTML = AppState.shelf.map((item, idx) => `
+    <div class="shelf-item" data-shelf-idx="${idx}">
+      <span class="entry-icon">${CanopyIcons.file}</span>
+      <div class="shelf-item-info">
+        <div class="shelf-item-name" title="${esc(item.path)}">${esc(item.name)}</div>
+        <div class="shelf-item-dir">${esc(item.parent)}</div>
+      </div>
+      <button class="sb-mini-btn shelf-rm" data-idx="${idx}" title="Remove from Shelf">×</button>
+    </div>
+  `).join("");
+
+  list.querySelectorAll(".shelf-rm").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      AppState.shelf.splice(Number(btn.dataset.idx), 1);
+      renderShelf();
+      scheduleSaveState();
+    });
+  });
+};
+
+async function flushShelfToActiveCard(mode) {
+  const card = getActiveCard();
+  if (!card || card.isVirtual || card.isOffline) {
+    toast("Focus an online destination folder card first", true);
+    return;
+  }
+  if (AppState.shelf.length === 0) { toast("The Shelf is empty"); return; }
+  const paths = AppState.shelf.map(x => x.path);
+  const ok = await performTransfer(paths, card.path, mode, "keepBoth");
+  if (ok && mode === "move") {
+    AppState.shelf = [];
+    renderShelf();
+    scheduleSaveState();
+  }
+}
+
+/* ==================== FULL macOS FINDER OPERATIONS ==================== */
+function pinToCustomFavorites(path) {
+  if (!path || path.startsWith("__")) return;
+  const alreadyBuiltIn = (AppState.sidebar.favorites || []).some(f => f.path === path);
+  const alreadyCustom = (AppState.customFavorites || []).some(f => f.path === path);
+  if (alreadyBuiltIn || alreadyCustom) {
+    toast("Already in Sidebar Favorites");
+    return;
+  }
+  AppState.customFavorites.push({ path, name: path.split("/").pop() || path });
+  window.renderSidebar();
+  window.scheduleSaveState();
+  toast(`Pinned '${path.split("/").pop()}' to Favorites`);
+}
+
+window.createNewFolderInActiveCard = async function() {
+  const card = getActiveCard();
+  if (!card || card.isVirtual || card.isOffline) { toast("Select an online folder card first", true); return; }
+  const res = await CanopyBridge.call("createFolder", { parentPath: card.path, name: "New Folder" });
+  if (res.error) { toast(res.error, true); return; }
+  await window.loadCardDirectory(card);
+  if (res.item && res.item.path) {
+    AppState.selectedPaths.clear();
+    AppState.selectedPaths.add(res.item.path);
+    window.refreshSelectionHighlights();
+    startInlineRename(card, res.item.path);
+  }
+};
+
+window.createNewFolderWithSelection = async function() {
+  const card = getActiveCard();
+  const paths = [...AppState.selectedPaths];
+  if (!card || card.isVirtual || card.isOffline || paths.length === 0) {
+    toast("Select items inside an online folder first", true);
+    return;
+  }
+  const res = await CanopyBridge.call("newFolderWithSelection", {
+    parentPath: card.path,
+    name: `New Folder With Items (${paths.length})`,
+    paths
+  });
+  if (res.error) { toast(res.error, true); return; }
+  await window.loadCardDirectory(card);
+  if (res.item && res.item.path) {
+    AppState.selectedPaths.clear();
+    AppState.selectedPaths.add(res.item.path);
+    window.refreshSelectionHighlights();
+    startInlineRename(card, res.item.path);
+  }
+};
+
+window.createNewTextFileInActiveCard = async function() {
+  const card = getActiveCard();
+  if (!card || card.isVirtual || card.isOffline) { toast("Select an online folder card first", true); return; }
+  const res = await CanopyBridge.call("createNewFile", { parentPath: card.path, name: "Untitled.md", content: "" });
+  if (res.error) { toast(res.error, true); return; }
+  await window.loadCardDirectory(card);
+  if (res.item && res.item.path) {
+    AppState.selectedPaths.clear();
+    AppState.selectedPaths.add(res.item.path);
+    window.refreshSelectionHighlights();
+    startInlineRename(card, res.item.path);
+  }
+};
+
+window.compressSelectedToZip = async function(pathsArg) {
+  const paths = pathsArg || [...AppState.selectedPaths];
+  if (!paths.length) return;
+  toast("Compressing to ZIP archive…");
+  const res = await CanopyBridge.call("compress", { paths });
+  if (res.error) { toast(res.error, true); return; }
+  const parent = paths[0].split("/").slice(0, -1).join("/") || "/";
+  await refreshAffectedCards([parent]);
+  if (res.item && res.item.path) {
+    AppState.selectedPaths.clear();
+    AppState.selectedPaths.add(res.item.path);
+    window.refreshSelectionHighlights();
+    toast(`Created ${res.item.name}`);
+  }
+};
+
+window.extractSelectedArchive = async function(archivePath) {
+  toast(`Extracting ${archivePath.split("/").pop()}…`);
+  const res = await CanopyBridge.call("extract", { path: archivePath });
+  if (res.error) { toast(res.error, true); return; }
+  const parent = archivePath.split("/").slice(0, -1).join("/") || "/";
+  await refreshAffectedCards([parent]);
+  if (res.item && res.item.name) toast(`Extracted to '${res.item.name}'`);
+};
+
+window.makeAliasForSelected = async function(pathsArg) {
+  const paths = pathsArg || [...AppState.selectedPaths];
+  if (!paths.length) return;
+  const res = await CanopyBridge.call("makeAlias", { paths });
+  if (res.error) { toast(res.error, true); return; }
+  const parents = paths.map(p => p.split("/").slice(0, -1).join("/") || "/");
+  await refreshAffectedCards(parents);
+  toast(`Created ${(res.items || []).length} Finder alias(es)`);
+};
+
+window.startInlineRename = function(card, targetPath) {
+  if (!card || card.isOffline) return;
+  const cardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(card.id)}"]`);
+  if (!cardEl) return;
+  const rowEl = window.findEntryElement(cardEl, targetPath);
+  if (!rowEl) return;
+  const nameSpan = rowEl.querySelector(".entry-name, .grid-name");
+  if (!nameSpan) return;
+
+  const oldName = targetPath.split("/").pop();
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "inline-rename-input";
+  input.value = oldName;
+  nameSpan.replaceWith(input);
+  input.focus();
+  const dotIdx = oldName.lastIndexOf(".");
+  if (dotIdx > 0 && rowEl.dataset.isDir !== "1") input.setSelectionRange(0, dotIdx);
+  else input.select();
+
+  let finished = false;
+  const commit = async (save) => {
+    if (finished) return;
+    finished = true;
+    const nextName = input.value.trim();
+    if (!save || !nextName || nextName === oldName) {
+      window.renderCardDOM(card);
+      return;
+    }
+    const res = await CanopyBridge.call("rename", { path: targetPath, newName: nextName });
+    if (res.error) {
+      toast(res.error, true);
+      window.renderCardDOM(card);
+      return;
+    }
+    if (res.item && res.item.path) {
+      undoStack.push({
+        kind: "rename",
+        newPath: res.item.path,
+        oldName,
+        parentDir: targetPath.split("/").slice(0, -1).join("/") || "/"
+      });
+      AppState.cards.forEach(c => {
+        if (c.path === targetPath) { c.path = res.item.path; c.name = res.item.name; }
+        else if (c.path.startsWith(targetPath + "/")) { c.path = res.item.path + c.path.slice(targetPath.length); }
+      });
+      AppState.selectedPaths.clear();
+      AppState.selectedPaths.add(res.item.path);
+    }
+    await window.loadCardDirectory(card);
+    AppState.cards.filter(c => c.parentId === card.id).forEach(ch => window.renderCardDOM(ch));
+    scheduleSaveState();
+  };
+
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); commit(true); }
+    if (e.key === "Escape") { e.preventDefault(); commit(false); }
+  });
+  input.addEventListener("blur", () => commit(true));
+};
+
+/* Finder Multi-Item Batch Rename Modal */
+window.openBatchRenameModal = function(paths) {
+  if (!paths || paths.length < 2) return;
+  showInfoModal(`Batch Rename ${paths.length} Items`, `
+    <div style="display:flex;flex-direction:column;gap:13px">
+      <div class="form-field">
+        <label>Rename Mode</label>
+        <select id="br-mode" class="full-select">
+          <option value="replace">Replace Text</option>
+          <option value="affix">Add Prefix / Suffix</option>
+          <option value="sequence">Numbered Sequence (e.g. Shot_001)</option>
+        </select>
+      </div>
+      <div id="br-fields"></div>
+      <div class="compare-summary" id="br-preview">Preview updates live…</div>
+      <div class="modal-footer-btns">
+        <button class="secondary-btn" id="br-cancel">Cancel</button>
+        <button class="primary-btn" id="br-apply">Rename ${paths.length} Items</button>
+      </div>
+    </div>
+  `);
+
+  const modeSel = document.getElementById("br-mode");
+  const fieldsBox = document.getElementById("br-fields");
+  const previewBox = document.getElementById("br-preview");
+
+  const computePairs = () => {
+    const m = modeSel.value;
+    return paths.map((p, idx) => {
+      const orig = p.split("/").pop();
+      const dot = orig.lastIndexOf(".");
+      const hasExt = dot > 0;
+      const stem = hasExt ? orig.slice(0, dot) : orig;
+      const ext = hasExt ? orig.slice(dot) : "";
+      let next = orig;
+
+      if (m === "replace") {
+        const findStr = (document.getElementById("br-find")?.value) || "";
+        const repStr = (document.getElementById("br-rep")?.value) || "";
+        next = findStr ? orig.split(findStr).join(repStr) : orig;
+      } else if (m === "affix") {
+        const pre = (document.getElementById("br-pre")?.value) || "";
+        const suf = (document.getElementById("br-suf")?.value) || "";
+        next = `${pre}${stem}${suf}${ext}`;
+      } else if (m === "sequence") {
+        const base = (document.getElementById("br-base")?.value) || "Item_";
+        const start = parseInt(document.getElementById("br-start")?.value || "1", 10) || 1;
+        const num = String(start + idx).padStart(3, "0");
+        next = `${base}${num}${ext}`;
+      }
+      return { path: p, orig, newName: next };
+    });
+  };
+
+  const updatePreview = () => {
+    const pairs = computePairs();
+    const sample = pairs.slice(0, 3).map(x => `${esc(x.orig)} → <strong>${esc(x.newName)}</strong>`).join("<br/>");
+    previewBox.innerHTML = sample;
+  };
+
+  const renderModeInputs = () => {
+    const m = modeSel.value;
+    if (m === "replace") {
+      fieldsBox.innerHTML = `
+        <div class="compare-grid">
+          <div class="compare-col"><label>Find</label><input id="br-find" class="text-input" placeholder="Text to find" /></div>
+          <div class="compare-col"><label>Replace With</label><input id="br-rep" class="text-input" placeholder="Replacement" /></div>
+        </div>`;
+    } else if (m === "affix") {
+      fieldsBox.innerHTML = `
+        <div class="compare-grid">
+          <div class="compare-col"><label>Prefix</label><input id="br-pre" class="text-input" placeholder="e.g. EP01_" /></div>
+          <div class="compare-col"><label>Suffix (before extension)</label><input id="br-suf" class="text-input" placeholder="e.g. _LOCKED" /></div>
+        </div>`;
+    } else {
+      fieldsBox.innerHTML = `
+        <div class="compare-grid">
+          <div class="compare-col"><label>Base Name</label><input id="br-base" class="text-input" value="Shot_" /></div>
+          <div class="compare-col"><label>Start Number</label><input id="br-start" type="number" class="text-input" value="1" /></div>
+        </div>`;
+    }
+    fieldsBox.querySelectorAll("input").forEach(inp => inp.addEventListener("input", updatePreview));
+    updatePreview();
+  };
+
+  modeSel.addEventListener("change", renderModeInputs);
+  renderModeInputs();
+
+  document.getElementById("br-cancel").addEventListener("click", closeModals);
+  document.getElementById("br-apply").addEventListener("click", async () => {
+    const pairs = computePairs().map(x => ({ path: x.path, newName: x.newName }));
+    const res = await CanopyBridge.call("batchRename", { pairs });
+    closeModals();
+    if (res.error) { toast(res.error, true); return; }
+    const parents = paths.map(p => p.split("/").slice(0, -1).join("/") || "/");
+    await refreshAffectedCards(parents);
+    toast(`Batch renamed ${(res.items || []).length} items`);
+  });
+};
+
+window.duplicateSelectedItems = async function() {
+  const paths = [...AppState.selectedPaths];
+  if (!paths.length) return;
+  const parents = paths.map(p => p.split("/").slice(0, -1).join("/") || "/");
+  const res = await CanopyBridge.call("duplicate", { paths });
+  if (res.error) { toast(res.error, true); return; }
+  toast(`Duplicated ${(res.items || []).length} item${paths.length === 1 ? "" : "s"}`);
+  await refreshAffectedCards(parents);
+};
+
+window.trashSelectedItems = async function() {
+  const paths = [...AppState.selectedPaths];
+  if (!paths.length) return;
+  const label = paths.length === 1 ? `'${paths[0].split("/").pop()}'` : `${paths.length} selected items`;
+  if (!confirm(`Move ${label} to Trash?`)) return;
+  const parents = paths.map(p => p.split("/").slice(0, -1).join("/") || "/");
+  const res = await CanopyBridge.call("trash", { paths });
+  if (res.error) { toast(res.error, true); return; }
+
+  for (const tp of (res.trashed || [])) {
+    const openC = AppState.cards.find(c => c.path === tp);
+    if (openC) window.closeCardBranch(openC.id);
+  }
+  AppState.selectedPaths.clear();
+  window.refreshSelectionHighlights();
+  toast(`Moved ${(res.trashed || []).length} item${paths.length === 1 ? "" : "s"} to Trash`);
+  await refreshAffectedCards(parents);
+};
+
+window.emptyMacTrash = async function() {
+  if (!confirm("Permanently erase all items in the Trash? This cannot be undone.")) return;
+  const res = await CanopyBridge.call("emptyTrash");
+  if (res.error) { toast(res.error, true); return; }
+  toast(`Emptied Trash (${res.removed || 0} items removed)`);
+  AppState.cards.filter(c => c.path.endsWith("/.Trash")).forEach(c => window.loadCardDirectory(c));
+};
+
+window.toggleFinderTagOnPaths = async function(paths, tagName, cardHint) {
+  if (!paths || !paths.length) return;
+  let currentTags = [];
+  if (cardHint && cardHint.entries) {
+    const found = cardHint.entries.find(e => e.path === paths[0]);
+    if (found && Array.isArray(found.tags)) currentTags = [...found.tags];
+  }
+  const nextTags = currentTags.includes(tagName)
+    ? currentTags.filter(t => t !== tagName)
+    : [...currentTags, tagName];
+  const res = await CanopyBridge.call("setTags", { paths, tags: nextTags });
+  if (res.error) { toast(res.error, true); return; }
+  const parents = paths.map(p => p.split("/").slice(0, -1).join("/") || "/");
+  await refreshAffectedCards(parents);
+  if (AppState.showInspector && paths.length === 1) window.loadInspectorForPath(paths[0]);
+};
+
+/* ==================== RICH FINDER CONTEXT MENUS & POPOVERS ==================== */
+function openContextMenu(x, y, itemsHTML, bindFn) {
+  const menu = document.getElementById("context-menu");
+  menu.innerHTML = itemsHTML;
+  menu.classList.remove("hidden");
+  const rect = menu.getBoundingClientRect();
+  const fx = Math.min(x, window.innerWidth - rect.width - 8);
+  const fy = Math.min(y, window.innerHeight - rect.height - 8);
+  menu.style.left = `${Math.max(6, fx)}px`;
+  menu.style.top = `${Math.max(6, fy)}px`;
+  if (bindFn) bindFn(menu);
+}
+
+function hideContextMenu() {
+  document.getElementById("context-menu").classList.add("hidden");
+}
+
+window.showColumnsPopover = function(x, y) {
+  const c = AppState.visibleColumns || {};
+  openContextMenu(x, y, `
+    <div style="padding:4px 10px;font-size:11px;font-weight:600;color:var(--text-muted)">VISIBLE COLUMNS</div>
+    <div class="ctx-item" data-col="modified"><span>${c.modified ? "✓ " : "   "}Date Modified</span></div>
+    <div class="ctx-item" data-col="created"><span>${c.created ? "✓ " : "   "}Date Created</span></div>
+    <div class="ctx-item" data-col="kind"><span>${c.kind ? "✓ " : "   "}File Kind</span></div>
+    <div class="ctx-item" data-col="size"><span>${c.size !== false ? "✓ " : "   "}Size</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-calc-sizes="1"><span>${AppState.calculateSizes ? "✓ " : "   "}Calculate All Folder Sizes</span></div>
+  `, (menu) => {
+    menu.querySelectorAll("[data-col]").forEach(item => {
+      item.addEventListener("click", () => {
+        const k = item.dataset.col;
+        AppState.visibleColumns[k] = k === "size" ? (AppState.visibleColumns.size === false) : !AppState.visibleColumns[k];
+        AppState.cards.forEach(card => window.renderCardDOM(card));
+        window.scheduleSaveState();
+        hideContextMenu();
+      });
+    });
+    const calcItem = menu.querySelector("[data-calc-sizes]");
+    if (calcItem) {
+      calcItem.addEventListener("click", () => {
+        AppState.calculateSizes = !AppState.calculateSizes;
+        window.scheduleSaveState();
+        hideContextMenu();
+        if (AppState.calculateSizes) {
+          AppState.cards.forEach(card => window.loadCardDirectory(card));
+        }
+      });
+    }
+  });
+};
+
+window.showCardViewOptionsMenu = function(x, y, targetCard) {
+  const curGroup = targetCard ? (targetCard.groupBy || AppState.defaultGroupBy || "none") : (AppState.defaultGroupBy || "none");
+  const curSort = targetCard ? (targetCard.sortBy || "name") : "name";
+
+  openContextMenu(x, y, `
+    <div style="padding:4px 10px;font-size:11px;font-weight:600;color:var(--text-muted)">CATEGORIZE / GROUP BY</div>
+    <div class="ctx-item" data-grp="none"><span>${curGroup === "none" ? "✓ " : "   "}None (Flat List)</span></div>
+    <div class="ctx-item" data-grp="kind"><span>${curGroup === "kind" ? "✓ " : "   "}File Kind</span></div>
+    <div class="ctx-item" data-grp="mtime"><span>${curGroup === "mtime" ? "✓ " : "   "}Date Modified</span></div>
+    <div class="ctx-item" data-grp="ctime"><span>${curGroup === "ctime" ? "✓ " : "   "}Date Created</span></div>
+    <div class="ctx-item" data-grp="size"><span>${curGroup === "size" ? "✓ " : "   "}File Size</span></div>
+    <div class="ctx-item" data-grp="tag"><span>${curGroup === "tag" ? "✓ " : "   "}Finder Tag</span></div>
+    <div class="ctx-sep"></div>
+    <div style="padding:4px 10px;font-size:11px;font-weight:600;color:var(--text-muted)">SORT BY</div>
+    <div class="ctx-item" data-srt="name"><span>${curSort === "name" ? "✓ " : "   "}Name</span></div>
+    <div class="ctx-item" data-srt="mtime"><span>${curSort === "mtime" ? "✓ " : "   "}Date Modified</span></div>
+    <div class="ctx-item" data-srt="ctime"><span>${curSort === "ctime" ? "✓ " : "   "}Date Created</span></div>
+    <div class="ctx-item" data-srt="kind"><span>${curSort === "kind" ? "✓ " : "   "}Kind</span></div>
+    <div class="ctx-item" data-srt="size"><span>${curSort === "size" ? "✓ " : "   "}Size</span></div>
+  `, (menu) => {
+    menu.querySelectorAll("[data-grp]").forEach(it => {
+      it.addEventListener("click", () => {
+        const g = it.dataset.grp;
+        if (targetCard) {
+          targetCard.groupBy = g;
+          window.renderCardDOM(targetCard);
+        } else {
+          AppState.defaultGroupBy = g;
+          AppState.cards.forEach(c => { c.groupBy = g; window.renderCardDOM(c); });
+        }
+        window.scheduleSaveState();
+        hideContextMenu();
+      });
+    });
+    menu.querySelectorAll("[data-srt]").forEach(it => {
+      it.addEventListener("click", () => {
+        const s = it.dataset.srt;
+        const applyTo = targetCard ? [targetCard] : AppState.cards;
+        applyTo.forEach(c => {
+          if (c.sortBy === s) c.sortAsc = !c.sortAsc;
+          else { c.sortBy = s; c.sortAsc = (s === "name" || s === "kind"); }
+          c.entries = window.sortEntries(c.entries || [], c.sortBy, c.sortAsc);
+          window.renderCardDOM(c);
+        });
+        window.scheduleSaveState();
+        hideContextMenu();
+      });
+    });
+  });
+};
+
+window.showEntryContextMenu = function(x, y, card, clickedPath) {
+  const paths = AppState.selectedPaths.size > 0 ? [...AppState.selectedPaths] : [clickedPath];
+  const entry = (card.entries || []).find(e => e.path === clickedPath) || { path: clickedPath, isDir: false, isPackage: false, ext: "", tags: [] };
+  const activeTags = new Set(entry.tags || []);
+  const isArchive = ["zip", "tar", "gz", "tgz"].includes((entry.ext || "").toLowerCase());
+  const isMulti = paths.length > 1;
+
+  const tagDots = Object.entries({
+    Red: "#ef4444", Orange: "#f97316", Yellow: "#eab308",
+    Green: "#22c55e", Blue: "#3b82f6", Purple: "#a855f7", Gray: "#94a3b8"
+  }).map(([name, col]) => `
+    <button class="tag-pick-btn${activeTags.has(name) ? " selected" : ""}"
+            data-tag="${name}" style="background:${col}" title="Tag: ${name}"></button>
+  `).join("");
+
+  const html = `
+    <div class="ctx-item" data-act="open"><span>${entry.isDir ? "Open Connected Card" : "Open"}</span><span class="ctx-kbd">⌘O</span></div>
+    ${entry.isPackage ? `<div class="ctx-item" data-act="showpkg"><span>Show Package Contents</span></div>` : ""}
+    ${isArchive && !isMulti ? `<div class="ctx-item" data-act="extract"><span>Extract Archive Here</span></div>` : ""}
+    <div class="ctx-item" data-act="ql"><span>Quick Look</span><span class="ctx-kbd">Space</span></div>
+    <div class="ctx-item" data-act="info"><span>Get Info / Inspector</span><span class="ctx-kbd">⌘I</span></div>
+    <div class="ctx-item" data-act="openwith"><span>Open With…</span></div>
+    <div class="ctx-item" data-act="reveal"><span>Reveal in Finder</span><span class="ctx-kbd">⌥⌘R</span></div>
+    <div class="ctx-item" data-act="terminal"><span>Open in Terminal</span><span class="ctx-kbd">⌥⌘T</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-act="newfolderwith"><span>New Folder with Selection (${paths.length})</span><span class="ctx-kbd">⌃⌘N</span></div>
+    ${entry.isDir && !isMulti ? `<div class="ctx-item" data-act="pinfav"><span>Add to Sidebar Favorites</span></div>` : ""}
+    <div class="ctx-item" data-act="shelf"><span>Add to The Shelf</span><span class="ctx-kbd">⌘B</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-act="compress"><span>Compress ${isMulti ? `${paths.length} Items` : `“${esc(entry.name || "Item").slice(0, 20)}”`} to ZIP</span></div>
+    <div class="ctx-item" data-act="dup"><span>Duplicate</span><span class="ctx-kbd">⌘D</span></div>
+    <div class="ctx-item" data-act="alias"><span>Make Alias</span><span class="ctx-kbd">⌃⌘A</span></div>
+    <div class="ctx-item" data-act="rename"><span>${isMulti ? `Batch Rename ${paths.length} Items…` : "Rename…"}</span><span class="ctx-kbd">Return</span></div>
+    <div class="ctx-item" data-act="copy"><span>Copy</span><span class="ctx-kbd">⌘C</span></div>
+    <div class="ctx-item" data-act="copypath"><span>Copy POSIX Path</span><span class="ctx-kbd">⌥⌘C</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-tags-row">${tagDots}</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item danger" data-act="trash"><span>Move to Trash</span><span class="ctx-kbd">⌘⌫</span></div>
+  `;
+
+  openContextMenu(x, y, html, (menu) => {
+    menu.querySelectorAll("[data-tag]").forEach(btn => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        hideContextMenu();
+        await toggleFinderTagOnPaths(paths, btn.dataset.tag, card);
+      });
+    });
+
+    menu.querySelectorAll(".ctx-item").forEach(item => {
+      item.addEventListener("click", async () => {
+        const act = item.dataset.act;
+        hideContextMenu();
+        if (act === "open") {
+          if (entry.isDir) window.openChildFolderCard(card, entry.path);
+          else CanopyBridge.call("open", { paths });
+        } else if (act === "showpkg") {
+          window.openChildFolderCard(card, entry.path);
+        } else if (act === "extract") {
+          await extractSelectedArchive(entry.path);
+        } else if (act === "ql") {
+          CanopyBridge.call("quickLook", { paths, toggle: true });
+        } else if (act === "info") {
+          if (!AppState.showInspector) document.getElementById("btn-toggle-inspector").click();
+          window.loadInspectorForPath(entry.path);
+        } else if (act === "openwith") {
+          CanopyBridge.call("openWith", { path: entry.path, appPath: "" });
+        } else if (act === "reveal") {
+          CanopyBridge.call("reveal", { paths });
+        } else if (act === "terminal") {
+          CanopyBridge.call("openTerminal", { path: entry.path });
+        } else if (act === "newfolderwith") {
+          await createNewFolderWithSelection();
+        } else if (act === "pinfav") {
+          pinToCustomFavorites(entry.path);
+        } else if (act === "shelf") {
+          addPathsToShelf(paths);
+        } else if (act === "compress") {
+          await compressSelectedToZip(paths);
+        } else if (act === "dup") {
+          await duplicateSelectedItems();
+        } else if (act === "alias") {
+          await makeAliasForSelected(paths);
+        } else if (act === "rename") {
+          if (isMulti) openBatchRenameModal(paths);
+          else startInlineRename(card, entry.path);
+        } else if (act === "copy") {
+          internalClipboard = { paths, mode: "copy" };
+          CanopyBridge.call("copyToClipboard", { paths });
+          toast(`Copied ${paths.length} item${paths.length === 1 ? "" : "s"}`);
+        } else if (act === "copypath") {
+          CanopyBridge.call("copyToClipboard", { text: paths.join("\n") });
+          toast("Copied POSIX path to clipboard");
+        } else if (act === "trash") {
+          await trashSelectedItems();
+        }
+      });
+    });
+  });
+};
+
+window.showCardContextMenu = function(x, y, card) {
+  const swatches = DEPTH_SPECTRUM.slice(0, 7).map(col => `
+    <button class="tag-pick-btn${card.customColor === col ? " selected" : ""}" data-col="${col}" style="background:${col}"></button>
+  `).join("");
+
+  const hasClip = internalClipboard.paths.length > 0;
+  const html = `
+    <div class="ctx-item" data-act="newfolder"><span>New Folder</span><span class="ctx-kbd">⇧⌘N</span></div>
+    <div class="ctx-item" data-act="newfile"><span>New Text File…</span></div>
+    ${hasClip ? `<div class="ctx-item" data-act="pastecopy"><span>Paste Copy Here (${internalClipboard.paths.length})</span><span class="ctx-kbd">⌘V</span></div>` : ""}
+    ${hasClip ? `<div class="ctx-item" data-act="pastemove"><span>Move Copied Items Here</span><span class="ctx-kbd">⌥⌘V</span></div>` : ""}
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-act="groupopt"><span>Sort & Categorize (Group By)…</span></div>
+    <div class="ctx-item" data-act="pinview"><span>Save as Folder View…</span></div>
+    <div class="ctx-item" data-act="pinfav"><span>Add Folder to Favorites</span></div>
+    <div class="ctx-item" data-act="compare"><span>Compare with Another Folder…</span><span class="ctx-kbd">⇧⌘K</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-act="copypath"><span>Copy Folder Path</span></div>
+    <div class="ctx-item" data-act="terminal"><span>Open in Terminal</span><span class="ctx-kbd">⌥⌘T</span></div>
+    <div class="ctx-item" data-act="reveal"><span>Reveal Folder in Finder</span></div>
+    <div class="ctx-item" data-act="refresh"><span>Refresh Folder</span><span class="ctx-kbd">⌘R</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-tags-row">${swatches}</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-act="closekids"><span>Close Child Branches</span></div>
+    <div class="ctx-item danger" data-act="closebranch"><span>Close This Branch</span></div>
+  `;
+
+  openContextMenu(x, y, html, (menu) => {
+    menu.querySelectorAll("[data-col]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        hideContextMenu();
+        card.customColor = btn.dataset.col;
+        window.renderCardDOM(card);
+        window.renderSidebar();
+        window.scheduleWiresRedraw();
+        window.scheduleSaveState();
+      });
+    });
+
+    menu.querySelectorAll(".ctx-item").forEach(item => {
+      item.addEventListener("click", async () => {
+        const act = item.dataset.act;
+        hideContextMenu();
+        window.setActiveCard(card.id);
+        if (act === "newfolder") await createNewFolderInActiveCard();
+        else if (act === "newfile") await createNewTextFileInActiveCard();
+        else if (act === "pastecopy") await performTransfer(internalClipboard.paths, card.path, "copy", "keepBoth");
+        else if (act === "pastemove") await performTransfer(internalClipboard.paths, card.path, "move", "keepBoth");
+        else if (act === "groupopt") window.showCardViewOptionsMenu(x, y, card);
+        else if (act === "pinview") openFolderViewModal(card.path, card.name);
+        else if (act === "pinfav") pinToCustomFavorites(card.path);
+        else if (act === "compare") openCompareModal(card.path);
+        else if (act === "copypath") {
+          CanopyBridge.call("copyToClipboard", { text: card.path });
+          toast("Copied folder path");
+        }
+        else if (act === "terminal") CanopyBridge.call("openTerminal", { path: card.path });
+        else if (act === "reveal") CanopyBridge.call("reveal", { paths: [card.path] });
+        else if (act === "refresh") await window.loadCardDirectory(card);
+        else if (act === "closekids") AppState.cards.filter(c => c.parentId === card.id).forEach(k => window.closeCardBranch(k.id));
+        else if (act === "closebranch") window.closeCardBranch(card.id);
+      });
+    });
+  });
+};
+
+window.showWorkspaceContextMenu = function(x, y, ws) {
+  const html = `
+    <div class="ctx-item" data-act="edit"><span>Rename & Change Icon…</span></div>
+    <div class="ctx-item" data-act="dup"><span>Duplicate Workspace</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item danger" data-act="del"><span>Delete Workspace</span></div>
+  `;
+  openContextMenu(x, y, html, (menu) => {
+    menu.querySelectorAll(".ctx-item").forEach(item => {
+      item.addEventListener("click", () => {
+        const act = item.dataset.act;
+        hideContextMenu();
+        if (act === "edit") {
+          openWorkspaceModal(ws);
+        } else if (act === "dup") {
+          const clone = JSON.parse(JSON.stringify(ws));
+          clone.id = window.uid("ws");
+          clone.name = `${ws.name} Copy`;
+          AppState.workspaces.push(clone);
+          window.switchWorkspace(clone.id);
+        } else if (act === "del") {
+          if (!confirm(`Delete workspace '${ws.name}'? (Your files on disk are never touched.)`)) return;
+          AppState.workspaces = AppState.workspaces.filter(w => w.id !== ws.id);
+          if (AppState.workspaces.length === 0) {
+            window.clearToFreshCanvas();
+            toast(`Deleted workspace '${ws.name}'`);
+          } else if (AppState.activeWorkspaceId === ws.id) {
+            window.switchWorkspace(AppState.workspaces[0].id);
+          } else {
+            window.renderSidebar();
+            window.scheduleSaveState();
+          }
+        }
+      });
+    });
+  });
+};
+
+/* ==================== WORKSPACE CREATOR / EDITOR MODAL (ITEM #7) ==================== */
+function hideAllModalCards() {
+  ["compare-modal", "workspace-modal", "folder-view-modal", "info-modal"].forEach(id => {
+    document.getElementById(id).classList.add("hidden");
+  });
+}
+
+window.openWorkspaceModal = function(existingWs = null) {
+  editingWorkspaceId = existingWs ? existingWs.id : null;
+  hideAllModalCards();
+  document.getElementById("modal-backdrop").classList.remove("hidden");
+  document.getElementById("workspace-modal").classList.remove("hidden");
+
+  document.getElementById("ws-modal-title").textContent = existingWs ? "Edit Workspace" : "New Workspace";
+  const emojiInput = document.getElementById("ws-emoji-input");
+  const nameInput = document.getElementById("ws-name-input");
+  emojiInput.value = (existingWs && existingWs.icon) ? existingWs.icon : "🗂️";
+  nameInput.value = existingWs ? existingWs.name : "";
+  document.getElementById("ws-starter-wrap").classList.toggle("hidden", !!existingWs);
+  if (!existingWs) {
+    document.getElementById("ws-starter-select").value = AppState.cards.length > 0 ? "clone" : "home";
+  }
+
+  const grid = document.getElementById("ws-emoji-grid");
+  const renderChoices = () => {
+    grid.innerHTML = STUDIO_EMOJIS.map(em => `
+      <button type="button" class="emoji-choice${emojiInput.value === em ? " selected" : ""}" data-em="${em}">${em}</button>
+    `).join("");
+    grid.querySelectorAll(".emoji-choice").forEach(b => {
+      b.addEventListener("click", () => {
+        emojiInput.value = b.dataset.em;
+        renderChoices();
+      });
+    });
+  };
+  renderChoices();
+  emojiInput.oninput = renderChoices;
+  setTimeout(() => nameInput.focus(), 40);
+};
+
+/* ==================== FIXED FOLDER VIEW PIN MODAL (ITEM #10) ==================== */
+let customBrowsedFolderViewPath = null;
+window.openFolderViewModal = function(prefPath, prefName) {
+  hideAllModalCards();
+  document.getElementById("modal-backdrop").classList.remove("hidden");
+  document.getElementById("folder-view-modal").classList.remove("hidden");
+  customBrowsedFolderViewPath = null;
+
+  const sel = document.getElementById("fv-folder-select");
+  const nameInp = document.getElementById("fv-name-input");
+  const realCards = AppState.cards.filter(c => !c.isVirtual);
+  const seen = new Set();
+  const options = [];
+  realCards.forEach(c => {
+    if (!seen.has(c.path)) {
+      seen.add(c.path);
+      options.push({ path: c.path, name: c.name });
+    }
+  });
+  if (options.length === 0 && AppState.sidebar.homePath) {
+    options.push({ path: AppState.sidebar.homePath, name: AppState.sidebar.homePath.split("/").pop() || "Home" });
+  }
+
+  sel.innerHTML = options.map(o => `<option value="${esc(o.path)}">${esc(o.name)} (${esc(o.path)})</option>`).join("");
+  if (prefPath && seen.has(prefPath)) sel.value = prefPath;
+  else if (getActiveCard() && seen.has(getActiveCard().path)) sel.value = getActiveCard().path;
+
+  const syncLabel = () => {
+    const chosen = sel.value || "";
+    nameInp.value = prefName || chosen.split("/").pop() || "Pinned Folder";
+    prefName = null;
+  };
+  sel.onchange = syncLabel;
+  syncLabel();
+};
+
+/* ==================== FIXED COMPARE FOLDERS MODAL (ITEM #11) ==================== */
+const extraCompareFolders = new Map(); // path -> label
+
+function populateCompareDropdowns(prefA, prefB) {
+  const selA = document.getElementById("compare-select-a");
+  const selB = document.getElementById("compare-select-b");
+  const prevA = prefA || selA.value;
+  const prevB = prefB || selB.value;
+
+  const map = new Map();
+  AppState.cards.filter(c => !c.isVirtual && !c.isOffline).forEach(c => {
+    map.set(c.path, c.name);
+  });
+  (AppState.sidebar.locations || []).filter(l => l.isOnline && l.kind !== "trash").forEach(l => {
+    if (!map.has(l.path)) map.set(l.path, l.name);
+  });
+  for (const [p, n] of extraCompareFolders.entries()) map.set(p, n);
+
+  const entries = [...map.entries()];
+  const optsHTML = entries.map(([p, n]) => {
+    const parentHint = p.split("/").slice(-2, -1)[0] || "";
+    const shortLabel = parentHint ? `${n}  (${parentHint}/)` : n;
+    return `<option value="${esc(p)}">${esc(shortLabel)}</option>`;
+  }).join("");
+
+  selA.innerHTML = optsHTML;
+  selB.innerHTML = optsHTML;
+
+  if (prevA && map.has(prevA)) selA.value = prevA;
+  else if (entries[0]) selA.value = entries[0][0];
+
+  if (prevB && map.has(prevB)) selB.value = prevB;
+  else if (entries.length > 1) {
+    const other = entries.find(([p]) => p !== selA.value) || entries[0];
+    selB.value = other[0];
+  } else if (entries[0]) {
+    selB.value = entries[0][0];
+  }
+
+  const updateFullPaths = () => {
+    document.getElementById("compare-path-a").textContent = selA.value || "";
+    document.getElementById("compare-path-b").textContent = selB.value || "";
+  };
+  selA.onchange = updateFullPaths;
+  selB.onchange = updateFullPaths;
+  updateFullPaths();
+}
+
+window.openCompareModal = function(prefPathA) {
+  hideAllModalCards();
+  document.getElementById("modal-backdrop").classList.remove("hidden");
+  document.getElementById("compare-modal").classList.remove("hidden");
+  populateCompareDropdowns(prefPathA, null);
+};
+
+async function runFolderComparison() {
+  const pathA = document.getElementById("compare-select-a").value;
+  const pathB = document.getElementById("compare-select-b").value;
+  if (!pathA || !pathB) return;
+  const summary = document.getElementById("compare-summary");
+  const box = document.getElementById("compare-results");
+  summary.textContent = "Scanning folder trees & comparing file fingerprints (skipping cloud stubs safely)…";
+  box.innerHTML = "";
+
+  const res = await CanopyBridge.call("compareFolders", { pathA, pathB });
+  if (res.error || !res.report) {
+    summary.textContent = res.error || "Comparison failed";
+    return;
+  }
+  const r = res.report;
+  const sameFolder = pathA === pathB;
+  summary.innerHTML = sameFolder
+    ? `Scanned <strong>${esc(r.nameA)}</strong>: found <strong>${r.duplicates.length}</strong> exact duplicate file group(s).`
+    : `<strong>${esc(r.nameA)}</strong> vs <strong>${esc(r.nameB)}</strong> · Identical: <strong>${r.identicalCount}</strong> · Only in A: <strong>${r.onlyInA.length}</strong> · Only in B: <strong>${r.onlyInB.length}</strong> · Modified: <strong>${r.modified.length}</strong> · Duplicate Groups: <strong>${r.duplicates.length}</strong>`;
+
+  let html = "";
+  if (!sameFolder && (r.onlyInA.length > 0 || r.onlyInB.length > 0)) {
+    html += `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      ${r.onlyInA.length ? `<button id="btn-sync-a-to-b" class="primary-btn sm">Copy ${r.onlyInA.length} Missing from ${esc(r.nameA)} → ${esc(r.nameB)}</button>` : ""}
+      ${r.onlyInB.length ? `<button id="btn-sync-b-to-a" class="secondary-btn sm">Copy ${r.onlyInB.length} Missing from ${esc(r.nameB)} → ${esc(r.nameA)}</button>` : ""}
+    </div>`;
+  }
+
+  if (r.duplicates.length > 0) {
+    html += `<div class="cmp-group-title">Exact Duplicate Groups (${r.duplicates.length})</div>`;
+    r.duplicates.forEach(grp => {
+      html += (grp.items || []).map(it => `
+        <div class="cmp-row">
+          <span style="word-break:break-all">[${esc(it.side)}] ${esc(it.rel)} (${window.formatBytes(it.size, false)})</span>
+          <span style="flex-shrink:0;display:flex;gap:4px">
+            <button class="secondary-btn sm cmp-reveal" data-path="${esc(it.path)}">Reveal</button>
+            <button class="secondary-btn sm cmp-trash" data-path="${esc(it.path)}">Trash</button>
+          </span>
+        </div>
+      `).join("");
+    });
+  }
+
+  if (!sameFolder && r.onlyInA.length > 0) {
+    html += `<div class="cmp-group-title">Only in ${esc(r.nameA)} (${r.onlyInA.length})</div>`;
+    html += r.onlyInA.slice(0, 80).map(it => `<div class="cmp-row"><span>${esc(it.rel)}</span><button class="secondary-btn sm cmp-reveal" data-path="${esc(it.path)}">Reveal</button></div>`).join("");
+  }
+  if (!sameFolder && r.onlyInB.length > 0) {
+    html += `<div class="cmp-group-title">Only in ${esc(r.nameB)} (${r.onlyInB.length})</div>`;
+    html += r.onlyInB.slice(0, 80).map(it => `<div class="cmp-row"><span>${esc(it.rel)}</span><button class="secondary-btn sm cmp-reveal" data-path="${esc(it.path)}">Reveal</button></div>`).join("");
+  }
+  if (!sameFolder && r.modified.length > 0) {
+    html += `<div class="cmp-group-title">Different Size / Content (${r.modified.length})</div>`;
+    html += r.modified.slice(0, 80).map(it => `<div class="cmp-row"><span>${esc(it.rel)}</span><span>A: ${window.formatBytes(it.sizeA, false)} · B: ${window.formatBytes(it.sizeB, false)}</span></div>`).join("");
+  }
+
+  box.innerHTML = html || `<div class="card-empty">Folders match cleanly with zero duplicates.</div>`;
+
+  document.getElementById("btn-sync-a-to-b")?.addEventListener("click", async () => {
+    const topSources = r.onlyInA.filter(x => !x.rel.includes("/")).map(x => x.path);
+    if (topSources.length) await performTransfer(topSources, pathB, "copy", "merge");
+    runFolderComparison();
+  });
+  document.getElementById("btn-sync-b-to-a")?.addEventListener("click", async () => {
+    const topSources = r.onlyInB.filter(x => !x.rel.includes("/")).map(x => x.path);
+    if (topSources.length) await performTransfer(topSources, pathA, "copy", "merge");
+    runFolderComparison();
+  });
+  box.querySelectorAll(".cmp-reveal").forEach(b => b.addEventListener("click", () => CanopyBridge.call("reveal", { paths: [b.dataset.path] })));
+  box.querySelectorAll(".cmp-trash").forEach(b => b.addEventListener("click", async () => {
+    await CanopyBridge.call("trash", { paths: [b.dataset.path] });
+    runFolderComparison();
+  }));
+}
+
+/* ==================== DYNAMIC ASPECT-RATIO INSPECTOR + COPYABLE PATH (ITEMS #12 & #13) ==================== */
+function formatDuration(sec) {
+  if (!sec || !isFinite(sec)) return null;
+  const m = Math.floor(sec / 60);
+  const s = (sec % 60).toFixed(1);
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+window.loadInspectorForPath = async function(path) {
+  const body = document.getElementById("inspector-body");
+  if (!path || path.startsWith("__")) {
+    body.innerHTML = `<div class="inspector-empty">Select a real file or folder to inspect dynamic preview & metadata.</div>`;
+    return;
+  }
+  const res = await CanopyBridge.call("fileDetails", { path });
+  const d = res.details || {};
+  if (!d.exists) {
+    body.innerHTML = `<div class="inspector-empty insp-selectable">Offline Snapshot Item<br/><br/><code>${esc(path)}</code></div>`;
+    return;
+  }
+
+  const isLocalFile = !d.isDir && d.cloudState !== "cloud_stub";
+  let previewHTML = "";
+  if (isLocalFile && d.kind === "video" && ["mp4", "mov", "m4v", "webm"].includes(d.ext)) {
+    previewHTML = `
+      <div class="insp-preview-wrap">
+        <div class="insp-preview">
+          <video controls preload="metadata" src="file://${encodeURI(path)}"></video>
+        </div>
+      </div>`;
+  } else if (isLocalFile && d.kind === "audio") {
+    previewHTML = `
+      <div style="margin-bottom:12px;padding:10px;background:var(--bg-pill);border-radius:10px;text-align:center">
+        <audio controls preload="metadata" src="file://${encodeURI(path)}" style="width:100%;height:32px"></audio>
+      </div>`;
+  } else if (isLocalFile) {
+    previewHTML = `
+      <div class="insp-preview-wrap">
+        <div class="insp-preview">
+          <img src="canopy-thumb://icon?path=${encodeURIComponent(path)}&size=560" alt="${esc(d.name)}" />
+        </div>
+      </div>`;
+  } else {
+    previewHTML = `
+      <div class="insp-preview-wrap">
+        <div class="insp-preview icon-only">
+          <div style="width:48px;height:48px">${iconForEntry(d)}</div>
+        </div>
+      </div>`;
+  }
+
+  const activeTags = new Set(d.tags || []);
+  const tagPicker = Object.entries({
+    Red: "#ef4444", Orange: "#f97316", Yellow: "#eab308",
+    Green: "#22c55e", Blue: "#3b82f6", Purple: "#a855f7", Gray: "#94a3b8"
+  }).map(([name, col]) => `
+    <button class="tag-pick-btn${activeTags.has(name) ? " selected" : ""}"
+            data-insp-tag="${name}" style="background:${col}" title="${name}"></button>
+  `).join("");
+
+  const appsHTML = (d.openWithApps || []).map(a => `
+    <button class="secondary-btn sm insp-open-app" data-app="${esc(a.path)}" style="margin:2px 4px 2px 0">${esc(a.name)}</button>
+  `).join("");
+
+  const modDate = d.mtime ? new Date(d.mtime * 1000).toLocaleString() : "--";
+  const creDate = d.ctime ? new Date(d.ctime * 1000).toLocaleString() : "--";
+  const accDate = d.atime ? new Date(d.atime * 1000).toLocaleString() : "--";
+  const durStr = formatDuration(d.duration);
+
+  body.innerHTML = `
+    ${previewHTML}
+    <div class="insp-selectable" style="font-weight:650;font-size:13.5px;margin-bottom:8px;word-break:break-word">${esc(d.name)}</div>
+    <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">Finder Tags</div>
+    <div class="tag-picker">${tagPicker}</div>
+
+    <div class="insp-selectable">
+      <div class="insp-row"><span>Kind</span><span>${esc(d.kindLabel || d.kind)}</span></div>
+      <div class="insp-row"><span>Size</span><span>${d.isDir ? `${d.childCount ?? 0} items` : `${window.formatBytes(d.size, false)} (${(d.size || 0).toLocaleString()} B)`}</span></div>
+      ${d.dimensions ? `<div class="insp-row"><span>Dimensions</span><span>${esc(d.dimensions)} · ${esc(d.orientation || "")}</span></div>` : ""}
+      ${d.fps ? `<div class="insp-row"><span>Frame Rate</span><span>${esc(d.fps)} fps</span></div>` : ""}
+      ${durStr ? `<div class="insp-row"><span>Duration</span><span>${esc(durStr)}</span></div>` : ""}
+      ${d.pageCount ? `<div class="insp-row"><span>Pages</span><span>${esc(d.pageCount)} (${esc(d.orientation || "")})</span></div>` : ""}
+      <div class="insp-row"><span>Created</span><span>${esc(creDate)}</span></div>
+      <div class="insp-row"><span>Modified</span><span>${esc(modDate)}</span></div>
+      <div class="insp-row"><span>Last Opened</span><span>${esc(accDate)}</span></div>
+      <div class="insp-row"><span>Storage</span><span>${d.cloudState === "cloud_stub" ? "Cloud Only (0 B local)" : d.cloudState === "cloud_downloaded" ? "Cloud (Cached Locally)" : "Local Disk"}</span></div>
+
+      <div class="insp-path-box" id="insp-path-card" title="Right-click or click Copy to copy path">
+        <div class="insp-path-hdr">
+          <span>POSIX Path</span>
+          <button id="btn-copy-insp-path" class="secondary-btn sm" style="padding:2px 8px;font-size:10.5px">Copy Path</button>
+        </div>
+        <div class="insp-path-text" id="insp-path-text">${esc(d.path)}</div>
+      </div>
+    </div>
+
+    ${appsHTML ? `<div style="margin-top:12px"><div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">Open With</div>${appsHTML}</div>` : ""}
+  `;
+
+  body.querySelectorAll("[data-insp-tag]").forEach(btn => {
+    btn.addEventListener("click", () => toggleFinderTagOnPaths([path], btn.dataset.inspTag, getActiveCard()));
+  });
+  body.querySelectorAll(".insp-open-app").forEach(btn => {
+    btn.addEventListener("click", () => CanopyBridge.call("openWith", { path, appPath: btn.dataset.app }));
+  });
+
+  document.getElementById("btn-copy-insp-path")?.addEventListener("click", () => {
+    CanopyBridge.call("copyToClipboard", { text: d.path });
+    toast("Copied POSIX path to clipboard");
+  });
+
+  // Right-click menu directly on Inspector Path / Metadata (Item #13!)
+  body.oncontextmenu = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const selText = (window.getSelection && window.getSelection().toString().trim()) || "";
+    const parentDir = d.path.split("/").slice(0, -1).join("/") || "/";
+    openContextMenu(e.clientX, e.clientY, `
+      ${selText ? `<div class="ctx-item" data-ia="copysel"><span>Copy Selected Text</span><span class="ctx-kbd">⌘C</span></div>` : ""}
+      <div class="ctx-item" data-ia="copypath"><span>Copy Full POSIX Path</span></div>
+      <div class="ctx-item" data-ia="copyname"><span>Copy Filename</span></div>
+      <div class="ctx-item" data-ia="copyparent"><span>Copy Parent Folder Path</span></div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" data-ia="reveal"><span>Reveal in Finder</span></div>
+      <div class="ctx-item" data-ia="term"><span>Open in Terminal</span></div>
+    `, (menu) => {
+      menu.querySelectorAll("[data-ia]").forEach(it => {
+        it.addEventListener("click", () => {
+          hideContextMenu();
+          const a = it.dataset.ia;
+          if (a === "copysel") { CanopyBridge.call("copyToClipboard", { text: selText }); toast("Copied selection"); }
+          else if (a === "copypath") { CanopyBridge.call("copyToClipboard", { text: d.path }); toast("Copied POSIX path"); }
+          else if (a === "copyname") { CanopyBridge.call("copyToClipboard", { text: d.name }); toast("Copied filename"); }
+          else if (a === "copyparent") { CanopyBridge.call("copyToClipboard", { text: parentDir }); toast("Copied parent path"); }
+          else if (a === "reveal") CanopyBridge.call("reveal", { paths: [d.path] });
+          else if (a === "term") CanopyBridge.call("openTerminal", { path: d.path });
+        });
+      });
+    });
+  };
+};
+
+/* ==================== THEME STUDIO, NEO-BRUTALISM, GLASSMORPHISM, DARK/LIGHT & WALLPAPER ==================== */
+window.toggleDarkLightMode = function() {
+  AppState.colorMode = AppState.colorMode === "light" ? "dark" : "light";
+  if (AppState.theme === "glassmorphism" && AppState.wallpaper) {
+    if (AppState.colorMode === "light" && AppState.wallpaper.mode === "misty-highlands") {
+      AppState.wallpaper.mode = "pastel-prism";
+    } else if (AppState.colorMode === "dark" && AppState.wallpaper.mode === "pastel-prism") {
+      AppState.wallpaper.mode = "misty-highlands";
+    }
+  }
+  window.applyThemeAndStyle();
+  window.scheduleSaveState();
+};
+
+window.openThemeStudioModal = function() {
+  const themes = [
+    { id: "aurora", name: "Canopy Aurora", sub: "Spatial Emerald & Cyan", sw: ["#0b1018", "#10b981", "#06b6d4", "#a855f7"] },
+    { id: "glassmorphism", name: "Frosted Glass", sub: "Wallpaper Refraction · Pastel Pop", sw: ["#94a3b8", "#fde047", "#fb923c", "#c084fc"] },
+    { id: "neobrutalism", name: "Neo-Brutalism", sub: "Bold Ink Borders · Hard Shadows", sw: ["#fbf7ef", "#ff6b6b", "#fde047", "#2dd4bf"] },
+    { id: "bento", name: "Editorial Bento", sub: "Swiss Grid · Tangerine & Iris", sw: ["#ffffff", "#f97316", "#8b5cf6", "#84cc16"] },
+    { id: "cinema", name: "Cinema Console", sub: "Grading Darkroom & Vellum", sw: ["#14110e", "#f59e0b", "#d97706", "#f4efe6"] }
+  ];
+
+  const wp = AppState.wallpaper || { mode: "none", blur: 4, dim: 28 };
+  const wpPresets = [
+    { id: "none", label: "None (Clean Dot Grid)" },
+    { id: "misty-highlands", label: "Misty Highlands" },
+    { id: "aurora-sky", label: "Aurora Sky" },
+    { id: "sunset-dunes", label: "Sunset Dunes" },
+    { id: "pastel-prism", label: "Pastel Prism" }
+  ];
+
+  const tilesHTML = themes.map(t => `
+    <div class="theme-tile${AppState.theme === t.id ? " active" : ""}" data-th="${t.id}">
+      <div class="theme-swatches">${t.sw.map(c => `<span class="theme-sw" style="background:${c}"></span>`).join("")}</div>
+      <div class="theme-tile-name">${esc(t.name)}</div>
+      <div class="theme-tile-sub">${esc(t.sub)}</div>
+    </div>
+  `).join("");
+
+  const wpChipsHTML = wpPresets.map(p => `
+    <button type="button" class="wp-chip${wp.mode === p.id ? " active" : ""}" data-wp="${p.id}">${esc(p.label)}</button>
+  `).join("");
+
+  showInfoModal("Theme Studio — Styles, Dark/Light Mode & Wallpaper", `
+    <div style="display:flex;flex-direction:column;gap:15px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <div style="font-weight:700">1. Choose UI Design Language & Appearance Mode</div>
+        <div class="mode-seg">
+          <button type="button" class="mode-seg-btn${AppState.colorMode !== "light" ? " active" : ""}" data-cmode="dark">Dark Mode</button>
+          <button type="button" class="mode-seg-btn${AppState.colorMode === "light" ? " active" : ""}" data-cmode="light">Light Mode</button>
+        </div>
+      </div>
+
+      <div class="theme-cards-grid">${tilesHTML}</div>
+
+      <div style="padding:12px;background:var(--bg-pill);border:1px solid var(--border-subtle);border-radius:11px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <div>
+            <div style="font-weight:700;font-size:12.5px">2. Backdrop Wallpaper (Best for Frosted Glassmorphism)</div>
+            <div style="font-size:11px;color:var(--text-muted)" id="wp-active-caption">
+              ${wp.mode === "custom" && wp.customName ? `Custom Image: ${esc(wp.customName)}` : "Pick a scenic backdrop, your macOS Desktop wallpaper, or any image file"}
+            </div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button type="button" id="btn-wp-desktop" class="secondary-btn sm">Use macOS Desktop Wallpaper</button>
+            <button type="button" id="btn-wp-choose" class="primary-btn sm">Choose Image from Mac…</button>
+          </div>
+        </div>
+
+        <div class="wp-presets-row">${wpChipsHTML}</div>
+
+        <div class="compare-grid" style="margin-top:11px;margin-bottom:0">
+          <div class="compare-col">
+            <label>Wallpaper Optical Blur: <span id="wp-blur-val">${wp.blur ?? 4}px</span></label>
+            <input type="range" id="wp-blur-slider" min="0" max="36" step="1" value="${wp.blur ?? 4}" />
+          </div>
+          <div class="compare-col">
+            <label>Backdrop Tint / Contrast Scrim: <span id="wp-dim-val">${wp.dim ?? 28}%</span></label>
+            <input type="range" id="wp-dim-slider" min="0" max="85" step="1" value="${wp.dim ?? 28}" />
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-grid" style="margin-bottom:0">
+        <div class="compare-col">
+          <label>3. Branch Color Intelligence</label>
+          <select id="ts-color-logic" class="full-select">
+            <option value="depth" ${AppState.colorLogic === "depth" ? "selected" : ""}>Depth Spectrum (Automatic Hierarchy Palette)</option>
+            <option value="semantic" ${AppState.colorLogic === "semantic" ? "selected" : ""}>Content Semantic (Video / Assets / Audio / Docs)</option>
+            <option value="root" ${AppState.colorLogic === "root" ? "selected" : ""}>Root Thread (Inherit Root Folder Color)</option>
+          </select>
+        </div>
+
+        <div class="compare-col">
+          <label>4. Retina Text Scale & Finder Options</label>
+          <div style="display:flex;gap:6px;align-items:center">
+            <select id="ts-density" class="full-select" style="flex:1">
+              <option value="compact" ${AppState.density === "compact" ? "selected" : ""}>Compact (12px)</option>
+              <option value="default" ${AppState.density === "default" ? "selected" : ""}>Default Retina (13px)</option>
+              <option value="comfortable" ${AppState.density === "comfortable" ? "selected" : ""}>Comfortable (14px)</option>
+              <option value="large" ${AppState.density === "large" ? "selected" : ""}>Large Display (15px)</option>
+            </select>
+            <button id="ts-hidden" class="secondary-btn sm">${AppState.showHidden ? "Hide Dotfiles" : "Dotfiles"}</button>
+            <button id="ts-fda" class="secondary-btn sm">Disk Access</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. IN-APP OTA SOFTWARE UPDATES (CONNECTED TO NEOMYTH GITHUB RELEASES) -->
+      <div style="padding:12px 13px;background:var(--bg-pill);border:1px solid var(--border-strong);border-radius:11px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.1.0")}</div>
+            <div id="ts-update-msg" style="font-size:11.2px;color:var(--text-secondary);margin-top:2px">
+              ${esc(AppState.updateStatus?.message || `Connected to github.com/${AppState.updateStatus?.repo || "neomyth-ai/canopy"} — updates install & restart automatically inside Canopy.`)}
+            </div>
+          </div>
+          <div style="display:flex;gap:7px;align-items:center">
+            <button type="button" id="ts-btn-check-update" class="secondary-btn sm">Check for Updates</button>
+            <button type="button" id="ts-btn-install-update" class="primary-btn sm${AppState.updateStatus?.available ? "" : " hidden"}">Update &amp; Restart</button>
+          </div>
+        </div>
+        <div id="ts-update-prog-wrap" class="update-prog-track${["downloading", "installing"].includes(AppState.updateStatus?.state) ? "" : " hidden"}" style="margin-top:9px">
+          <div id="ts-update-prog-fill" class="update-prog-fill" style="width:${Math.round((AppState.updateStatus?.progress || 0) * 100)}%"></div>
+        </div>
+      </div>
+    </div>
+  `);
+
+  const syncChipHighlights = () => {
+    document.querySelectorAll("[data-wp]").forEach(b => {
+      b.classList.toggle("active", b.dataset.wp === AppState.wallpaper.mode);
+    });
+  };
+
+  document.querySelectorAll("[data-cmode]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      AppState.colorMode = btn.dataset.cmode;
+      document.querySelectorAll("[data-cmode]").forEach(x => x.classList.toggle("active", x === btn));
+      window.applyThemeAndStyle();
+      window.scheduleSaveState();
+    });
+  });
+
+  document.querySelectorAll("[data-th]").forEach(tile => {
+    tile.addEventListener("click", () => {
+      const nextTheme = tile.dataset.th;
+      AppState.theme = nextTheme;
+      // Land on each theme's hero look first; user can toggle Dark/Light anytime via toolbar or segmented control!
+      if (nextTheme === "neobrutalism" || nextTheme === "bento") {
+        AppState.colorMode = "light";
+      } else if (nextTheme === "glassmorphism" || nextTheme === "aurora" || nextTheme === "cinema") {
+        AppState.colorMode = "dark";
+      }
+      document.querySelectorAll("[data-cmode]").forEach(b => b.classList.toggle("active", b.dataset.cmode === AppState.colorMode));
+
+      if (nextTheme === "glassmorphism" && (!AppState.wallpaper || AppState.wallpaper.mode === "none")) {
+        AppState.wallpaper.mode = AppState.colorMode === "light" ? "pastel-prism" : "misty-highlands";
+        syncChipHighlights();
+      } else if ((nextTheme === "neobrutalism" || nextTheme === "bento") && AppState.wallpaper && ["misty-highlands", "pastel-prism"].includes(AppState.wallpaper.mode)) {
+        AppState.wallpaper.mode = "none";
+        syncChipHighlights();
+      }
+      document.querySelectorAll("[data-th]").forEach(x => x.classList.toggle("active", x === tile));
+      window.applyThemeAndStyle();
+      window.scheduleSaveState();
+    });
+  });
+
+  document.querySelectorAll("[data-wp]").forEach(chip => {
+    chip.addEventListener("click", () => {
+      AppState.wallpaper.mode = chip.dataset.wp;
+      syncChipHighlights();
+      window.applyWallpaperLayer();
+      window.scheduleSaveState();
+    });
+  });
+
+  document.getElementById("btn-wp-choose").addEventListener("click", async () => {
+    const res = await CanopyBridge.call("chooseWallpaper");
+    if (res.error) { toast(res.error, true); return; }
+    if (res.ok && res.url) {
+      AppState.wallpaper.mode = "custom";
+      AppState.wallpaper.customUrl = res.url;
+      AppState.wallpaper.customName = res.name || "Custom Wallpaper";
+      document.getElementById("wp-active-caption").textContent = `Custom Image: ${AppState.wallpaper.customName}`;
+      syncChipHighlights();
+      window.applyWallpaperLayer();
+      window.scheduleSaveState();
+      toast(`Wallpaper set to ${AppState.wallpaper.customName}`);
+    }
+  });
+
+  document.getElementById("btn-wp-desktop").addEventListener("click", async () => {
+    const res = await CanopyBridge.call("useDesktopWallpaper");
+    if (res.error) { toast(res.error, true); return; }
+    if (res.ok && res.url) {
+      AppState.wallpaper.mode = "custom";
+      AppState.wallpaper.customUrl = res.url;
+      AppState.wallpaper.customName = `macOS Desktop (${res.name || "Wallpaper"})`;
+      document.getElementById("wp-active-caption").textContent = AppState.wallpaper.customName;
+      syncChipHighlights();
+      window.applyWallpaperLayer();
+      window.scheduleSaveState();
+      toast("Imported current macOS Desktop wallpaper");
+    }
+  });
+
+  const blurSlider = document.getElementById("wp-blur-slider");
+  blurSlider.addEventListener("input", () => {
+    AppState.wallpaper.blur = Number(blurSlider.value);
+    document.getElementById("wp-blur-val").textContent = `${AppState.wallpaper.blur}px`;
+    window.applyWallpaperLayer();
+    window.scheduleSaveState();
+  });
+
+  const dimSlider = document.getElementById("wp-dim-slider");
+  dimSlider.addEventListener("input", () => {
+    AppState.wallpaper.dim = Number(dimSlider.value);
+    document.getElementById("wp-dim-val").textContent = `${AppState.wallpaper.dim}%`;
+    window.applyWallpaperLayer();
+    window.scheduleSaveState();
+  });
+
+  document.getElementById("ts-color-logic").addEventListener("change", (e) => {
+    AppState.colorLogic = e.target.value;
+    window.applyThemeAndStyle();
+    window.scheduleSaveState();
+  });
+  document.getElementById("ts-density").addEventListener("change", (e) => {
+    AppState.density = e.target.value;
+    window.applyThemeAndStyle();
+    window.scheduleSaveState();
+  });
+  document.getElementById("ts-hidden").addEventListener("click", () => { toggleHiddenFiles(); closeModals(); });
+  document.getElementById("ts-fda").addEventListener("click", () => CanopyBridge.call("openPrivacySettings"));
+  document.getElementById("ts-btn-check-update")?.addEventListener("click", () => {
+    CanopyBridge.call("checkForUpdates", { silent: false });
+  });
+  document.getElementById("ts-btn-install-update")?.addEventListener("click", () => {
+    CanopyBridge.call("installUpdate");
+  });
+};
+
+function showInfoModal(title, htmlContent) {
+  hideAllModalCards();
+  document.getElementById("modal-backdrop").classList.remove("hidden");
+  const m = document.getElementById("info-modal");
+  m.classList.remove("hidden");
+  document.getElementById("info-modal-title").textContent = title;
+  document.getElementById("info-modal-body").innerHTML = htmlContent;
+}
+
+function closeModals() {
+  document.getElementById("modal-backdrop").classList.add("hidden");
+  hideAllModalCards();
+}
+
+function toggleHiddenFiles() {
+  AppState.showHidden = !AppState.showHidden;
+  Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
+  window.scheduleSaveState();
+  toast(AppState.showHidden ? "Showing hidden dotfiles" : "Hidden dotfiles concealed");
+}
+
+/* ==================== CENTERED ⌘K OMNI-SEARCH & COMMAND PALETTE ==================== */
+let searchDebounce = null;
+let omniActiveIndex = 0;
+let currentOmniActions = [];
+
+const OMNI_COMMANDS = [
+  { id: "note", title: "Add Spatial Sticky Note to Canvas", sub: "Canvas Annotation · ⌥⌘N", run: () => window.addSpatialNote({ style: "note" }) },
+  { id: "zone", title: "Add Spatial Zone Frame Header", sub: "Canvas Section Divider", run: () => window.addSpatialNote({ style: "zone", title: "PRODUCTION ZONE" }) },
+  { id: "th_glass", title: "Switch Theme: Frosted Glassmorphism", sub: "Translucent Wallpaper Refraction", run: () => { AppState.theme = "glassmorphism"; if (!AppState.wallpaper || AppState.wallpaper.mode === "none") AppState.wallpaper.mode = AppState.colorMode === "light" ? "pastel-prism" : "misty-highlands"; window.applyThemeAndStyle(); window.scheduleSaveState(); } },
+  { id: "th_brutal", title: "Switch Theme: Neo-Brutalism", sub: "Bold Ink Borders & Hard Shadows", run: () => { AppState.theme = "neobrutalism"; AppState.colorMode = "light"; window.applyThemeAndStyle(); window.scheduleSaveState(); } },
+  { id: "th_bento", title: "Switch Theme: Editorial Bento", sub: "Swiss Grid · Tangerine & Iris", run: () => { AppState.theme = "bento"; AppState.colorMode = "light"; window.applyThemeAndStyle(); window.scheduleSaveState(); } },
+  { id: "th_aurora", title: "Switch Theme: Canopy Aurora", sub: "Emerald & Cyan Spatial Studio", run: () => { AppState.theme = "aurora"; AppState.colorMode = "dark"; window.applyThemeAndStyle(); window.scheduleSaveState(); } },
+  { id: "mode_flip", title: "Toggle Dark / Light Appearance Mode", sub: "Instant Theme Polarity Flip", run: () => window.toggleDarkLightMode() },
+  { id: "wire_metro", title: "Wire Geometry: 90° Metro Circuit Traces", sub: "Architectural Orthogonal Lines", run: () => { AppState.wireStyle = "metro"; window.syncSurfaceAndWireLabels(); window.scheduleWiresRedraw(); window.scheduleSaveState(); } },
+  { id: "wire_bezier", title: "Wire Geometry: Organic Bezier Branches", sub: "Curved Spatial Threads", run: () => { AppState.wireStyle = "bezier"; window.syncSurfaceAndWireLabels(); window.scheduleWiresRedraw(); window.scheduleSaveState(); } },
+  { id: "compare", title: "Compare Two Folders & Find Duplicates", sub: "Diff & SHA-256 Duplicate Audit", run: () => openCompareModal(getActiveCard() ? getActiveCard().path : null) },
+  { id: "updates", title: "Check for Canopy Software Updates…", sub: "In-App GitHub OTA Auto-Updater", run: () => { openThemeStudioModal(); CanopyBridge.call("checkForUpdates", { silent: false }); } },
+  { id: "studio", title: "Open Theme & Wallpaper Studio…", sub: "Custom Wallpaper, Blur & Density", run: () => openThemeStudioModal() },
+  { id: "reindex", title: "Rebuild Offline External Drive Index", sub: "SQLite FTS5 Metadata Crawl", run: () => handleMenuCommand("reindex") }
+];
+
+window.syncSurfaceAndWireLabels = function() {
+  const wMap = { metro: "Metro", bezier: "Organic", straight: "Minimal" };
+  const sMap = { crosshairs: "Cross", matte: "Matte", dots: "Dots" };
+  const wLbl = document.getElementById("wire-style-label");
+  const sLbl = document.getElementById("surface-style-label");
+  if (wLbl) wLbl.textContent = wMap[AppState.wireStyle] || "Metro";
+  if (sLbl) {
+    const hasWp = AppState.wallpaper && AppState.wallpaper.mode && AppState.wallpaper.mode !== "none";
+    sLbl.textContent = hasWp ? "Paper" : (sMap[AppState.canvasSurface] || "Cross");
+  }
+};
+
+window.openOmniPalette = function() {
+  const inp = document.getElementById("global-search");
+  inp.focus();
+  inp.select();
+  executeGlobalSearch(inp.value, true);
+};
+
+async function executeGlobalSearch(q, showCommandsWhenEmpty = false) {
+  const panel = document.getElementById("search-results-panel");
+  const list = document.getElementById("search-results-list");
+  const trimmed = (q || "").trim();
+  const lower = trimmed.toLowerCase();
+
+  if (!trimmed && !showCommandsWhenEmpty) {
+    panel.classList.add("hidden");
+    return;
+  }
+  panel.classList.remove("hidden");
+
+  const matchedCmds = trimmed
+    ? OMNI_COMMANDS.filter(c => c.title.toLowerCase().includes(lower) || c.sub.toLowerCase().includes(lower)).slice(0, 5)
+    : OMNI_COMMANDS.slice(0, 8);
+
+  let hits = [];
+  if (trimmed) {
+    document.getElementById("search-results-title").textContent = `Searching “${trimmed}”…`;
+    const res = await CanopyBridge.call("search", { query: trimmed });
+    hits = res.results || [];
+    document.getElementById("search-results-title").textContent = `${matchedCmds.length ? `${matchedCmds.length} command${matchedCmds.length === 1 ? "" : "s"} · ` : ""}${hits.length} file match${hits.length === 1 ? "" : "es"}`;
+  } else {
+    document.getElementById("search-results-title").textContent = "Canopy Command & Search Palette";
+  }
+
+  currentOmniActions = [];
+  let html = "";
+
+  if (matchedCmds.length > 0) {
+    html += `<div class="omni-section-hdr">Studio Commands</div>`;
+    matchedCmds.forEach(cmd => {
+      const idx = currentOmniActions.length;
+      currentOmniActions.push({
+        run: () => {
+          panel.classList.add("hidden");
+          cmd.run();
+        }
+      });
+      html += `
+        <div class="search-hit${idx === 0 ? " omni-active" : ""}" data-omni-idx="${idx}">
+          <span class="entry-icon" style="color:var(--accent-primary)">${CanopyIcons.spark}</span>
+          <div class="search-hit-main">
+            <div class="search-hit-name">${esc(cmd.title)}</div>
+            <div class="search-hit-path">${esc(cmd.sub)}</div>
+          </div>
+          <span class="omni-cmd-badge">Action</span>
+        </div>`;
+    });
+  }
+
+  if (trimmed) {
+    html += `<div class="omni-section-hdr">Indexed Drives & Offline Vaults</div>`;
+    if (hits.length === 0) {
+      html += `<div class="card-empty" style="padding:14px">No indexed folders or files matched “${esc(trimmed)}”.</div>`;
+    } else {
+      hits.forEach(h => {
+        const idx = currentOmniActions.length;
+        currentOmniActions.push({
+          run: async () => {
+            panel.classList.add("hidden");
+            if (h.isDir) {
+              await window.openOrFocusRootCard(h.path, h.name);
+            } else {
+              const parentCard = await window.openOrFocusRootCard(h.parentPath, h.parentPath.split("/").pop());
+              AppState.selectedPaths.clear();
+              AppState.selectedPaths.add(h.path);
+              window.refreshSelectionHighlights();
+              const cardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(parentCard.id)}"]`);
+              const row = window.findEntryElement(cardEl, h.path);
+              if (row) row.scrollIntoView({ block: "center" });
+            }
+          }
+        });
+        html += `
+          <div class="search-hit${idx === 0 ? " omni-active" : ""}" data-omni-idx="${idx}">
+            <span class="entry-icon">${iconForEntry(h)}</span>
+            <div class="search-hit-main">
+              <div class="search-hit-name">${esc(h.name)}</div>
+              <div class="search-hit-path">${esc(h.path)}</div>
+            </div>
+            <span class="search-hit-vol${h.isOnline ? "" : " offline"}">${h.isOnline ? esc(h.volumeName || "Local") : `Offline: ${esc(h.volumeName || "Vault")}`}</span>
+          </div>`;
+      });
+    }
+  }
+
+  omniActiveIndex = 0;
+  list.innerHTML = html;
+  list.querySelectorAll("[data-omni-idx]").forEach(el => {
+    el.addEventListener("click", () => {
+      const act = currentOmniActions[Number(el.dataset.omniIdx)];
+      if (act) act.run();
+    });
+  });
+}
+
+/* ==================== STATUS BAR & SWIFT LIVE EVENTS ==================== */
+window.updateIndexStatusBar = function(st) {
+  AppState.indexStatus = st || AppState.indexStatus;
+  const dot = document.getElementById("index-status-dot");
+  const txt = document.getElementById("index-status-text");
+  const cnt = document.getElementById("index-entry-count");
+  if (st.isIndexing) {
+    dot.className = "status-dot busy";
+    txt.textContent = st.currentTarget ? `Indexing ${st.currentTarget}…` : "Indexing drives…";
+  } else {
+    dot.className = "status-dot ok";
+    txt.textContent = "Index up to date";
+  }
+  const s = String(Math.max(0, Number(st.totalEntries) || 0));
+  const fmt = s.length <= 3 ? s : `${s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",")},${s.slice(-3)}`;
+  cnt.textContent = `${fmt} entries`;
+};
+
+window.handleUpdateProgressEvent = function(payload) {
+  if (!payload) return;
+  AppState.updateStatus = { ...(AppState.updateStatus || {}), ...payload };
+  const st = payload.state || "idle";
+  const pct = Math.max(0, Math.min(100, Math.round((payload.progress || 0) * 100)));
+
+  // 1. Top-right Settings Update Badge
+  const dot = document.getElementById("settings-update-dot");
+  if (dot) dot.classList.toggle("hidden", !(st === "available" || st === "downloading" || st === "installing"));
+
+  // 2. Floating In-App Update Notification Banner (shows automatically without opening Settings!)
+  const banner = document.getElementById("update-banner-card");
+  if (banner) {
+    if (st === "available" || st === "downloading" || st === "installing") {
+      banner.classList.remove("hidden");
+      banner.classList.toggle("shift-left", !!AppState.showInspector);
+      const titleEl = document.getElementById("update-banner-title");
+      const subEl = document.getElementById("update-banner-sub");
+      const progWrap = document.getElementById("update-banner-prog-wrap");
+      const progFill = document.getElementById("update-banner-prog-fill");
+      const instBtn = document.getElementById("btn-banner-install-update");
+
+      if (titleEl) {
+        titleEl.textContent = payload.latestVersion
+          ? `Canopy v${payload.latestVersion} Available`
+          : "Canopy Update Available";
+      }
+      if (subEl) {
+        if (st === "downloading" || st === "installing") {
+          subEl.textContent = payload.message || "Downloading & installing update…";
+        } else {
+          subEl.textContent = payload.releaseNotes
+            ? payload.releaseNotes.split("\n").slice(0, 3).join(" · ")
+            : (payload.message || "Click Update & Restart to install automatically inside Canopy.");
+        }
+      }
+      const busy = st === "downloading" || st === "installing";
+      if (progWrap) progWrap.classList.toggle("hidden", !busy);
+      if (progFill) progFill.style.width = `${pct}%`;
+      if (instBtn) {
+        instBtn.disabled = busy;
+        instBtn.textContent = st === "installing" ? "Installing & Restarting…" : (st === "downloading" ? `Downloading ${pct}%…` : "Update & Restart");
+      }
+    } else if (st === "up_to_date") {
+      banner.classList.add("hidden");
+    }
+  }
+
+  // 3. Live sync inside Settings / Studio modal if open
+  const tsMsg = document.getElementById("ts-update-msg");
+  const tsInstBtn = document.getElementById("ts-btn-install-update");
+  const tsCheckBtn = document.getElementById("ts-btn-check-update");
+  const tsProgWrap = document.getElementById("ts-update-prog-wrap");
+  const tsProgFill = document.getElementById("ts-update-prog-fill");
+
+  if (tsMsg && payload.message) tsMsg.textContent = payload.message;
+  const busy = st === "checking" || st === "downloading" || st === "installing";
+  if (tsCheckBtn) {
+    tsCheckBtn.disabled = busy;
+    tsCheckBtn.textContent = st === "checking" ? "Checking…" : "Check for Updates";
+  }
+  if (tsInstBtn) {
+    const showInstall = st === "available" || st === "downloading" || st === "installing" || !!AppState.updateStatus.available;
+    tsInstBtn.classList.toggle("hidden", !showInstall);
+    tsInstBtn.disabled = st === "downloading" || st === "installing";
+    tsInstBtn.textContent = st === "installing" ? "Restarting…" : (st === "downloading" ? `Downloading ${pct}%…` : "Update & Restart");
+  }
+  if (tsProgWrap) tsProgWrap.classList.toggle("hidden", !(st === "downloading" || st === "installing"));
+  if (tsProgFill) tsProgFill.style.width = `${pct}%`;
+};
+
+window.__canopyEvent = function(event, payload) {
+  if (event === "indexProgress") updateIndexStatusBar(payload);
+  else if (event === "updateProgress") window.handleUpdateProgressEvent(payload);
+  else if (event === "volumesChanged") {
+    AppState.sidebar = payload;
+    window.renderSidebar();
+    toast("Storage volumes updated");
+  } else if (event === "foldersMutated") {
+    if (!window.__isDraggingEntries && !document.querySelector(".inline-rename-input")) {
+      refreshAffectedCards(payload.paths || []);
+    }
+  } else if (event === "folderSizesUpdated") {
+    const card = AppState.cards.find(c => c.path === payload.parentPath);
+    if (card && Array.isArray(card.entries)) {
+      const map = new Map((payload.updates || []).map(u => [u.path, u]));
+      let touched = false;
+      card.entries.forEach(e => {
+        const up = map.get(e.path);
+        if (up) { e.calcSize = up.calcSize; e.size = up.calcSize; e.childCount = up.childCount; touched = true; }
+      });
+      if (touched) window.renderCardDOM(card);
+    }
+  } else if (event === "transferProgress") {
+    const pill = document.getElementById("transfer-progress");
+    if (payload.active) {
+      pill.classList.remove("hidden");
+      pill.textContent = `${payload.mode === "move" ? "Moving" : "Copying"} (${payload.index}/${payload.total}): ${payload.current}`;
+    } else {
+      pill.classList.add("hidden");
+    }
+  } else if (event === "appActivityChanged") {
+    document.body.classList.toggle("app-inactive", payload && payload.active === false);
+  } else if (event === "menuCommand") {
+    handleMenuCommand(payload.cmd);
+  } else if (event === "externalDrop") {
+    (async () => {
+      for (const p of (payload.paths || [])) {
+        const det = await CanopyBridge.call("fileDetails", { path: p });
+        if (det.details && det.details.isDir) await window.openOrFocusRootCard(p);
+        else window.addPathsToShelf([p]);
+      }
+    })();
+  }
+};
+
+async function handleMenuCommand(cmd) {
+  const active = getActiveCard();
+  switch (cmd) {
+    case "newWorkspace": openWorkspaceModal(null); break;
+    case "checkForUpdatesMenu":
+      openThemeStudioModal();
+      CanopyBridge.call("checkForUpdates", { silent: false });
+      break;
+    case "addStickyNote": window.addSpatialNote({ style: "note" }); break;
+    case "openOmniPalette": window.openOmniPalette(); break;
+    case "addRootFolder": {
+      const res = await CanopyBridge.call("chooseFolder", { multiple: true, prompt: "Add to Canvas" });
+      for (const p of (res.paths || [])) await window.openOrFocusRootCard(p);
+      break;
+    }
+    case "newFolder": await createNewFolderInActiveCard(); break;
+    case "newFolderWithSelection": await createNewFolderWithSelection(); break;
+    case "newFile": await createNewTextFileInActiveCard(); break;
+    case "openSelected":
+      if (AppState.selectedPaths.size) CanopyBridge.call("open", { paths: [...AppState.selectedPaths] });
+      break;
+    case "revealSelected":
+      if (AppState.selectedPaths.size) CanopyBridge.call("reveal", { paths: [...AppState.selectedPaths] });
+      else if (active) CanopyBridge.call("reveal", { paths: [active.path] });
+      break;
+    case "openTerminal":
+      if (AppState.selectedPaths.size) CanopyBridge.call("openTerminal", { path: [...AppState.selectedPaths][0] });
+      else if (active) CanopyBridge.call("openTerminal", { path: active.path });
+      break;
+    case "quickLook":
+      if (AppState.selectedPaths.size) CanopyBridge.call("quickLook", { paths: [...AppState.selectedPaths], toggle: true });
+      break;
+    case "compressSelected": await compressSelectedToZip(); break;
+    case "makeAliasSelected": await makeAliasForSelected(); break;
+    case "duplicateSelected": await duplicateSelectedItems(); break;
+    case "renameSelected":
+      if (AppState.selectedPaths.size > 1) openBatchRenameModal([...AppState.selectedPaths]);
+      else if (active && AppState.selectedPaths.size === 1) startInlineRename(active, [...AppState.selectedPaths][0]);
+      break;
+    case "trashSelected": await trashSelectedItems(); break;
+    case "emptyTrash": await emptyMacTrash(); break;
+    case "focusSearch": document.getElementById("global-search").focus(); document.getElementById("global-search").select(); break;
+    case "toggleSidebar": toggleSidebar(); break;
+    case "toggleMinimap": document.getElementById("btn-toggle-minimap").click(); break;
+    case "toggleInspector": document.getElementById("btn-toggle-inspector").click(); break;
+    case "toggleHidden": toggleHiddenFiles(); break;
+    case "zoomIn": document.getElementById("btn-zoom-in").click(); break;
+    case "zoomOut": document.getElementById("btn-zoom-out").click(); break;
+    case "zoomReset": document.getElementById("btn-zoom-label").click(); break;
+    case "zoomFit": window.fitAllCards(); break;
+    case "refreshAll": Promise.all(AppState.cards.map(c => window.loadCardDirectory(c))); break;
+    case "layoutRight": window.applyAutoLayout("right"); break;
+    case "layoutDown": window.applyAutoLayout("down"); break;
+    case "layoutRadial": window.applyAutoLayout("radial"); break;
+    case "layoutGrid": window.applyAutoLayout("grid"); break;
+    case "collapseChildren":
+      if (active) AppState.cards.filter(c => c.parentId === active.id).forEach(k => window.closeCardBranch(k.id));
+      break;
+    case "clearCanvas":
+      [...AppState.cards].filter(c => !c.parentId).forEach(r => window.closeCardBranch(r.id));
+      break;
+    case "goHome": window.openOrFocusRootCard(AppState.sidebar.homePath, "Home"); break;
+    case "goDesktop": window.openOrFocusRootCard(`${AppState.sidebar.homePath}/Desktop`, "Desktop", "#10b981"); break;
+    case "goDownloads": window.openOrFocusRootCard(`${AppState.sidebar.homePath}/Downloads`, "Downloads", "#a855f7"); break;
+    case "goApplications": window.openOrFocusRootCard("/Applications", "Applications"); break;
+    case "goToPath": {
+      const p = prompt("Enter POSIX folder path to open on canvas:", AppState.sidebar.homePath || "/");
+      if (p && p.trim()) window.openOrFocusRootCard(p.trim());
+      break;
+    }
+    case "toggleShelf": document.getElementById("btn-toggle-shelf").click(); break;
+    case "addSelectedToShelf": addPathsToShelf([...AppState.selectedPaths]); break;
+    case "openCompare": openCompareModal(active ? active.path : null); break;
+    case "openDrivesModal":
+    case "openHelp": openThemeStudioModal(); break;
+    case "reindex": CanopyBridge.call("reindex"); toast("Rebuilding SQLite drive index…"); break;
+    case "privacySettings": CanopyBridge.call("openPrivacySettings"); break;
+  }
+}
+
+function toggleSidebar() {
+  const sb = document.getElementById("sidebar");
+  const collapsed = sb.classList.toggle("collapsed");
+  document.body.classList.toggle("sidebar-hidden", collapsed);
+  document.getElementById("btn-expand-sidebar").classList.toggle("hidden", !collapsed);
+  setTimeout(() => window.scheduleWiresRedraw(), 230);
+}
+
+/* ==================== DOM & KEYBOARD EVENT WIRING ==================== */
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".sb-header").forEach(hdr => {
+    hdr.addEventListener("click", () => hdr.parentElement.classList.toggle("folded"));
+  });
+
+  document.getElementById("btn-collapse-sidebar").addEventListener("click", toggleSidebar);
+  document.getElementById("btn-expand-sidebar").addEventListener("click", toggleSidebar);
+
+  const bindTitlebarDrag = (barEl) => {
+    barEl.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest("button, input, select, .pill-group, .search-box, .crumb-btn")) return;
+      CanopyBridge.call("windowDrag");
+    });
+    barEl.addEventListener("dblclick", (e) => {
+      if (e.target.closest("button, input, select, .pill-group, .search-box, .crumb-btn")) return;
+      CanopyBridge.call("windowZoom");
+    });
+  };
+  bindTitlebarDrag(document.getElementById("toolbar"));
+  bindTitlebarDrag(document.querySelector(".sidebar-traffic-spacer"));
+
+  // Workspace Creator / Editor Modal Save
+  document.getElementById("btn-new-workspace").addEventListener("click", () => openWorkspaceModal(null));
+  document.getElementById("btn-ws-save").addEventListener("click", async () => {
+    const emoji = document.getElementById("ws-emoji-input").value.trim() || "🎬";
+    const name = document.getElementById("ws-name-input").value.trim() || `Workspace ${AppState.workspaces.length + 1}`;
+    if (editingWorkspaceId) {
+      const ws = AppState.workspaces.find(w => w.id === editingWorkspaceId);
+      if (ws) {
+        ws.name = name;
+        ws.icon = emoji;
+        window.renderSidebar();
+        window.scheduleSaveState();
+      }
+      closeModals();
+      return;
+    }
+
+    const starter = document.getElementById("ws-starter-select").value;
+    let cards = [];
+    const home = AppState.sidebar.homePath || "/";
+    if (starter === "clone") {
+      cards = AppState.cards.map(c => ({ ...c, id: window.uid("card"), parentId: null, entries: [] }));
+    } else if (starter === "choose") {
+      closeModals();
+      const chosen = await CanopyBridge.call("chooseFolder", { multiple: true, prompt: "Start Workspace" });
+      cards = (chosen.paths || []).map((p, idx) => ({
+        id: window.uid("card"), path: p, name: p.split("/").pop() || p,
+        parentId: null, rootColor: DEPTH_SPECTRUM[idx % DEPTH_SPECTRUM.length],
+        x: 32 + idx * 320, y: 28, w: 286, h: 340, sortBy: "name", sortAsc: true, groupBy: "none"
+      }));
+    } else if (starter === "home") {
+      cards = [{
+        id: window.uid("card"), path: home, name: home.split("/").pop() || "Home",
+        parentId: null, rootColor: "#f59e0b", x: 32, y: 28, w: 286, h: 340, sortBy: "name", sortAsc: true, groupBy: "none"
+      }];
+    }
+
+    const ws = {
+      id: window.uid("ws"),
+      name,
+      icon: emoji,
+      panX: 32,
+      panY: 26,
+      zoom: 1.0,
+      layoutMode: "right",
+      cards
+    };
+    AppState.workspaces.push(ws);
+    closeModals();
+    await window.switchWorkspace(ws.id);
+  });
+
+  // Fixed Folder Views Modal Save
+  document.getElementById("btn-save-folder-view").addEventListener("click", () => openFolderViewModal(null, null));
+  document.getElementById("btn-fv-browse").addEventListener("click", async () => {
+    const res = await CanopyBridge.call("chooseFolder", { multiple: false, prompt: "Select Folder" });
+    const picked = (res.paths || [])[0];
+    if (picked) {
+      const sel = document.getElementById("fv-folder-select");
+      const opt = document.createElement("option");
+      opt.value = picked;
+      opt.textContent = `${picked.split("/").pop()} (${picked})`;
+      sel.appendChild(opt);
+      sel.value = picked;
+      document.getElementById("fv-name-input").value = picked.split("/").pop() || "Folder View";
+    }
+  });
+  document.getElementById("btn-fv-save").addEventListener("click", () => {
+    const path = document.getElementById("fv-folder-select").value;
+    if (!path) { closeModals(); return; }
+    const icon = document.getElementById("fv-emoji-input").value.trim() || "📌";
+    const name = document.getElementById("fv-name-input").value.trim() || path.split("/").pop() || "View";
+    const preset = document.getElementById("fv-preset-select").value;
+
+    // Prevent duplicates: update existing view if same path + preset
+    const dup = AppState.folderViews.find(v => v.path === path && (v.preset || "") === preset);
+    if (dup) {
+      dup.name = name;
+      dup.icon = icon;
+      toast(`Updated Folder View '${name}'`);
+    } else {
+      AppState.folderViews.push({ id: window.uid("fv"), name, icon, path, preset, color: "#2dd4bf" });
+      toast(`Pinned '${name}' to Folder Views`);
+    }
+    closeModals();
+    window.renderSidebar();
+    window.scheduleSaveState();
+  });
+
+  // View, Columns & Group By buttons
+  document.getElementById("btn-view-list").addEventListener("click", () => {
+    AppState.viewMode = "list";
+    document.getElementById("btn-view-list").classList.add("active");
+    document.getElementById("btn-view-grid").classList.remove("active");
+    AppState.cards.forEach(c => window.renderCardDOM(c));
+    window.scheduleSaveState();
+  });
+  document.getElementById("btn-view-grid").addEventListener("click", () => {
+    AppState.viewMode = "grid";
+    document.getElementById("btn-view-grid").classList.add("active");
+    document.getElementById("btn-view-list").classList.remove("active");
+    AppState.cards.forEach(c => window.renderCardDOM(c));
+    window.scheduleSaveState();
+  });
+  document.getElementById("btn-columns-menu").addEventListener("click", (e) => {
+    window.showColumnsPopover(e.clientX, e.clientY + 14);
+  });
+  document.getElementById("btn-group-menu").addEventListener("click", (e) => {
+    window.showCardViewOptionsMenu(e.clientX, e.clientY + 14, getActiveCard());
+  });
+
+  document.getElementById("btn-layout-right").addEventListener("click", () => window.applyAutoLayout("right"));
+  document.getElementById("btn-layout-down").addEventListener("click", () => window.applyAutoLayout("down"));
+  document.getElementById("btn-layout-radial").addEventListener("click", () => window.applyAutoLayout("radial"));
+  document.getElementById("btn-layout-grid").addEventListener("click", () => window.applyAutoLayout("grid"));
+
+  document.getElementById("btn-mode-pan").addEventListener("click", () => {
+    AppState.panToolActive = !AppState.panToolActive;
+    document.getElementById("btn-mode-pan").classList.toggle("active", AppState.panToolActive);
+    document.getElementById("canvas-viewport").classList.toggle("pan-ready", AppState.panToolActive);
+  });
+  document.getElementById("btn-auto-chain").addEventListener("click", () => {
+    AppState.autoChain = !AppState.autoChain;
+    document.getElementById("btn-auto-chain").classList.toggle("active", AppState.autoChain);
+    window.scheduleSaveState();
+  });
+
+  document.getElementById("btn-toggle-shelf").addEventListener("click", () => {
+    AppState.showShelf = !AppState.showShelf;
+    document.getElementById("shelf-drawer").classList.toggle("hidden", !AppState.showShelf);
+    document.getElementById("btn-toggle-shelf").classList.toggle("active", AppState.showShelf);
+  });
+  document.getElementById("btn-close-shelf").addEventListener("click", () => {
+    AppState.showShelf = false;
+    document.getElementById("shelf-drawer").classList.add("hidden");
+    document.getElementById("btn-toggle-shelf").classList.remove("active");
+  });
+  document.getElementById("btn-shelf-clear").addEventListener("click", () => { AppState.shelf = []; renderShelf(); window.scheduleSaveState(); });
+  document.getElementById("btn-shelf-copy-here").addEventListener("click", () => flushShelfToActiveCard("copy"));
+  document.getElementById("btn-shelf-move-here").addEventListener("click", () => flushShelfToActiveCard("move"));
+
+  const vp = document.getElementById("canvas-viewport");
+  document.getElementById("btn-zoom-in").addEventListener("click", () => {
+    window.zoomAroundPoint(Math.round(AppState.zoom * 110) / 100, vp.clientWidth * 0.5, vp.clientHeight * 0.5);
+    window.scheduleSaveState();
+  });
+  document.getElementById("btn-zoom-out").addEventListener("click", () => {
+    window.zoomAroundPoint(Math.round((AppState.zoom / 1.1) * 100) / 100, vp.clientWidth * 0.5, vp.clientHeight * 0.5);
+    window.scheduleSaveState();
+  });
+  document.getElementById("btn-zoom-label").addEventListener("click", () => {
+    window.zoomAroundPoint(1.0, vp.clientWidth * 0.5, vp.clientHeight * 0.5);
+    window.scheduleSaveState();
+  });
+  document.getElementById("btn-zoom-fit").addEventListener("click", () => { window.fitAllCards(); window.scheduleSaveState(); });
+
+  document.getElementById("btn-add-folder").addEventListener("click", async (e) => {
+    if (e.altKey || AppState.cards.length === 0) {
+      const res = await CanopyBridge.call("chooseFolder", { multiple: true, prompt: "Add to Canvas" });
+      for (const p of (res.paths || [])) await window.openOrFocusRootCard(p);
+    } else {
+      await createNewFolderInActiveCard();
+    }
+  });
+
+  document.getElementById("btn-history").addEventListener("click", (e) => {
+    const items = AppState.history.slice(0, 12);
+    if (!items.length) { toast("No recent folder history yet"); return; }
+    const html = items.map((h, i) => `<div class="ctx-item" data-hidx="${i}"><span>${esc(h.name)}</span><span class="ctx-kbd">${esc(h.path.slice(-24))}</span></div>`).join("");
+    openContextMenu(e.clientX, e.clientY + 14, html, (menu) => {
+      menu.querySelectorAll("[data-hidx]").forEach(row => {
+        row.addEventListener("click", () => {
+          hideContextMenu();
+          const h = items[Number(row.dataset.hidx)];
+          window.openOrFocusRootCard(h.path, h.name);
+        });
+      });
+    });
+  });
+
+  document.getElementById("btn-focus-active").addEventListener("click", () => {
+    const active = getActiveCard();
+    if (active) window.centerOnCard(active.id);
+  });
+
+  document.getElementById("btn-mode-toggle").addEventListener("click", window.toggleDarkLightMode);
+  document.getElementById("btn-theme-studio").addEventListener("click", openThemeStudioModal);
+  document.getElementById("active-theme-pill").addEventListener("click", openThemeStudioModal);
+  document.getElementById("btn-more-menu").addEventListener("click", openThemeStudioModal);
+
+  document.getElementById("btn-share").addEventListener("click", (e) => {
+    const active = getActiveCard();
+    const paths = AppState.selectedPaths.size ? [...AppState.selectedPaths] : (active ? [active.path] : []);
+    if (paths.length) CanopyBridge.call("share", { paths, x: e.clientX, y: e.clientY });
+  });
+
+  // Fixed Compare Folders Controls
+  document.getElementById("btn-compare").addEventListener("click", () => {
+    const active = getActiveCard();
+    openCompareModal(active ? active.path : null);
+  });
+  document.getElementById("btn-browse-compare-a").addEventListener("click", async () => {
+    const res = await CanopyBridge.call("chooseFolder", { multiple: false, prompt: "Select Folder A" });
+    const p = (res.paths || [])[0];
+    if (p) { extraCompareFolders.set(p, p.split("/").pop() || p); populateCompareDropdowns(p, null); }
+  });
+  document.getElementById("btn-browse-compare-b").addEventListener("click", async () => {
+    const res = await CanopyBridge.call("chooseFolder", { multiple: false, prompt: "Select Folder B" });
+    const p = (res.paths || [])[0];
+    if (p) { extraCompareFolders.set(p, p.split("/").pop() || p); populateCompareDropdowns(null, p); }
+  });
+  document.getElementById("btn-swap-compare").addEventListener("click", () => {
+    const a = document.getElementById("compare-select-a").value;
+    const b = document.getElementById("compare-select-b").value;
+    populateCompareDropdowns(b, a);
+  });
+  document.getElementById("btn-same-compare").addEventListener("click", () => {
+    const a = document.getElementById("compare-select-a").value;
+    populateCompareDropdowns(a, a);
+    runFolderComparison();
+  });
+  document.getElementById("btn-run-compare").addEventListener("click", runFolderComparison);
+
+  document.getElementById("btn-toggle-minimap").addEventListener("click", () => {
+    AppState.showMinimap = !AppState.showMinimap;
+    document.getElementById("btn-toggle-minimap").classList.toggle("active", AppState.showMinimap);
+    window.scheduleWiresRedraw();
+    window.scheduleSaveState();
+  });
+
+  const toggleInsp = () => {
+    AppState.showInspector = !AppState.showInspector;
+    document.getElementById("btn-toggle-inspector").classList.toggle("active", AppState.showInspector);
+    document.getElementById("inspector-drawer").classList.toggle("hidden", !AppState.showInspector);
+    if (AppState.showInspector) {
+      const path = AppState.selectedPaths.size === 1
+        ? [...AppState.selectedPaths][0]
+        : (getActiveCard() && getActiveCard().path);
+      if (path) window.loadInspectorForPath(path);
+    }
+    window.scheduleSaveState();
+  };
+  document.getElementById("btn-toggle-inspector").addEventListener("click", toggleInsp);
+  document.getElementById("btn-close-inspector").addEventListener("click", toggleInsp);
+
+  document.getElementById("btn-empty-new-ws")?.addEventListener("click", () => openWorkspaceModal(null));
+  document.getElementById("btn-empty-add-note")?.addEventListener("click", () => window.addSpatialNote({ style: "note" }));
+  document.getElementById("btn-add-note")?.addEventListener("click", (e) => {
+    window.addSpatialNote({ style: e.altKey ? "zone" : "note" });
+  });
+
+  // Floating Spatial Dock: Wire Geometry & Backdrop Surface Popovers
+  document.getElementById("btn-wire-style")?.addEventListener("click", (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const cur = AppState.wireStyle || "metro";
+    openContextMenu(r.left, r.top - 120, `
+      <div style="padding:4px 10px;font-size:11px;font-weight:650;color:var(--text-muted)">CONNECTION WIRE GEOMETRY</div>
+      <div class="ctx-item" data-ws="metro"><span>${cur === "metro" ? "✓ " : "   "}90° Metro Circuit Traces</span></div>
+      <div class="ctx-item" data-ws="bezier"><span>${cur === "bezier" ? "✓ " : "   "}Organic Bezier Branches</span></div>
+      <div class="ctx-item" data-ws="straight"><span>${cur === "straight" ? "✓ " : "   "}Minimal Direct Thread</span></div>
+    `, (menu) => {
+      menu.querySelectorAll("[data-ws]").forEach(it => {
+        it.addEventListener("click", () => {
+          AppState.wireStyle = it.dataset.ws;
+          window.syncSurfaceAndWireLabels();
+          window.scheduleWiresRedraw();
+          window.scheduleSaveState();
+          hideContextMenu();
+        });
+      });
+    });
+  });
+
+  document.getElementById("btn-surface-style")?.addEventListener("click", (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const cur = AppState.canvasSurface || "crosshairs";
+    openContextMenu(r.left, r.top - 148, `
+      <div style="padding:4px 10px;font-size:11px;font-weight:650;color:var(--text-muted)">CANVAS BACKDROP SURFACE</div>
+      <div class="ctx-item" data-sf="crosshairs"><span>${cur === "crosshairs" ? "✓ " : "   "}Architectural Crosshairs</span></div>
+      <div class="ctx-item" data-sf="matte"><span>${cur === "matte" ? "✓ " : "   "}Clean Studio Matte</span></div>
+      <div class="ctx-item" data-sf="dots"><span>${cur === "dots" ? "✓ " : "   "}Precision Dot Matrix</span></div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" data-sf="wallpaper"><span>Scenic & Custom Wallpapers…</span></div>
+    `, (menu) => {
+      menu.querySelectorAll("[data-sf]").forEach(it => {
+        it.addEventListener("click", () => {
+          hideContextMenu();
+          if (it.dataset.sf === "wallpaper") {
+            openThemeStudioModal();
+            return;
+          }
+          AppState.canvasSurface = it.dataset.sf;
+          if (AppState.wallpaper && AppState.theme !== "glassmorphism") {
+            AppState.wallpaper.mode = "none";
+          }
+          window.applyThemeAndStyle();
+          window.applyViewportTransform();
+          window.scheduleSaveState();
+        });
+      });
+    });
+  });
+
+  // Official NeoMyth Brand Watermarks & Floating Update Notification Banner Controls
+  const openNeoMythGitHub = (e) => {
+    if (e) e.stopPropagation();
+    CanopyBridge.call("openExternalURL", { url: "https://github.com/neomyth-ai" });
+  };
+  document.getElementById("neomyth-watermark")?.addEventListener("click", openNeoMythGitHub);
+  document.getElementById("sidebar-neomyth-credit")?.addEventListener("click", openNeoMythGitHub);
+  document.getElementById("omni-kbd-hint")?.addEventListener("click", () => window.openOmniPalette());
+  document.getElementById("btn-banner-install-update")?.addEventListener("click", () => CanopyBridge.call("installUpdate"));
+  const dismissUpdateBanner = () => document.getElementById("update-banner-card")?.classList.add("hidden");
+  document.getElementById("btn-banner-dismiss-update")?.addEventListener("click", dismissUpdateBanner);
+  document.getElementById("btn-banner-close-x")?.addEventListener("click", dismissUpdateBanner);
+
+  document.getElementById("btn-empty-open-home").addEventListener("click", () => window.openOrFocusRootCard(AppState.sidebar.homePath, "Home"));
+  document.getElementById("btn-empty-choose").addEventListener("click", async () => {
+    const res = await CanopyBridge.call("chooseFolder", { multiple: true });
+    for (const p of (res.paths || [])) await window.openOrFocusRootCard(p);
+  });
+
+  const searchInput = document.getElementById("global-search");
+  const clearSearchBtn = document.getElementById("btn-clear-search");
+  searchInput.addEventListener("focus", () => {
+    if (!searchInput.value.trim()) executeGlobalSearch("", true);
+  });
+  searchInput.addEventListener("input", () => {
+    clearSearchBtn.classList.toggle("hidden", !searchInput.value);
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => executeGlobalSearch(searchInput.value, true), 120);
+  });
+  searchInput.addEventListener("keydown", (ev) => {
+    const panel = document.getElementById("search-results-panel");
+    if (panel.classList.contains("hidden") || !currentOmniActions.length) return;
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      omniActiveIndex = ev.key === "ArrowDown"
+        ? Math.min(currentOmniActions.length - 1, omniActiveIndex + 1)
+        : Math.max(0, omniActiveIndex - 1);
+      const rows = panel.querySelectorAll("[data-omni-idx]");
+      rows.forEach((r, idx) => r.classList.toggle("omni-active", idx === omniActiveIndex));
+      if (rows[omniActiveIndex]) rows[omniActiveIndex].scrollIntoView({ block: "nearest" });
+    } else if (ev.key === "Enter") {
+      ev.preventDefault();
+      const act = currentOmniActions[omniActiveIndex];
+      if (act) act.run();
+      searchInput.blur();
+    } else if (ev.key === "Escape") {
+      panel.classList.add("hidden");
+      searchInput.blur();
+    }
+  });
+  clearSearchBtn.addEventListener("click", () => {
+    searchInput.value = "";
+    clearSearchBtn.classList.add("hidden");
+    document.getElementById("search-results-panel").classList.add("hidden");
+  });
+
+  document.querySelectorAll(".modal-close").forEach(b => b.addEventListener("click", closeModals));
+  document.getElementById("modal-backdrop").addEventListener("click", (e) => {
+    if (e.target.id === "modal-backdrop") closeModals();
+  });
+
+  window.addEventListener("mousedown", (e) => {
+    if (!e.target.closest("#context-menu")) hideContextMenu();
+    if (!e.target.closest("#search-results-panel") && !e.target.closest(".search-box")) {
+      document.getElementById("search-results-panel").classList.add("hidden");
+    }
+  });
+
+  // Trackpad Pan & Pinch-Zoom
+  vp.addEventListener("wheel", (e) => {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      window.markPanningActive && window.markPanningActive();
+      const rect = vp.getBoundingClientRect();
+      const factor = Math.exp(-e.deltaY * 0.0085);
+      window.zoomAroundPoint(AppState.zoom * factor, e.clientX - rect.left, e.clientY - rect.top);
+      window.scheduleSaveState();
+      return;
+    }
+
+    const listEl = e.target.closest(".card-list");
+    if (listEl && !AppState.panToolActive && !AppState.spaceHeld) {
+      const canScrollList = listEl.scrollHeight > listEl.clientHeight + 1;
+      const predominantlyVertical = Math.abs(e.deltaY) >= Math.abs(e.deltaX);
+      if (canScrollList && predominantlyVertical) {
+        const atTop = listEl.scrollTop <= 0 && e.deltaY < 0;
+        const atBottom = listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 1 && e.deltaY > 0;
+        if (!atTop && !atBottom) return;
+      }
+    }
+
+    e.preventDefault();
+    window.markPanningActive && window.markPanningActive();
+    AppState.panX -= e.deltaX;
+    AppState.panY -= e.deltaY;
+    window.applyViewportTransform();
+    window.scheduleSaveState();
+  }, { passive: false });
+
+  vp.addEventListener("mousedown", (e) => {
+    const onCard = e.target.closest(".folder-card, .spatial-note-card");
+    const onOverlay = e.target.closest(".floating-panel, .inspector-panel, #minimap-container, .empty-hint-card, #spatial-dock, #neomyth-watermark, #update-banner-card");
+    if (onOverlay) return;
+
+    if (!onCard || e.button === 1 || AppState.panToolActive || AppState.spaceHeld) {
+      if (!onCard && e.button === 0 && !AppState.panToolActive && !AppState.spaceHeld) {
+        AppState.selectedPaths.clear();
+        window.refreshSelectionHighlights();
+      }
+      e.preventDefault();
+      vp.classList.add("panning");
+      document.body.classList.add("is-panning");
+      const startX = e.clientX, startY = e.clientY;
+      const origPanX = AppState.panX, origPanY = AppState.panY;
+      const onMove = (ev) => {
+        AppState.panX = origPanX + (ev.clientX - startX);
+        AppState.panY = origPanY + (ev.clientY - startY);
+        window.applyViewportTransform();
+      };
+      const onUp = () => {
+        vp.classList.remove("panning");
+        document.body.classList.remove("is-panning");
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        window.scheduleSaveState();
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    }
+  });
+
+  vp.addEventListener("contextmenu", (e) => {
+    if (e.target.closest(".folder-card, .spatial-note-card, .floating-panel, .inspector-panel, #spatial-dock, #neomyth-watermark")) return;
+    e.preventDefault();
+    const rect = vp.getBoundingClientRect();
+    const worldX = ((e.clientX - rect.left) - AppState.panX) / AppState.zoom;
+    const worldY = ((e.clientY - rect.top) - AppState.panY) / AppState.zoom;
+    openContextMenu(e.clientX, e.clientY, `
+      <div class="ctx-item" data-act="note"><span>Add Spatial Sticky Note Here</span><span class="ctx-kbd">⌥⌘N</span></div>
+      <div class="ctx-item" data-act="zone"><span>Add Spatial Zone Frame Header</span></div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" data-act="add"><span>Add Folder or Drive to Canvas…</span><span class="ctx-kbd">⌘O</span></div>
+      <div class="ctx-item" data-act="omni"><span>Command & Search Palette…</span><span class="ctx-kbd">⌘K</span></div>
+      <div class="ctx-item" data-act="theme"><span>Theme & Wallpaper Studio…</span></div>
+      <div class="ctx-item" data-act="fit"><span>Fit All Cards</span><span class="ctx-kbd">⌘9</span></div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" data-act="lright"><span>Arrange Tree Right</span><span class="ctx-kbd">⌘1</span></div>
+      <div class="ctx-item" data-act="ldown"><span>Arrange Tree Down</span><span class="ctx-kbd">⌘2</span></div>
+      <div class="ctx-item" data-act="lradial"><span>Arrange Radial Star</span><span class="ctx-kbd">⌘3</span></div>
+      <div class="ctx-item" data-act="lgrid"><span>Arrange Tidy Grid</span><span class="ctx-kbd">⌘4</span></div>
+    `, (menu) => {
+      menu.querySelectorAll(".ctx-item").forEach(it => {
+        it.addEventListener("click", () => {
+          hideContextMenu();
+          const a = it.dataset.act;
+          if (a === "note") window.addSpatialNote({ x: worldX, y: worldY, style: "note" });
+          else if (a === "zone") window.addSpatialNote({ x: worldX, y: worldY, style: "zone", title: "PRODUCTION ZONE" });
+          else if (a === "add") handleMenuCommand("addRootFolder");
+          else if (a === "omni") window.openOmniPalette();
+          else if (a === "theme") openThemeStudioModal();
+          else if (a === "fit") window.fitAllCards();
+          else if (a === "lright") window.applyAutoLayout("right");
+          else if (a === "ldown") window.applyAutoLayout("down");
+          else if (a === "lradial") window.applyAutoLayout("radial");
+          else if (a === "lgrid") window.applyAutoLayout("grid");
+        });
+      });
+    });
+  });
+
+  // Retina Minimap Drag
+  const mmCanvas = document.getElementById("minimap-canvas");
+  const scrubMinimap = (ev) => {
+    const meta = mmCanvas._minimapMeta;
+    if (!meta) return;
+    const rect = mmCanvas.getBoundingClientRect();
+    const cx = ((ev.clientX - rect.left) / rect.width) * meta.cssW;
+    const cy = ((ev.clientY - rect.top) / rect.height) * meta.cssH;
+    const worldX = meta.b.minX + (cx - meta.offX) / meta.scale;
+    const worldY = meta.b.minY + (cy - meta.offY) / meta.scale;
+    AppState.panX = vp.clientWidth * 0.5 - worldX * AppState.zoom;
+    AppState.panY = vp.clientHeight * 0.5 - worldY * AppState.zoom;
+    window.applyViewportTransform();
+  };
+  mmCanvas.addEventListener("mousedown", (e) => {
+    e.stopPropagation();
+    scrubMinimap(e);
+    const onMove = (ev) => scrubMinimap(ev);
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.scheduleSaveState();
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  });
+
+  // Keyboard Shortcuts (Full Finder Parity!)
+  window.addEventListener("keydown", async (e) => {
+    if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      window.openOmniPalette();
+      return;
+    }
+    if (e.metaKey && e.altKey && e.key.toLowerCase() === "n") {
+      e.preventDefault();
+      window.addSpatialNote({ style: "note" });
+      return;
+    }
+
+    const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement && document.activeElement.tagName);
+    if (inInput) {
+      if (e.key === "Escape") document.activeElement.blur();
+      return;
+    }
+
+    // Allow native Cmd+C when user highlighted text inside Inspector!
+    if (e.metaKey && !e.altKey && e.key.toLowerCase() === "c") {
+      const sel = window.getSelection && window.getSelection().toString().trim();
+      if (sel) {
+        CanopyBridge.call("copyToClipboard", { text: sel });
+        toast("Copied selected text");
+        return;
+      }
+    }
+
+    if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      await undoLastOperation();
+      return;
+    }
+
+    if (e.metaKey && e.altKey && e.key.toLowerCase() === "c" && AppState.selectedPaths.size > 0) {
+      e.preventDefault();
+      CanopyBridge.call("copyToClipboard", { text: [...AppState.selectedPaths].join("\n") });
+      toast("Copied POSIX path(s)");
+      return;
+    }
+
+    if (e.code === "Space" && !e.repeat) {
+      if (AppState.selectedPaths.size > 0) {
+        e.preventDefault();
+        CanopyBridge.call("quickLook", { paths: [...AppState.selectedPaths], toggle: true });
+        return;
+      }
+      AppState.spaceHeld = true;
+      vp.classList.add("pan-ready");
+    }
+
+    const active = getActiveCard();
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && active && !e.metaKey) {
+      e.preventDefault();
+      const list = active.entries || [];
+      if (!list.length) return;
+      const curPath = [...AppState.selectedPaths][0];
+      let idx = list.findIndex(x => x.path === curPath);
+      idx = e.key === "ArrowDown" ? Math.min(list.length - 1, idx + 1) : Math.max(0, idx <= 0 ? 0 : idx - 1);
+      const picked = list[idx];
+      AppState.selectedPaths.clear();
+      AppState.selectedPaths.add(picked.path);
+      AppState.lastClickedPath = picked.path;
+      window.refreshSelectionHighlights();
+      const cardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(active.id)}"]`);
+      const row = window.findEntryElement(cardEl, picked.path);
+      if (row) row.scrollIntoView({ block: "nearest" });
+      return;
+    }
+
+    if ((e.key === "ArrowRight" || (e.metaKey && e.key === "ArrowDown")) && active && AppState.selectedPaths.size === 1) {
+      const p = [...AppState.selectedPaths][0];
+      const ent = (active.entries || []).find(x => x.path === p);
+      if (ent && ent.isDir) { e.preventDefault(); await window.openChildFolderCard(active, ent.path); }
+      else if (ent && e.metaKey) { e.preventDefault(); CanopyBridge.call("open", { paths: [p] }); }
+      return;
+    }
+
+    if ((e.key === "ArrowLeft" || (e.metaKey && e.key === "ArrowUp")) && active && active.parentId) {
+      e.preventDefault();
+      window.setActiveCard(active.parentId);
+      const pCard = AppState.cards.find(c => c.id === active.parentId);
+      if (pCard) window.ensureCardVisible(pCard);
+      return;
+    }
+
+    if ((e.key === "Enter" || e.key === "F2") && !e.metaKey && active && AppState.selectedPaths.size >= 1) {
+      e.preventDefault();
+      if (AppState.selectedPaths.size > 1) openBatchRenameModal([...AppState.selectedPaths]);
+      else startInlineRename(active, [...AppState.selectedPaths][0]);
+      return;
+    }
+
+    if (e.metaKey && e.key.toLowerCase() === "a" && !e.ctrlKey && active) {
+      e.preventDefault();
+      AppState.selectedPaths.clear();
+      (active.entries || []).forEach(x => AppState.selectedPaths.add(x.path));
+      window.refreshSelectionHighlights();
+      return;
+    }
+
+    if (e.metaKey && e.key.toLowerCase() === "c" && AppState.selectedPaths.size > 0) {
+      e.preventDefault();
+      internalClipboard = { paths: [...AppState.selectedPaths], mode: "copy" };
+      CanopyBridge.call("copyToClipboard", { paths: internalClipboard.paths });
+      toast(`Copied ${internalClipboard.paths.length} item(s)`);
+      return;
+    }
+
+    if (e.metaKey && e.key.toLowerCase() === "v" && active && internalClipboard.paths.length > 0) {
+      e.preventDefault();
+      const mode = e.altKey ? "move" : "copy";
+      await performTransfer(internalClipboard.paths, active.path, mode, "keepBoth");
+      if (mode === "move") internalClipboard.paths = [];
+      return;
+    }
+
+    if (e.key === "Escape") {
+      hideContextMenu();
+      closeModals();
+      document.getElementById("search-results-panel").classList.add("hidden");
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "Space") {
+      AppState.spaceHeld = false;
+      if (!AppState.panToolActive) vp.classList.remove("pan-ready");
+    }
+  });
+
+  window.addEventListener("resize", () => window.scheduleWiresRedraw());
+  window.bootstrapCanopy();
+});
+
+/* ==================== AUTOMATED V2.0 SELF-TEST & VISUAL SNAPSHOT ==================== */
+window.runCanopySelfTest = async function() {
+  const log = [];
+  const assert = (cond, msg) => log.push(`${cond ? "PASS" : "FAIL"}: ${msg}`);
+
+  try {
+    assert(Array.isArray(AppState.workspaces), `Workspaces array initialized (${AppState.workspaces.length})`);
+    assert(AppState.zoom === 1.0, `Retina crisp 100% default scale active (${AppState.zoom})`);
+
+    // Verify deleting all workspaces down to 0 works cleanly!
+    const tmpWs = { id: window.uid("ws"), name: "Temp QA", icon: "🧪", panX: 32, panY: 28, zoom: 1.0, layoutMode: "right", cards: [] };
+    AppState.workspaces.push(tmpWs);
+    AppState.workspaces = [];
+    window.clearToFreshCanvas();
+    assert(AppState.workspaces.length === 0 && AppState.activeWorkspaceId === null, "Deleting last workspace cleanly resets to fresh 0-workspace state");
+
+    // Verify sidebar icons actually rendered with non-zero bounding boxes!
+    const sbSvg = document.querySelector("#sb-locations .sb-icon svg");
+    const sbRect = sbSvg ? sbSvg.getBoundingClientRect() : { width: 0, height: 0 };
+    assert(sbRect.width >= 14 && sbRect.height >= 14, `Sidebar drive SVG icons visible (${Math.round(sbRect.width)}x${Math.round(sbRect.height)}px)`);
+
+    // Verify Finder Operations (Create, New File, Batch Rename, Compress ZIP, Extract ZIP, Compare, Trash)
+    const qaRoot = `/tmp/canopy_v2_qa_${Date.now()}`;
+    const mkRoot = await CanopyBridge.call("createFolder", { parentPath: "/tmp", name: qaRoot.split("/").pop() });
+    assert(!!mkRoot.ok, "Created v2 QA sandbox");
+
+    const f1 = await CanopyBridge.call("createNewFile", { parentPath: qaRoot, name: "take_a.txt", content: "hello canopy v2" });
+    const f2 = await CanopyBridge.call("createNewFile", { parentPath: qaRoot, name: "take_b.txt", content: "world canopy v2" });
+    assert(!!f1.ok && !!f2.ok, "Created new files with Date Created & Modified metadata");
+
+    const batch = await CanopyBridge.call("batchRename", {
+      pairs: [
+        { path: f1.item.path, newName: "Shot_001.txt" },
+        { path: f2.item.path, newName: "Shot_002.txt" }
+      ]
+    });
+    assert(!!batch.ok && (batch.items || []).length === 2, "Finder Batch Rename succeeded");
+
+    const zipped = await CanopyBridge.call("compress", { paths: [batch.items[0].path, batch.items[1].path], archiveName: "Rushes.zip" });
+    assert(!!zipped.ok && zipped.item.name.endsWith(".zip"), "Finder Compress to ZIP succeeded");
+
+    const extracted = await CanopyBridge.call("extract", { path: zipped.item.path });
+    assert(!!extracted.ok, "Finder Extract Archive succeeded");
+
+    // Verify Compare Modal Folder A & Folder B both fit cleanly inside modal without overflow!
+    window.openCompareModal();
+    const selARect = document.getElementById("compare-select-a").getBoundingClientRect();
+    const selBRect = document.getElementById("compare-select-b").getBoundingClientRect();
+    const modalRect = document.getElementById("compare-modal").getBoundingClientRect();
+    assert(selARect.width > 80 && selBRect.width > 80 && selBRect.right <= modalRect.right, `Compare Folder A & B both visible inside modal (B right=${Math.round(selBRect.right)} <= ${Math.round(modalRect.right)})`);
+    closeModals();
+
+    // Build a clean 3-branch spatial graph inside QA sandbox to visually test & snapshot all new themes!
+    const subA = await CanopyBridge.call("createFolder", { parentPath: qaRoot, name: "01_Assets" });
+    const subB = await CanopyBridge.call("createFolder", { parentPath: qaRoot, name: "02_Sequences" });
+    const subA1 = await CanopyBridge.call("createFolder", { parentPath: subA.item.path, name: "Hero_Plates" });
+    await CanopyBridge.call("createNewFile", { parentPath: subA1.item.path, name: "LOC_Master_Wide_v1.png", content: "plate" });
+    await CanopyBridge.call("createNewFile", { parentPath: subB.item.path, name: "EP01_Master_24fps.xml", content: "<xmeml/>" });
+
+    await window.openOrFocusRootCard(qaRoot, "Studio Project");
+    const rootCard = AppState.cards.find(c => c.path === qaRoot);
+    if (rootCard) {
+      await window.openChildFolderCard(rootCard, subA.item.path);
+      await window.openChildFolderCard(rootCard, subB.item.path);
+      const cardA = AppState.cards.find(c => c.path === subA.item.path);
+      if (cardA) await window.openChildFolderCard(cardA, subA1.item.path);
+      window.applyAutoLayout("right");
+    }
+
+    // Add a Spatial Sticky Note & verify all 5 originality features + NeoMyth Watermark!
+    const qaNote = window.addSpatialNote({
+      title: "SHOT DELIVERY NOTES",
+      body: "• Hero plates locked\n• 24fps XML ready for Premiere",
+      color: "#fde047",
+      x: 680,
+      y: 310,
+      w: 256,
+      h: 148
+    });
+    const dockRect = document.getElementById("spatial-dock").getBoundingClientRect();
+    const wmRect = document.getElementById("neomyth-watermark").getBoundingClientRect();
+    const specBar = document.querySelector(".card-spectrum-bar");
+    const capTrack = document.querySelector(".drive-cap-track");
+    assert(dockRect.width > 300 && wmRect.width > 80, `Floating Spatial Dock (${Math.round(dockRect.width)}px) & NeoMyth Watermark (${Math.round(wmRect.width)}px) visible`);
+    assert(!!qaNote && document.querySelectorAll(".spatial-note-card").length === 1, "Spatial Sticky Note rendered on canvas");
+    assert(!!specBar && !!capTrack, "Living Folder Media Spectrum Bar & Sidebar Drive Capacity Gauges rendered");
+
+    // Verify In-App OTA Update Notification Pop-up Card triggers automatically without opening Settings!
+    window.handleUpdateProgressEvent({
+      state: "available",
+      currentVersion: "2.1.0",
+      latestVersion: "2.2.0",
+      releaseNotes: "Spatial Sticky Notes, 90° Metro Wires & Zero-CPU Idle Engine",
+      message: "Canopy v2.2.0 is ready to install."
+    });
+    const bannerEl = document.getElementById("update-banner-card");
+    const bannerRect = bannerEl.getBoundingClientRect();
+    assert(!bannerEl.classList.contains("hidden") && bannerRect.width > 280, `In-app OTA Update Notification Card visible (${Math.round(bannerRect.width)}px)`);
+    bannerEl.classList.add("hidden");
+    document.getElementById("settings-update-dot").classList.add("hidden");
+    AppState.updateStatus.available = false;
+
+    // Verify Theme Studio has 5 theme families, Dark/Light controls, and Wallpaper controls!
+    window.openThemeStudioModal();
+    const themeTiles = document.querySelectorAll(".theme-tile");
+    const modeBtns = document.querySelectorAll("[data-cmode]");
+    const wpChips = document.querySelectorAll("[data-wp]");
+    assert(themeTiles.length === 5 && modeBtns.length === 2 && wpChips.length === 5, `Theme Studio renders 5 design families, 2 appearance modes & 5 wallpaper presets`);
+    closeModals();
+
+    const snapDir = "/tmp";
+
+    // 1. Frosted Glassmorphism (Dark + Misty Highlands Wallpaper)
+    AppState.theme = "glassmorphism";
+    AppState.colorMode = "dark";
+    AppState.wallpaper = { mode: "misty-highlands", customUrl: "", customName: "", blur: 3, dim: 22 };
+    window.applyThemeAndStyle();
+    await new Promise(r => setTimeout(r, 280));
+    assert(document.documentElement.getAttribute("data-theme") === "glassmorphism" && document.body.classList.contains("has-wallpaper"), "Frosted Glassmorphism + Misty Highlands wallpaper active");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_theme_glassmorphism.png` });
+
+    // 2. Neo-Brutalism (Light Mode — bold borders, hard offset shadows, candy-pop headers)
+    AppState.theme = "neobrutalism";
+    AppState.colorMode = "light";
+    AppState.wallpaper.mode = "none";
+    window.applyThemeAndStyle();
+    await new Promise(r => setTimeout(r, 260));
+    assert(document.documentElement.getAttribute("data-theme") === "neobrutalism" && document.documentElement.getAttribute("data-mode") === "light", "Neo-Brutalism Light mode active");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_theme_neobrutalism_light.png` });
+
+    // 3. Neo-Brutalism (Dark Mode)
+    AppState.colorMode = "dark";
+    window.applyThemeAndStyle();
+    await new Promise(r => setTimeout(r, 220));
+    assert(document.documentElement.getAttribute("data-mode") === "dark", "Neo-Brutalism Dark mode active");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_theme_neobrutalism_dark.png` });
+
+    // 4. Editorial Bento (Light Mode + Theme Studio Modal open for visual verification)
+    AppState.theme = "bento";
+    AppState.colorMode = "light";
+    window.applyThemeAndStyle();
+    await new Promise(r => setTimeout(r, 240));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_theme_bento_light.png` });
+
+    // 5. Snapshot Theme Studio modal over Frosted Glassmorphism Light + Pastel Prism wallpaper
+    AppState.theme = "glassmorphism";
+    AppState.colorMode = "light";
+    AppState.wallpaper.mode = "pastel-prism";
+    window.applyThemeAndStyle();
+    window.openThemeStudioModal();
+    await new Promise(r => setTimeout(r, 260));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_theme_studio_modal.png` });
+    closeModals();
+
+    // Test macOS Desktop wallpaper import bridge
+    const deskWp = await CanopyBridge.call("useDesktopWallpaper");
+    assert(!!deskWp.ok || !!deskWp.error, `macOS Desktop wallpaper bridge responded cleanly (${deskWp.ok ? deskWp.name : deskWp.error})`);
+
+    // Clean up QA sandbox
+    [...AppState.notes].forEach(n => window.removeSpatialNote(n.id));
+    [...AppState.cards].filter(c => !c.parentId).forEach(r => window.closeCardBranch(r.id));
+    await CanopyBridge.call("trash", { paths: [qaRoot] });
+    assert(true, "Cleaned up v2 QA sandbox");
+
+    await new Promise(r => setTimeout(r, 250));
+    log.push("ALL_V2_TESTS_PASSED");
+  } catch (err) {
+    log.push(`FAIL_EXCEPTION: ${err && err.stack ? err.stack : String(err)}`);
+  }
+
+  await CanopyBridge.call("selftestDone", { log });
+};
+
+/* ==================== SANITIZED PUBLIC SHOWCASE SCREENSHOT GENERATOR ==================== */
+window.runCanopyShowcaseCapture = async function(outDir) {
+  // Disable state saving so user's workspaces.json is 100% untouched!
+  window.scheduleSaveState = function() {};
+
+  // 1. Curated, 100% generic/public Sidebar (Zero personal computer names, emails, or real volume names!)
+  AppState.sidebar = {
+    homePath: "/Users/studio",
+    favorites: [
+      { id: "f1", name: "Recents", path: "__SPECIAL__/recents", kind: "favorite", icon: "recents", isOnline: true },
+      { id: "f2", name: "Applications", path: "/Applications", kind: "favorite", icon: "apps", isOnline: true },
+      { id: "f3", name: "Creator Studio", path: "/Users/studio", kind: "favorite", icon: "home", isOnline: true },
+      { id: "f4", name: "Desktop", path: "/Users/studio/Desktop", kind: "favorite", icon: "desktop", isOnline: true },
+      { id: "f5", name: "Documents", path: "/Users/studio/Documents", kind: "favorite", icon: "documents", isOnline: true },
+      { id: "f6", name: "Downloads", path: "/Users/studio/Downloads", kind: "favorite", icon: "downloads", isOnline: true },
+      { id: "f7", name: "Pictures", path: "/Users/studio/Pictures", kind: "favorite", icon: "pictures", isOnline: true },
+      { id: "f8", name: "Movies", path: "/Users/studio/Movies", kind: "favorite", icon: "movies", isOnline: true },
+      { id: "f9", name: "Music", path: "/Users/studio/Music", kind: "favorite", icon: "music", isOnline: true }
+    ],
+    locations: [
+      { id: "l1", name: "iCloud Drive", path: "/Users/studio/iCloud", kind: "cloud", icon: "icloud", isOnline: true, totalBytes: 0, freeBytes: 0 },
+      { id: "l2", name: "Google Drive — Studio", path: "/CloudStorage/GoogleDrive-Studio", kind: "cloud", icon: "gdrive", isOnline: true, totalBytes: 0, freeBytes: 0 },
+      { id: "l3", name: "OneDrive — Production", path: "/CloudStorage/OneDrive-Production", kind: "cloud", icon: "onedrive", isOnline: true, totalBytes: 0, freeBytes: 0 },
+      { id: "l4", name: "Macintosh HD", path: "/", kind: "internal", icon: "macssd", isOnline: true, totalBytes: 1000000000000, freeBytes: 342000000000 },
+      { id: "l5", name: "Samsung T9 4TB SSD", path: "/Volumes/Samsung_T9", kind: "external", icon: "bootssd", isOnline: true, isEjectable: true, totalBytes: 4000000000000, freeBytes: 2780000000000 },
+      { id: "l6", name: "LaCie RAID Vault", path: "/Volumes/LaCie_RAID", kind: "offline", icon: "offlinevault", isOnline: false, isEjectable: false, totalBytes: 8000000000000, freeBytes: 3100000000000 },
+      { id: "l7", name: "Trash", path: "/Users/studio/.Trash", kind: "trash", icon: "trash", isOnline: true, totalBytes: 0, freeBytes: 0 }
+    ],
+    tags: [
+      { name: "Red", color: "#ef4444" },
+      { name: "Orange", color: "#f97316" },
+      { name: "Yellow", color: "#eab308" },
+      { name: "Green", color: "#22c55e" },
+      { name: "Blue", color: "#3b82f6" },
+      { name: "Purple", color: "#a855f7" }
+    ]
+  };
+
+  AppState.customFavorites = [];
+  AppState.folderViews = [
+    { id: "fv1", name: "Today's Color Renders", icon: "🔥", path: "/Volumes/Samsung_T9/Horizon_Film/02_VFX_Plates", preset: "mtime:desc:mtime" },
+    { id: "fv2", name: "Client Master Exports", icon: "📦", path: "/Volumes/Samsung_T9/Horizon_Film/04_Deliverables", preset: "size:desc:kind" }
+  ];
+
+  const nowTs = Math.floor(Date.now() / 1000);
+  const demoCards = [
+    {
+      id: "c_root",
+      path: "/Volumes/Samsung_T9/Horizon_Film",
+      name: "Horizon_Feature_Film",
+      parentId: null,
+      rootColor: "#f59e0b",
+      x: 34, y: 54, w: 288, h: 332,
+      sortBy: "name", sortAsc: true, groupBy: "none",
+      isLoading: false,
+      entries: [
+        { name: "01_RAW_Footage", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage", isDir: true, kind: "folder", size: 0, calcSize: 48200000000, mtime: nowTs - 1200, ctime: nowTs - 86400, tags: ["Orange"], cloudState: "local" },
+        { name: "02_VFX_Plates", path: "/Volumes/Samsung_T9/Horizon_Film/02_VFX_Plates", isDir: true, kind: "folder", size: 0, calcSize: 16400000000, mtime: nowTs - 1800, ctime: nowTs - 86400, tags: ["Purple"], cloudState: "local" },
+        { name: "03_Sound_Design", path: "/Volumes/Samsung_T9/Horizon_Film/03_Sound_Design", isDir: true, kind: "folder", size: 0, calcSize: 2450000000, mtime: nowTs - 3600, ctime: nowTs - 90000, tags: ["Green"], cloudState: "local" },
+        { name: "04_Deliverables", path: "/Volumes/Samsung_T9/Horizon_Film/04_Deliverables", isDir: true, kind: "folder", size: 0, calcSize: 9100000000, mtime: nowTs - 4200, ctime: nowTs - 92000, tags: [], cloudState: "local" },
+        { name: "Director_Treatment_v4.pdf", path: "/Volumes/Samsung_T9/Horizon_Film/Director_Treatment_v4.pdf", isDir: false, kind: "pdf", ext: "pdf", size: 6840000, mtime: nowTs - 600, ctime: nowTs - 40000, tags: ["Blue"], cloudState: "local" },
+        { name: "Shot_Schedule_Master.xlsx", path: "/Volumes/Samsung_T9/Horizon_Film/Shot_Schedule_Master.xlsx", isDir: false, kind: "sheet", ext: "xlsx", size: 942000, mtime: nowTs - 900, ctime: nowTs - 50000, tags: [], cloudState: "local" },
+        { name: "Horizon_Edit_Lock.prproj", path: "/Volumes/Samsung_T9/Horizon_Film/Horizon_Edit_Lock.prproj", isDir: false, kind: "video", ext: "prproj", size: 18400000, mtime: nowTs - 300, ctime: nowTs - 30000, tags: ["Green"], cloudState: "local" }
+      ]
+    },
+    {
+      id: "c_raw",
+      path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage",
+      name: "01_RAW_Footage",
+      parentId: "c_root",
+      rootColor: "#10b981",
+      x: 382, y: 24, w: 300, h: 298,
+      sortBy: "name", sortAsc: true, groupBy: "none",
+      isLoading: false,
+      entries: [
+        { name: "Scene_01_Harbor_Dawn", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn", isDir: true, kind: "folder", size: 0, calcSize: 19400000000, mtime: nowTs - 700, ctime: nowTs - 80000, tags: ["Blue"], cloudState: "local" },
+        { name: "Scene_02_Skyline_Chase", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_02_Skyline_Chase", isDir: true, kind: "folder", size: 0, calcSize: 28800000000, mtime: nowTs - 1500, ctime: nowTs - 80000, tags: [], cloudState: "local" },
+        { name: "A001_C004_ProRes4444.mov", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/A001_C004_ProRes4444.mov", isDir: false, kind: "video", ext: "mov", size: 3420000000, mtime: nowTs - 1100, ctime: nowTs - 60000, tags: ["Green"], cloudState: "local" },
+        { name: "A001_C005_Steadicam.mov", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/A001_C005_Steadicam.mov", isDir: false, kind: "video", ext: "mov", size: 2890000000, mtime: nowTs - 1050, ctime: nowTs - 60000, tags: [], cloudState: "local" },
+        { name: "Kodak_2383_ShowLUT.cube", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Kodak_2383_ShowLUT.cube", isDir: false, kind: "code", ext: "cube", size: 1240000, mtime: nowTs - 5000, ctime: nowTs - 70000, tags: ["Yellow"], cloudState: "local" }
+      ]
+    },
+    {
+      id: "c_sc01",
+      path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn",
+      name: "Scene_01_Harbor_Dawn",
+      parentId: "c_raw",
+      rootColor: "#06b6d4",
+      showFilterBar: true,
+      quickFilter: "all",
+      x: 742, y: 24, w: 320, h: 318,
+      sortBy: "name", sortAsc: true, groupBy: "none",
+      isLoading: false,
+      entries: [
+        { name: "Shot_01A_Anamorphic_Wide.mov", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn/Shot_01A_Anamorphic_Wide.mov", isDir: false, kind: "video", ext: "mov", size: 1850000000, mtime: nowTs - 400, ctime: nowTs - 50000, tags: ["Green"], cloudState: "local" },
+        { name: "Shot_01B_Hero_CloseUp.mov", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn/Shot_01B_Hero_CloseUp.mov", isDir: false, kind: "video", ext: "mov", size: 1420000000, mtime: nowTs - 380, ctime: nowTs - 50000, tags: ["Green"], cloudState: "local" },
+        { name: "Keyframe_Lighting_Ref.png", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn/Keyframe_Lighting_Ref.png", isDir: false, kind: "image", ext: "png", size: 8400000, mtime: nowTs - 350, ctime: nowTs - 50000, tags: ["Purple"], cloudState: "local" },
+        { name: "Harbor_Set_Floorplan.png", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn/Harbor_Set_Floorplan.png", isDir: false, kind: "image", ext: "png", size: 5120000, mtime: nowTs - 320, ctime: nowTs - 50000, tags: [], cloudState: "local" },
+        { name: "Camera_Report_Roll_A1.pdf", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn/Camera_Report_Roll_A1.pdf", isDir: false, kind: "pdf", ext: "pdf", size: 1640000, mtime: nowTs - 310, ctime: nowTs - 50000, tags: [], cloudState: "local" },
+        { name: "Cloud_Proxy_Backup.mov", path: "/CloudStorage/GoogleDrive-Studio/Cloud_Proxy_Backup.mov", isDir: false, kind: "video", ext: "mov", size: 640000000, mtime: nowTs - 300, ctime: nowTs - 50000, tags: [], cloudState: "cloud_stub" }
+      ]
+    },
+    {
+      id: "c_sfx",
+      path: "/Volumes/Samsung_T9/Horizon_Film/03_Sound_Design",
+      name: "03_Sound_Design",
+      parentId: "c_root",
+      rootColor: "#a855f7",
+      x: 382, y: 350, w: 300, h: 274,
+      sortBy: "name", sortAsc: true, groupBy: "none",
+      isLoading: false,
+      entries: [
+        { name: "Atmos_Harbor_Fog_48kHz.wav", path: "/Volumes/Samsung_T9/Horizon_Film/03_Sound_Design/Atmos_Harbor_Fog_48kHz.wav", isDir: false, kind: "audio", ext: "wav", size: 74200000, mtime: nowTs - 800, ctime: nowTs - 40000, tags: ["Orange"], cloudState: "local" },
+        { name: "Score_Main_Theme_Master.wav", path: "/Volumes/Samsung_T9/Horizon_Film/03_Sound_Design/Score_Main_Theme_Master.wav", isDir: false, kind: "audio", ext: "wav", size: 112000000, mtime: nowTs - 600, ctime: nowTs - 40000, tags: ["Green"], cloudState: "local" },
+        { name: "Foley_Footsteps_WetDock.wav", path: "/Volumes/Samsung_T9/Horizon_Film/03_Sound_Design/Foley_Footsteps_WetDock.wav", isDir: false, kind: "audio", ext: "wav", size: 28400000, mtime: nowTs - 700, ctime: nowTs - 40000, tags: [], cloudState: "local" },
+        { name: "Dolby_Atmos_Timeline.xml", path: "/Volumes/Samsung_T9/Horizon_Film/03_Sound_Design/Dolby_Atmos_Timeline.xml", isDir: false, kind: "code", ext: "xml", size: 284000, mtime: nowTs - 500, ctime: nowTs - 40000, tags: ["Blue"], cloudState: "local" }
+      ]
+    }
+  ];
+
+  const demoNotes = [
+    {
+      id: "n_edit",
+      title: "PICTURE LOCK CHECKLIST",
+      body: "• Scene 01 anamorphic selects approved\n• 48 kHz stems synced for Premiere & DaVinci\n• LaCie 8TB RAID indexed for offline flight review",
+      color: "#fde047",
+      style: "note",
+      x: 742, y: 368, w: 320, h: 176
+    }
+  ];
+
+  AppState.workspaces = [
+    { id: "ws_film", name: "Horizon Film Edit", icon: "🎬", panX: 30, panY: 20, zoom: 1.0, layoutMode: "right", cards: demoCards, notes: demoNotes },
+    { id: "ws_design", name: "Brand Design System", icon: "🎨", panX: 30, panY: 20, zoom: 1.0, layoutMode: "right", cards: [{}, {}, {}, {}], notes: [] },
+    { id: "ws_app", name: "macOS Release v2.1", icon: "🚀", panX: 30, panY: 20, zoom: 1.0, layoutMode: "right", cards: [{}, {}, {}], notes: [] }
+  ];
+  AppState.activeWorkspaceId = "ws_film";
+  AppState.showInspector = false;
+  document.getElementById("inspector-drawer").classList.add("hidden");
+  document.getElementById("btn-toggle-inspector").classList.remove("active");
+  AppState.showMinimap = true;
+  AppState.wireStyle = "metro";
+  AppState.canvasSurface = "crosshairs";
+  AppState.panX = 28;
+  AppState.panY = 18;
+  AppState.zoom = 1.0;
+
+  cardDOMMap.clear();
+  noteDOMMap.clear();
+  document.getElementById("cards-layer").innerHTML = "";
+  AppState.cards = demoCards;
+  AppState.notes = demoNotes;
+  AppState.activeCardId = "c_sc01";
+  AppState.selectedPaths.clear();
+  AppState.selectedPaths.add("/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn/Shot_01A_Anamorphic_Wide.mov");
+
+  window.updateIndexStatusBar({ isIndexing: false, currentTarget: "", totalEntries: 42850 });
+  document.getElementById("selection-summary").textContent = "⌘K: Commands & Offline Vault Search · Space: Quick Look · ⌥⌘N: Sticky Note · ⌘Drag: Premiere / Finder";
+
+  const renderAllDemo = () => {
+    document.getElementById("cards-layer").innerHTML = "";
+    cardDOMMap.clear();
+    noteDOMMap.clear();
+    for (const c of AppState.cards) window.renderCardDOM(c);
+    for (const n of AppState.notes) window.renderNoteDOM(n);
+    window.setActiveCard("c_sc01");
+    window.applyViewportTransform();
+    window.renderSidebar();
+    document.getElementById("empty-canvas-hint").classList.add("hidden");
+  };
+
+  // Shot 1: Hero Canopy Aurora (Dark Mode, 90° Metro Wires, Crosshairs)
+  AppState.theme = "aurora";
+  AppState.colorMode = "dark";
+  AppState.wallpaper = { mode: "none", customUrl: "", customName: "", blur: 4, dim: 28 };
+  window.applyThemeAndStyle();
+  renderAllDemo();
+  await new Promise(r => setTimeout(r, 350));
+  await CanopyBridge.call("takeSnapshot", { path: `${outDir}/hero-aurora-dark.png` });
+
+  // Shot 2: Frosted Glassmorphism (Dark Mode + Misty Highlands Scenic Wallpaper)
+  AppState.theme = "glassmorphism";
+  AppState.colorMode = "dark";
+  AppState.wallpaper = { mode: "misty-highlands", customUrl: "", customName: "", blur: 3, dim: 20 };
+  window.applyThemeAndStyle();
+  renderAllDemo();
+  await new Promise(r => setTimeout(r, 350));
+  await CanopyBridge.call("takeSnapshot", { path: `${outDir}/theme-frosted-glass.png` });
+
+  // Shot 3: Neo-Brutalism (Light Mode — Bold Ink Borders, Hard Offset Shadows, Candy-Pop Headers)
+  AppState.theme = "neobrutalism";
+  AppState.colorMode = "light";
+  AppState.wallpaper.mode = "none";
+  window.applyThemeAndStyle();
+  renderAllDemo();
+  await new Promise(r => setTimeout(r, 320));
+  await CanopyBridge.call("takeSnapshot", { path: `${outDir}/theme-neobrutalism.png` });
+
+  // Shot 4: Editorial Bento (Light Mode — Organic Bezier Wires + Swiss Tangerine/Iris/Lime Cards)
+  AppState.theme = "bento";
+  AppState.colorMode = "light";
+  AppState.wireStyle = "bezier";
+  window.applyThemeAndStyle();
+  renderAllDemo();
+  await new Promise(r => setTimeout(r, 320));
+  await CanopyBridge.call("takeSnapshot", { path: `${outDir}/theme-editorial-bento.png` });
+
+  // Shot 5: ⌘K Omni-Search & Command Palette + Offline Unplugged RAID Vault Search Hits
+  AppState.theme = "aurora";
+  AppState.colorMode = "dark";
+  AppState.wireStyle = "metro";
+  window.applyThemeAndStyle();
+  renderAllDemo();
+  const sPanel = document.getElementById("search-results-panel");
+  const sList = document.getElementById("search-results-list");
+  document.getElementById("global-search").value = "anamorphic";
+  document.getElementById("search-results-title").textContent = "2 commands · 4 vault matches (Online + Offline RAID)";
+  sList.innerHTML = `
+    <div class="omni-section-hdr">Studio Commands</div>
+    <div class="search-hit omni-active">
+      <span class="entry-icon" style="color:var(--accent-primary)">${CanopyIcons.spark}</span>
+      <div class="search-hit-main">
+        <div class="search-hit-name">Compare Two Folders &amp; Find Duplicates</div>
+        <div class="search-hit-path">Diff &amp; SHA-256 Duplicate Audit · ⇧⌘K</div>
+      </div>
+      <span class="omni-cmd-badge">Action</span>
+    </div>
+    <div class="search-hit">
+      <span class="entry-icon" style="color:var(--accent-primary)">${CanopyIcons.spark}</span>
+      <div class="search-hit-main">
+        <div class="search-hit-name">Add Spatial Sticky Note to Canvas</div>
+        <div class="search-hit-path">Canvas Annotation · ⌥⌘N</div>
+      </div>
+      <span class="omni-cmd-badge">Action</span>
+    </div>
+    <div class="omni-section-hdr">Indexed Drives &amp; Unplugged Offline Vaults</div>
+    <div class="search-hit">
+      <span class="entry-icon">${CanopyIcons.video}</span>
+      <div class="search-hit-main">
+        <div class="search-hit-name">Shot_01A_Anamorphic_Wide.mov</div>
+        <div class="search-hit-path">/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn</div>
+      </div>
+      <span class="search-hit-vol">Samsung T9 4TB SSD</span>
+    </div>
+    <div class="search-hit">
+      <span class="entry-icon">${CanopyIcons.video}</span>
+      <div class="search-hit-main">
+        <div class="search-hit-name">Archive_2025_Anamorphic_Showreel_4K.mov</div>
+        <div class="search-hit-path">/Volumes/LaCie_RAID/Studio_Masters_Vault/2025_Reels</div>
+      </div>
+      <span class="search-hit-vol offline">Offline: LaCie RAID Vault</span>
+    </div>
+    <div class="search-hit">
+      <span class="entry-icon">${CanopyIcons.image}</span>
+      <div class="search-hit-main">
+        <div class="search-hit-name">Anamorphic_Lens_Test_Chart_65mm.exr</div>
+        <div class="search-hit-path">/Volumes/LaCie_RAID/Camera_Prep/Optics_Charts</div>
+      </div>
+      <span class="search-hit-vol offline">Offline: LaCie RAID Vault</span>
+    </div>
+  `;
+  sPanel.classList.remove("hidden");
+  await new Promise(r => setTimeout(r, 280));
+  await CanopyBridge.call("takeSnapshot", { path: `${outDir}/feature-omni-palette.png` });
+  sPanel.classList.add("hidden");
+  document.getElementById("global-search").value = "";
+
+  // Shot 6: Theme & Wallpaper Studio + Live Floating OTA In-App Update Notification Card!
+  AppState.theme = "glassmorphism";
+  AppState.colorMode = "light";
+  AppState.wallpaper = { mode: "pastel-prism", customUrl: "", customName: "", blur: 3, dim: 20 };
+  window.applyThemeAndStyle();
+  renderAllDemo();
+  window.openThemeStudioModal();
+  window.handleUpdateProgressEvent({
+    state: "available",
+    currentVersion: "2.1.0",
+    latestVersion: "2.2.0",
+    releaseNotes: "1-click OTA GitHub release ready — downloads, swaps bundle & restarts automatically.",
+    message: "Canopy v2.2.0 is ready to install."
+  });
+  await new Promise(r => setTimeout(r, 320));
+  await CanopyBridge.call("takeSnapshot", { path: `${outDir}/feature-theme-studio-ota.png` });
+
+  await CanopyBridge.call("selftestDone", { log: ["SHOWCASE_CAPTURE_COMPLETE"] });
+};

@@ -1,0 +1,12 @@
+# Build outputs (published via GitHub Releases, not tracked in Git)
+build/
+*.dmg
+*.app/
+*.app.zip
+*.iconset/
+
+# macOS metadata & temp files
+.DS_Store
+._*
+*.swp
+*~
