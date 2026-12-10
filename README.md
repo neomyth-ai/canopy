@@ -7,8 +7,8 @@
     <a href="https://github.com/neomyth-ai/canopy/releases/latest">
       <img src="https://img.shields.io/badge/Download-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download macOS Universal DMG" />
     </a>
-    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.1.0/Canopy_Launch_Film_1080p.mp4">
-      <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Launch%20Film-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 40s 1080p Launch Film with Sound" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4">
+      <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Launch%20Film-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 1080p Launch Film with Sound" />
     </a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B%20(arm64%20%2B%20x86__64)-0F172A?style=for-the-badge" alt="macOS 13+ Universal" />
     <img src="https://img.shields.io/badge/Footprint-0%25%20Idle%20CPU%20%C2%B7%20~85%20MB%20RAM-06B6D4?style=for-the-badge" alt="Feather-Light Native Swift" />
@@ -18,11 +18,11 @@
 </div>
 
 <p align="center">
-  <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.1.0/Canopy_Launch_Film_1080p.mp4" title="Click to watch the full 1080p Launch Film with dynamic score &amp; tactile UI sound design">
+  <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4" title="Click to watch the full 1080p Launch Film with dynamic score &amp; tactile UI sound design">
     <img src="docs/assets/canopy-launch-preview.gif" width="100%" alt="Canopy Launch Film Motion Preview — Click for 1080p Video with Sound" />
   </a>
   <br/>
-  <sub><strong>🎬 Launch Film Preview</strong> — <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.1.0/Canopy_Launch_Film_1080p.mp4"><strong>Watch / Download Full 1080p Launch Film (with Score &amp; Tactile UI Sound) ↗</strong></a></sub>
+  <sub><strong>🎬 Launch Film Preview</strong> — <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4"><strong>Watch / Download Full 1080p Launch Film (with Score &amp; Tactile UI Sound) ↗</strong></a></sub>
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@ Traditional file managers trap you inside a single tunnel-vision window — forc
 - **See Your Whole Project Graph at Once:** Click any folder to unfurl connected child nodes across an infinite canvas. Drag files directly between distant branches, pin **Spatial Sticky Notes & Zone Headers (`⌥⌘N`)** right beside active folders, and save complete multi-drive boards as named **Canvases**.
 - **Search & Browse External Hard Drives Even When Unplugged (`Offline Vault`):** Canopy silently indexes external SSDs and RAIDs using an $O(1)$ external-content SQLite FTS5 engine. When you unplug a drive on the road, its folder hierarchy remains browseable and searchable in milliseconds via **`⌘K`**.
 - **Zero-Hydration Cloud Storage Protection:** Safely inspects `Google Drive`, `OneDrive`, `Dropbox`, and `iCloud Drive` cloud-only stubs (`0 B` allocated on disk) using filesystem metadata alone — **never** triggering accidental multi-gigabyte cloud video downloads during browsing or indexing.
-- **100% macOS Finder Parity + Creative Studio Superpowers:** Native `Spacebar` Quick Look, `⌘+Drag` straight into **Premiere Pro / DaVinci Resolve / Final Cut Pro / Finder**, **Multi-Drive Drop Basket**, **2-Folder Diff & SHA-256 Duplicate Finder**, **Batch Rename**, **Dynamic Aspect-Ratio Media Inspector**, and **1-Click In-App OTA Updates**.
+- **100% macOS Finder Parity + Creative Studio Superpowers:** Native `Spacebar` Quick Look, seamless **plain drag-and-drop** straight into **Finder / Premiere Pro / DaVinci Resolve / Final Cut Pro / Slack / Browsers** (`Move` by default, `⌥+Drag` to `Copy`), **Multi-Drive Drop Basket** (with 1-drag **`⇪ Drag All`**), **2-Folder Diff & SHA-256 Duplicate Finder**, **Batch Rename**, **Dynamic Aspect-Ratio Media Inspector**, and **1-Click In-App OTA Updates**.
 
 ---
 
@@ -87,7 +87,7 @@ Canopy isn't locked into a single utilitarian skin. Open **Theme Studio** (or fl
 
 ## Install on macOS (Apple Silicon & Intel)
 
-1. Download **`Canopy-2.1.0.dmg`** from the [**Latest GitHub Release**](https://github.com/neomyth-ai/canopy/releases/latest).
+1. Download **`Canopy-2.1.1.dmg`** from the [**Latest GitHub Release**](https://github.com/neomyth-ai/canopy/releases/latest).
 2. Open the DMG and drag **`Canopy.app`** into **`Applications`**.
 3. Launch **Canopy** from `/Applications` or Spotlight (`⌘ Space`).
    - *First launch (ad-hoc signed open-source binary):* Right-click **`Canopy.app` → Open** once (or click *Open Anyway* in *System Settings → Privacy & Security*).

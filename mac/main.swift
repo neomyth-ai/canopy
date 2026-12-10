@@ -4,6 +4,7 @@ import WebKit
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate {
     var window: CanopyWindow!
     var web: CanopyWebView!
+    var dragOverlay: CanopyDragOverlayView!
     let indexDB = IndexDB()
     let updater = AutoUpdater()
     let thumbHandler = CanopyThumbSchemeHandler()
@@ -32,8 +33,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         web.navigationDelegate = self
         web.setValue(false, forKey: "drawsBackground")
         web.registerForDraggedTypes([.fileURL])
-        web.onExternalFilesDropped = { [weak self] paths in
-            self?.emitToJS("externalDrop", payload: ["paths": paths])
+
+        dragOverlay = CanopyDragOverlayView(frame: .zero)
+        dragOverlay.webView = web
+        web.dragOverlay = dragOverlay
+
+        web.onInternalDragHover = { [weak self] x, y, isOption in
+            self?.web.evaluateJavaScript("window.__nativeDragHover && window.__nativeDragHover(\(x), \(y), \(isOption));", completionHandler: nil)
+        }
+        web.onInternalDragClear = { [weak self] in
+            self?.web.evaluateJavaScript("window.__nativeDragClear && window.__nativeDragClear();", completionHandler: nil)
+        }
+        web.onInternalDragDrop = { [weak self] x, y, isOption in
+            self?.web.evaluateJavaScript("window.__nativeDragDropInternal && window.__nativeDragDropInternal(\(x), \(y), \(isOption));", completionHandler: nil)
+        }
+        web.onExternalFilesDropped = { [weak self] paths, x, y, isOption in
+            self?.emitToJS("externalDrop", payload: ["paths": paths, "x": x, "y": y, "copy": isOption])
+        }
+        web.onNativeDragSessionEnded = { [weak self] paths, opRaw in
+            self?.emitToJS("nativeDragEnded", payload: ["paths": paths, "operation": opRaw])
         }
         if #available(macOS 13.3, *) { web.isInspectable = true }
 
@@ -50,7 +68,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         window.minSize = NSSize(width: 1060, height: 660)
         window.title = "Canopy"
         window.delegate = self
-        window.contentView = web
+
+        let rootView = NSView(frame: NSRect(x: 0, y: 0, width: 1520, height: 940))
+        rootView.autoresizingMask = [.width, .height]
+        web.frame = rootView.bounds
+        web.autoresizingMask = [.width, .height]
+        dragOverlay.frame = rootView.bounds
+        dragOverlay.autoresizingMask = [.width, .height]
+        rootView.addSubview(web)
+        rootView.addSubview(dragOverlay)
+        window.contentView = rootView
         if ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"] == nil {
             window.setFrameAutosaveName("CanopyMainWindow")
         } else {

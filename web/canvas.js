@@ -1417,9 +1417,13 @@ function attachCardInteractions(el, card) {
     }
 
     const rowEl = e.target.closest("[data-entry-path]");
-    if (rowEl && e.button === 0 && !e.target.closest(".inline-rename-input")) {
+    if (rowEl && e.button === 0 && !e.target.closest(".inline-rename-input, input, textarea, select, button")) {
+      e.preventDefault();
       window.beginPotentialEntryDrag(e, card, rowEl);
     }
+  });
+  el.addEventListener("dragstart", (e) => {
+    if (e.target.closest("[data-entry-path]")) e.preventDefault();
   });
 
   el.addEventListener("click", (e) => {
@@ -2095,7 +2099,7 @@ window.refreshSelectionHighlights = function() {
   const count = AppState.selectedPaths.size;
   const summary = document.getElementById("selection-summary");
   if (count === 0) {
-    summary.textContent = "Space: Quick Look · Drag: Move · Option+Drag: Copy · Cmd+Drag: Drop to Premiere / Finder";
+    summary.textContent = "Space: Quick Look · Drag: Move to Folders, Finder & Apps · Option+Drag: Copy · ⌥⌘N: Sticky Note";
   } else if (count === 1) {
     const only = [...AppState.selectedPaths][0];
     summary.textContent = only;

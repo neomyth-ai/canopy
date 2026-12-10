@@ -67,123 +67,164 @@ window.handleEntryClick = function(e, card, path, isDir) {
 };
 
 /* ==================== CROSS-CARD DRAG & DROP + NATIVE PREMIERE DRAG ==================== */
+/* ==================== UNIFIED NATIVE MACOS DRAG & DROP (INTERNAL + ANY EXTERNAL APP) ==================== */
+let __activeNativeDragPaths = [];
+let __hoverDropCardEl = null;
+let __hoverDropRowEl = null;
+let __hoverFavSectionEl = null;
+
+window.__nativeDragClear = function() {
+  if (__hoverDropCardEl) __hoverDropCardEl.classList.remove("drop-target");
+  if (__hoverDropRowEl) __hoverDropRowEl.classList.remove("row-drop-target");
+  if (__hoverFavSectionEl) __hoverFavSectionEl.classList.remove("drop-target");
+  const shelfZone = document.getElementById("shelf-list");
+  if (shelfZone) shelfZone.classList.remove("drag-over");
+  const ghost = document.getElementById("drag-ghost");
+  if (ghost) ghost.classList.add("hidden");
+  __hoverDropCardEl = null;
+  __hoverDropRowEl = null;
+  __hoverFavSectionEl = null;
+};
+
+window.__nativeDragHover = function(x, y, _isOption) {
+  window.__nativeDragClear();
+  const hit = document.elementFromPoint(x, y);
+  if (!hit) return;
+
+  const shelfZone = document.getElementById("shelf-list");
+  if (hit.closest("#shelf-drawer") || hit.closest("#btn-toggle-shelf")) {
+    if (shelfZone) shelfZone.classList.add("drag-over");
+    return;
+  }
+
+  const favSec = hit.closest('[data-section="favorites"]');
+  if (favSec) {
+    __hoverFavSectionEl = favSec;
+    __hoverFavSectionEl.classList.add("drop-target");
+    return;
+  }
+
+  const targetRow = hit.closest("[data-entry-path][data-is-dir='1']");
+  const targetCardEl = hit.closest(".folder-card");
+  if (targetRow && !__activeNativeDragPaths.includes(targetRow.dataset.entryPath)) {
+    __hoverDropRowEl = targetRow;
+    __hoverDropRowEl.classList.add("row-drop-target");
+  } else if (targetCardEl) {
+    __hoverDropCardEl = targetCardEl;
+    __hoverDropCardEl.classList.add("drop-target");
+  }
+};
+
+window.__nativeDragDropInternal = async function(x, y, isOption) {
+  const dragPaths = [...__activeNativeDragPaths];
+  window.__nativeDragClear();
+  if (!dragPaths.length) return;
+
+  const hit = document.elementFromPoint(x, y);
+  if (!hit) return;
+
+  if (hit.closest("#shelf-drawer") || hit.closest("#btn-toggle-shelf")) {
+    window.addPathsToShelf(dragPaths);
+    return;
+  }
+
+  if (hit.closest('[data-section="favorites"]')) {
+    for (const p of dragPaths) pinToCustomFavorites(p);
+    return;
+  }
+
+  // Hide Omni-Search popover if user dragged a search result onto a canvas card
+  const searchPanel = document.getElementById("search-results-panel");
+  if (searchPanel && !hit.closest("#search-results-panel")) {
+    searchPanel.classList.add("hidden");
+  }
+
+  let destDir = null;
+  const targetRow = hit.closest("[data-entry-path][data-is-dir='1']");
+  const targetCardEl = hit.closest(".folder-card");
+  if (targetRow && !dragPaths.includes(targetRow.dataset.entryPath)) {
+    destDir = targetRow.dataset.entryPath;
+  } else if (targetCardEl) {
+    const targetCard = AppState.cards.find(c => c.id === targetCardEl.dataset.cardId);
+    if (targetCard && !targetCard.isVirtual && !targetCard.isOffline) destDir = targetCard.path;
+  }
+
+  if (destDir) {
+    const mode = isOption ? "copy" : "move";
+    // Skip no-op move into the exact same parent directory
+    const effectiveSources = mode === "copy"
+      ? dragPaths
+      : dragPaths.filter(p => (p.split("/").slice(0, -1).join("/") || "/") !== destDir && p !== destDir);
+    if (effectiveSources.length > 0) {
+      await window.performTransfer(effectiveSources, destDir, mode, "keepBoth");
+    }
+  }
+};
+
+window.startUnifiedNativeDrag = function(paths) {
+  const clean = (paths || []).filter(p => p && !p.startsWith("__"));
+  if (!clean.length) return;
+  __activeNativeDragPaths = clean;
+  window.__isDraggingEntries = true;
+  window.__suppressClickAfterDrag = true;
+  CanopyBridge.call("nativeDragOut", { paths: clean });
+};
+
+window.bindPlainNativeDrag = function(el, getPathsFn) {
+  if (!el) return;
+  el.addEventListener("dragstart", (e) => e.preventDefault());
+  el.addEventListener("mousedown", (startEvt) => {
+    if (startEvt.button !== 0) return;
+    if (startEvt.target.closest(".shelf-rm, input, textarea, select, video, audio")) return;
+    const startX = startEvt.clientX;
+    const startY = startEvt.clientY;
+    const onMove = (ev) => {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) {
+        cleanup();
+        const paths = typeof getPathsFn === "function" ? getPathsFn() : [];
+        window.startUnifiedNativeDrag(paths);
+      }
+    };
+    const cleanup = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", cleanup);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", cleanup);
+  });
+};
+
 window.beginPotentialEntryDrag = function(startEvt, sourceCard, rowEl) {
-  if (sourceCard.isOffline) return;
   const clickedPath = rowEl.dataset.entryPath;
   const startX = startEvt.clientX;
   const startY = startEvt.clientY;
-  let dragging = false;
-  let dragPaths = [];
-  let currentDropCardEl = null;
-  let currentDropRowEl = null;
-  const ghost = document.getElementById("drag-ghost");
-  const shelfZone = document.getElementById("shelf-list");
-
-  const clearHighlights = () => {
-    if (currentDropCardEl) currentDropCardEl.classList.remove("drop-target");
-    if (currentDropRowEl) currentDropRowEl.classList.remove("row-drop-target");
-    shelfZone.classList.remove("drag-over");
-    currentDropCardEl = null;
-    currentDropRowEl = null;
-  };
-
-  const updateGhostText = (ev) => {
-    const isCopy = ev.altKey;
-    const label = dragPaths.length === 1 ? dragPaths[0].split("/").pop() : `${dragPaths.length} items`;
-    ghost.textContent = `${isCopy ? "+ Copy" : "→ Move"} ${label}`;
-    ghost.style.background = isCopy ? "rgba(16, 185, 129, 0.95)" : "rgba(14, 165, 233, 0.95)";
-  };
 
   const onMove = (ev) => {
     const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
-    if (!dragging && dist > 6) {
-      dragging = true;
-      window.__isDraggingEntries = true;
-      window.__suppressClickAfterDrag = true;
+    if (dist > 5) {
+      cleanup();
+      if (sourceCard.isOffline) {
+        toast(`Offline drive ‘${sourceCard.volumeName || "Vault"}’ — plug in drive to move or export files`, true);
+        return;
+      }
       if (!AppState.selectedPaths.has(clickedPath)) {
         AppState.selectedPaths.clear();
         AppState.selectedPaths.add(clickedPath);
+        AppState.lastClickedPath = clickedPath;
         window.refreshSelectionHighlights();
       }
-      dragPaths = [...AppState.selectedPaths];
-      if (ev.metaKey) {
-        window.removeEventListener("mousemove", onMove);
-        window.removeEventListener("mouseup", onUp);
-        window.__isDraggingEntries = false;
-        setTimeout(() => { window.__suppressClickAfterDrag = false; }, 120);
-        CanopyBridge.call("nativeDragOut", { paths: dragPaths });
-        return;
-      }
-      ghost.classList.remove("hidden");
-    }
-    if (!dragging) return;
-
-    updateGhostText(ev);
-    ghost.style.left = `${ev.clientX + 14}px`;
-    ghost.style.top = `${ev.clientY + 12}px`;
-
-    clearHighlights();
-    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
-    if (!hit) return;
-
-    if (hit.closest("#shelf-drawer") || hit.closest("#btn-toggle-shelf")) {
-      shelfZone.classList.add("drag-over");
-      return;
-    }
-
-    const targetRow = hit.closest("[data-entry-path][data-is-dir='1']");
-    const targetCardEl = hit.closest(".folder-card");
-    if (targetRow && !dragPaths.includes(targetRow.dataset.entryPath)) {
-      currentDropRowEl = targetRow;
-      currentDropRowEl.classList.add("row-drop-target");
-    } else if (targetCardEl) {
-      currentDropCardEl = targetCardEl;
-      currentDropCardEl.classList.add("drop-target");
+      const dragPaths = [...AppState.selectedPaths];
+      window.startUnifiedNativeDrag(dragPaths);
     }
   };
 
-  const onUp = async (ev) => {
+  const cleanup = () => {
     window.removeEventListener("mousemove", onMove);
-    window.removeEventListener("mouseup", onUp);
-    window.__isDraggingEntries = false;
-    ghost.classList.add("hidden");
-
-    if (!dragging) return;
-    setTimeout(() => { window.__suppressClickAfterDrag = false; }, 60);
-
-    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
-    clearHighlights();
-    if (!hit) return;
-
-    if (hit.closest("#shelf-drawer") || hit.closest("#btn-toggle-shelf")) {
-      window.addPathsToShelf(dragPaths);
-      return;
-    }
-
-    // Drop onto Sidebar Favorites section to pin favorite!
-    if (hit.closest('[data-section="favorites"]')) {
-      for (const p of dragPaths) pinToCustomFavorites(p);
-      return;
-    }
-
-    let destDir = null;
-    const targetRow = hit.closest("[data-entry-path][data-is-dir='1']");
-    const targetCardEl = hit.closest(".folder-card");
-    if (targetRow && !dragPaths.includes(targetRow.dataset.entryPath)) {
-      destDir = targetRow.dataset.entryPath;
-    } else if (targetCardEl) {
-      const targetCard = AppState.cards.find(c => c.id === targetCardEl.dataset.cardId);
-      if (targetCard && !targetCard.isVirtual && !targetCard.isOffline) destDir = targetCard.path;
-    }
-
-    if (destDir) {
-      const mode = ev.altKey ? "copy" : "move";
-      await window.performTransfer(dragPaths, destDir, mode, "keepBoth");
-    }
+    window.removeEventListener("mouseup", cleanup);
   };
 
   window.addEventListener("mousemove", onMove);
-  window.addEventListener("mouseup", onUp);
+  window.addEventListener("mouseup", cleanup);
 };
 
 window.performTransfer = async function(sources, destDir, mode = "copy", conflictPolicy = "keepBoth") {
@@ -272,6 +313,14 @@ window.renderShelf = function() {
       <button class="sb-mini-btn shelf-rm" data-idx="${idx}" title="Remove from Shelf">×</button>
     </div>
   `).join("");
+
+  list.querySelectorAll(".shelf-item").forEach(row => {
+    const idx = Number(row.dataset.shelfIdx);
+    const item = AppState.shelf[idx];
+    if (item && item.path) {
+      window.bindPlainNativeDrag(row, () => [item.path]);
+    }
+  });
 
   list.querySelectorAll(".shelf-rm").forEach(btn => {
     btn.addEventListener("click", (e) => {
@@ -1229,6 +1278,13 @@ window.loadInspectorForPath = async function(path) {
     ${appsHTML ? `<div style="margin-top:12px"><div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">Open With</div>${appsHTML}</div>` : ""}
   `;
 
+  const inspPreviewWrap = body.querySelector(".insp-preview-wrap");
+  if (inspPreviewWrap && d.path) {
+    inspPreviewWrap.title = "Drag directly to Finder, Premiere Pro, DaVinci Resolve, Slack, or another folder";
+    inspPreviewWrap.style.cursor = "grab";
+    window.bindPlainNativeDrag(inspPreviewWrap, () => [d.path]);
+  }
+
   body.querySelectorAll("[data-insp-tag]").forEach(btn => {
     btn.addEventListener("click", () => toggleFinderTagOnPaths([path], btn.dataset.inspTag, getActiveCard()));
   });
@@ -1653,7 +1709,7 @@ async function executeGlobalSearch(q, showCommandsWhenEmpty = false) {
           }
         });
         html += `
-          <div class="search-hit${idx === 0 ? " omni-active" : ""}" data-omni-idx="${idx}">
+          <div class="search-hit${idx === 0 ? " omni-active" : ""}" data-omni-idx="${idx}"${h.isOnline ? ` data-drag-path="${esc(h.path)}"` : ""}>
             <span class="entry-icon">${iconForEntry(h)}</span>
             <div class="search-hit-main">
               <div class="search-hit-name">${esc(h.name)}</div>
@@ -1668,7 +1724,11 @@ async function executeGlobalSearch(q, showCommandsWhenEmpty = false) {
   omniActiveIndex = 0;
   list.innerHTML = html;
   list.querySelectorAll("[data-omni-idx]").forEach(el => {
+    if (el.dataset.dragPath) {
+      window.bindPlainNativeDrag(el, () => [el.dataset.dragPath]);
+    }
     el.addEventListener("click", () => {
+      if (window.__suppressClickAfterDrag) return;
       const act = currentOmniActions[Number(el.dataset.omniIdx)];
       if (act) act.run();
     });
@@ -1798,9 +1858,69 @@ window.__canopyEvent = function(event, payload) {
     document.body.classList.toggle("app-inactive", payload && payload.active === false);
   } else if (event === "menuCommand") {
     handleMenuCommand(payload.cmd);
+  } else if (event === "nativeDragEnded") {
+    const dragged = (payload && payload.paths) || __activeNativeDragPaths || [];
+    __activeNativeDragPaths = [];
+    window.__isDraggingEntries = false;
+    window.__nativeDragClear();
+    setTimeout(() => { window.__suppressClickAfterDrag = false; }, 90);
+    if (dragged.length > 0) {
+      const srcParents = [...new Set(dragged.map(p => p.split("/").slice(0, -1).join("/") || "/"))];
+      window.refreshAffectedCards(srcParents);
+      setTimeout(() => window.refreshAffectedCards(srcParents), 320);
+      // Also prune moved/deleted items from Drop Basket if they no longer exist at original path
+      (async () => {
+        if (AppState.shelf.length > 0) {
+          let changed = false;
+          for (let i = AppState.shelf.length - 1; i >= 0; i--) {
+            const det = await CanopyBridge.call("fileDetails", { path: AppState.shelf[i].path });
+            if (!det.details || !det.details.exists) {
+              AppState.shelf.splice(i, 1);
+              changed = true;
+            }
+          }
+          if (changed) { renderShelf(); scheduleSaveState(); }
+        }
+      })();
+    }
   } else if (event === "externalDrop") {
+    window.__nativeDragClear();
     (async () => {
-      for (const p of (payload.paths || [])) {
+      const incoming = (payload && payload.paths) || [];
+      if (!incoming.length) return;
+      const hit = (typeof payload.x === "number" && typeof payload.y === "number")
+        ? document.elementFromPoint(payload.x, payload.y)
+        : null;
+
+      if (hit && (hit.closest("#shelf-drawer") || hit.closest("#btn-toggle-shelf"))) {
+        window.addPathsToShelf(incoming);
+        return;
+      }
+
+      let destDir = null;
+      if (hit) {
+        const targetRow = hit.closest("[data-entry-path][data-is-dir='1']");
+        const targetCardEl = hit.closest(".folder-card");
+        if (targetRow && !incoming.includes(targetRow.dataset.entryPath)) {
+          destDir = targetRow.dataset.entryPath;
+        } else if (targetCardEl) {
+          const targetCard = AppState.cards.find(c => c.id === targetCardEl.dataset.cardId);
+          if (targetCard && !targetCard.isVirtual && !targetCard.isOffline) destDir = targetCard.path;
+        }
+      }
+
+      if (destDir) {
+        const mode = payload.copy ? "copy" : "move";
+        const valid = mode === "copy"
+          ? incoming
+          : incoming.filter(p => (p.split("/").slice(0, -1).join("/") || "/") !== destDir && p !== destDir);
+        if (valid.length > 0) {
+          await window.performTransfer(valid, destDir, mode, "keepBoth");
+        }
+        return;
+      }
+
+      for (const p of incoming) {
         const det = await CanopyBridge.call("fileDetails", { path: p });
         if (det.details && det.details.isDir) await window.openOrFocusRootCard(p);
         else window.addPathsToShelf([p]);
@@ -2058,6 +2178,15 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("btn-toggle-shelf").classList.remove("active");
   });
   document.getElementById("btn-shelf-clear").addEventListener("click", () => { AppState.shelf = []; renderShelf(); window.scheduleSaveState(); });
+  const btnDragAll = document.getElementById("btn-shelf-drag-all");
+  if (btnDragAll) {
+    window.bindPlainNativeDrag(btnDragAll, () => AppState.shelf.map(x => x.path));
+    btnDragAll.addEventListener("click", () => {
+      if (window.__suppressClickAfterDrag) return;
+      if (AppState.shelf.length === 0) toast("Drop Basket is empty", true);
+      else toast("Press and drag ‘⇪ Drag All’ directly into Finder, Premiere, DaVinci, Slack, or any app");
+    });
+  }
   document.getElementById("btn-shelf-copy-here").addEventListener("click", () => flushShelfToActiveCard("copy"));
   document.getElementById("btn-shelf-move-here").addEventListener("click", () => flushShelfToActiveCard("move"));
 
@@ -2886,7 +3015,7 @@ window.runCanopyShowcaseCapture = async function(outDir) {
   AppState.selectedPaths.add("/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn/Shot_01A_Anamorphic_Wide.mov");
 
   window.updateIndexStatusBar({ isIndexing: false, currentTarget: "", totalEntries: 42850 });
-  document.getElementById("selection-summary").textContent = "⌘K: Commands & Offline Vault Search · Space: Quick Look · ⌥⌘N: Sticky Note · ⌘Drag: Premiere / Finder";
+  document.getElementById("selection-summary").textContent = "⌘K: Commands & Offline Vault Search · Space: Quick Look · ⌥⌘N: Sticky Note · Drag: Move to Finder / Apps (⌥Drag: Copy)";
 
   const renderAllDemo = () => {
     document.getElementById("cards-layer").innerHTML = "";
