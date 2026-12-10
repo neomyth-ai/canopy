@@ -18,11 +18,11 @@
 </div>
 
 <p align="center">
-  <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.1.0/Canopy_Launch_Film_1080p.mp4" title="Click to watch the full 40-second 1080p Launch Film with upbeat score &amp; UI sound design">
+  <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.1.0/Canopy_Launch_Film_1080p.mp4" title="Click to watch the full 1080p Launch Film with dynamic score &amp; tactile UI sound design">
     <img src="docs/assets/canopy-launch-preview.gif" width="100%" alt="Canopy Launch Film Motion Preview — Click for 1080p Video with Sound" />
   </a>
   <br/>
-  <sub><strong>🎬 Launch Film Preview</strong> — <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.1.0/Canopy_Launch_Film_1080p.mp4"><strong>Watch / Download Full 40s 1080p Film (with Score &amp; Tactile UI Sound) ↗</strong></a></sub>
+  <sub><strong>🎬 Launch Film Preview</strong> — <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.1.0/Canopy_Launch_Film_1080p.mp4"><strong>Watch / Download Full 1080p Launch Film (with Score &amp; Tactile UI Sound) ↗</strong></a></sub>
 </p>
 
 <p align="center">

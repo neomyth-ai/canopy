@@ -11,7 +11,9 @@ promo/renders/
 promo/snapshots/
 promo/node_modules/
 promo/.hf-*/
+promo/sfx_used/
 promo/*.wav
+promo/*.mp3
 promo/*.mp4
 
 # macOS metadata & temp files
