@@ -1064,6 +1064,10 @@ window.setActiveCard = function(cardId) {
 };
 
 window.loadCardDirectory = async function(card, expectedGen) {
+  const existingEl = cardDOMMap.get(card.id);
+  const activeRenameInput = existingEl ? existingEl.querySelector(".inline-rename-input") : null;
+  if (activeRenameInput && document.activeElement === activeRenameInput) return;
+
   const res = await CanopyBridge.call("listDir", {
     path: card.path,
     showHidden: AppState.showHidden,
@@ -1071,6 +1075,11 @@ window.loadCardDirectory = async function(card, expectedGen) {
   });
   if (expectedGen !== undefined && expectedGen !== workspaceSwitchGen) return;
   if (!AppState.cards.some(x => x.id === card.id)) return;
+
+  if (res.isMissing && card.parentId && typeof window.closeCardBranch === "function") {
+    window.closeCardBranch(card.id);
+    return;
+  }
 
   card.isLoading = false;
   card.name = res.name || card.name || card.path.split("/").pop() || "/";
@@ -1089,7 +1098,7 @@ function syncWatchedFolders() {
   watchTimerDebounce = setTimeout(() => {
     const paths = AppState.cards.map(c => c.path);
     CanopyBridge.call("watchFolders", { paths });
-  }, 150);
+  }, 25);
 }
 
 /* ==================== RENDER FOLDER CARD DOM ==================== */
@@ -1097,7 +1106,8 @@ window.renderCardDOM = function(card) {
   if (!AppState.cards.some(x => x.id === card.id)) return;
   const layer = document.getElementById("cards-layer");
   let el = cardDOMMap.get(card.id);
-  if (el && el.querySelector(".inline-rename-input")) return;
+  const activeRenameInput = el ? el.querySelector(".inline-rename-input") : null;
+  if (activeRenameInput && document.activeElement === activeRenameInput) return;
 
   if (!el || !el.isConnected) {
     el = document.createElement("div");
@@ -1226,8 +1236,9 @@ window.renderCardDOM = function(card) {
       const isExp = openChildrenByPath.has(e.path);
       const isSel = AppState.selectedPaths.has(e.path);
       const canThumb = !e.isDir && e.cloudState !== "cloud_stub" && ["image", "video", "pdf", "doc"].includes(e.kind);
+      const thumbVer = `${Math.floor(e.mtime || 0)}_${e.size || 0}`;
       const thumbHTML = canThumb
-        ? `<img class="grid-thumb" loading="lazy" decoding="async" src="canopy-thumb://icon?path=${encodeURIComponent(e.path)}&size=144" alt="" />`
+        ? `<img class="grid-thumb" loading="lazy" decoding="async" src="canopy-thumb://icon?path=${encodeURIComponent(e.path)}&size=144&v=${thumbVer}" alt="" />`
         : `<div class="grid-thumb">${iconForEntry(e, accent)}</div>`;
       return `
         <div class="grid-tile${isExp ? " expanded-branch" : ""}${isSel ? " selected" : ""}"
@@ -1416,6 +1427,11 @@ function attachCardInteractions(el, card) {
       return;
     }
 
+    // Commit any active inline rename if clicking outside the rename text box
+    if (!e.target.closest(".inline-rename-input") && typeof window.__activeInlineRenameCommit === "function") {
+      window.__activeInlineRenameCommit(true);
+    }
+
     const rowEl = e.target.closest("[data-entry-path]");
     if (rowEl && e.button === 0 && !e.target.closest(".inline-rename-input, input, textarea, select, button")) {
       e.preventDefault();
@@ -1427,6 +1443,7 @@ function attachCardInteractions(el, card) {
   });
 
   el.addEventListener("click", (e) => {
+    if (e.target.closest(".inline-rename-input, input, textarea, select")) return;
     if (e.target.closest(".card-close-btn")) {
       e.stopPropagation();
       if (e.shiftKey || !card.parentId) window.closeCardBranch(card.id);
@@ -1460,6 +1477,7 @@ function attachCardInteractions(el, card) {
   });
 
   el.addEventListener("dblclick", (e) => {
+    if (e.target.closest(".inline-rename-input, input, textarea, select")) return;
     const rowEl = e.target.closest("[data-entry-path]");
     if (rowEl) {
       const path = rowEl.dataset.entryPath;

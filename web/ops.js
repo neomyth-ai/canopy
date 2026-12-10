@@ -25,10 +25,28 @@ function getActiveCard() {
   return AppState.cards.find(c => c.id === AppState.activeCardId) || AppState.cards[AppState.cards.length - 1] || null;
 }
 
+window.__deferredMutatedPaths = new Set();
+
+window.__flushDeferredFolderMutations = function() {
+  if (window.__deferredMutatedPaths && window.__deferredMutatedPaths.size > 0) {
+    const pending = [...window.__deferredMutatedPaths];
+    window.__deferredMutatedPaths.clear();
+    window.refreshAffectedCards(pending);
+  }
+};
+
 window.refreshAffectedCards = async function(dirPaths) {
-  const set = new Set((dirPaths || []).filter(Boolean));
-  const targets = AppState.cards.filter(c => set.has(c.path) || c.isVirtual);
+  const norm = (p) => (p && p.length > 1 && p.endsWith("/")) ? p.slice(0, -1) : p;
+  const set = new Set((dirPaths || []).filter(Boolean).map(norm));
+  const targets = AppState.cards.filter(c => set.has(norm(c.path)) || c.isVirtual);
   await Promise.all(targets.map(c => window.loadCardDirectory(c)));
+  if (AppState.showInspector && AppState.selectedPaths.size === 1) {
+    const selPath = [...AppState.selectedPaths][0];
+    const selParent = norm(selPath.split("/").slice(0, -1).join("/") || "/");
+    if (set.has(selParent) || set.has(norm(selPath))) {
+      window.loadInspectorForPath(selPath);
+    }
+  }
 };
 
 /* ==================== ENTRY SELECTION & SUBFOLDER BRANCHING ==================== */
@@ -115,8 +133,10 @@ window.__nativeDragHover = function(x, y, _isOption) {
   }
 };
 
-window.__nativeDragDropInternal = async function(x, y, isOption) {
-  const dragPaths = [...__activeNativeDragPaths];
+window.__nativeDragDropInternal = async function(x, y, isOption, explicitPaths) {
+  const dragPaths = (Array.isArray(explicitPaths) && explicitPaths.length > 0)
+    ? [...explicitPaths]
+    : [...__activeNativeDragPaths];
   window.__nativeDragClear();
   if (!dragPaths.length) return;
 
@@ -229,23 +249,43 @@ window.beginPotentialEntryDrag = function(startEvt, sourceCard, rowEl) {
 
 window.performTransfer = async function(sources, destDir, mode = "copy", conflictPolicy = "keepBoth") {
   if (!sources || sources.length === 0 || !destDir || destDir.startsWith("__")) return false;
-  const srcParents = sources.map(p => p.split("/").slice(0, -1).join("/") || "/");
+  // Commit any lingering inline rename before mutating folders
+  if (typeof window.__activeInlineRenameCommit === "function") {
+    await window.__activeInlineRenameCommit(true);
+  }
+  const srcParents = [...new Set(sources.map(p => p.split("/").slice(0, -1).join("/") || "/"))];
+  const perItemParents = sources.map(p => p.split("/").slice(0, -1).join("/") || "/");
   const res = await CanopyBridge.call("transfer", { sources, destDir, mode, conflictPolicy });
   if (res.error) {
     toast(res.error, true);
+    await refreshAffectedCards([destDir, ...srcParents]);
     return false;
   }
   const items = res.items || [];
   if (items.length > 0) {
-    if (mode === "move" && srcParents.length === items.length) {
-      undoStack.push({
-        kind: "move",
-        moves: items.map((it, idx) => ({ currentPath: it.path, origDir: srcParents[idx] }))
+    if (mode === "move") {
+      if (perItemParents.length === items.length) {
+        undoStack.push({
+          kind: "move",
+          moves: items.map((it, idx) => ({ currentPath: it.path, origDir: perItemParents[idx] }))
+        });
+      }
+      // Optimistically prune moved items from source cards immediately so cloud mounts show zero ghost duplicates
+      const movedSet = new Set(sources);
+      AppState.cards.forEach(c => {
+        if (srcParents.includes(c.path) && Array.isArray(c.entries)) {
+          const before = c.entries.length;
+          c.entries = c.entries.filter(ent => !movedSet.has(ent.path));
+          if (c.entries.length !== before) window.renderCardDOM(c);
+        }
       });
+      sources.forEach(s => AppState.selectedPaths.delete(s));
     }
     toast(`${mode === "move" ? "Moved" : "Copied"} ${items.length} item${items.length === 1 ? "" : "s"} to ${destDir.split("/").pop() || "/"}`);
   }
   await refreshAffectedCards([destDir, ...srcParents]);
+  // Follow-up refresh for CloudStorage FileProvider mounts (Google Drive / iCloud / OneDrive)
+  setTimeout(() => refreshAffectedCards([destDir, ...srcParents]), 350);
   return true;
 };
 
@@ -448,66 +488,176 @@ window.makeAliasForSelected = async function(pathsArg) {
   toast(`Created ${(res.items || []).length} Finder alias(es)`);
 };
 
-window.startInlineRename = function(card, targetPath) {
+window.startInlineRename = async function(card, targetPath) {
   if (!card || card.isOffline) return;
+  if (typeof window.__activeInlineRenameCommit === "function") {
+    await window.__activeInlineRenameCommit(true);
+  }
   const cardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(card.id)}"]`);
   if (!cardEl) return;
   const rowEl = window.findEntryElement(cardEl, targetPath);
   if (!rowEl) return;
+  rowEl.scrollIntoView({ block: "nearest" });
   const nameSpan = rowEl.querySelector(".entry-name, .grid-name");
   if (!nameSpan) return;
 
+  const origSpanClass = nameSpan.className || "entry-name";
   const oldName = targetPath.split("/").pop();
   const input = document.createElement("input");
   input.type = "text";
   input.className = "inline-rename-input";
   input.value = oldName;
+  input.spellcheck = false;
+  input.autocomplete = "off";
   nameSpan.replaceWith(input);
-  input.focus();
-  const dotIdx = oldName.lastIndexOf(".");
-  if (dotIdx > 0 && rowEl.dataset.isDir !== "1") input.setSelectionRange(0, dotIdx);
-  else input.select();
+
+  const selectInitialRange = () => {
+    if (document.activeElement !== input) input.focus({ preventScroll: true });
+    const dotIdx = oldName.lastIndexOf(".");
+    if (dotIdx > 0 && rowEl.dataset.isDir !== "1") input.setSelectionRange(0, dotIdx);
+    else input.select();
+  };
+  selectInitialRange();
+  requestAnimationFrame(selectInitialRange);
+
+  // Stop clicks inside the rename text box from bubbling up to the folder row (which would open a child card!)
+  ["mousedown", "mouseup", "click", "dblclick"].forEach(evName => {
+    input.addEventListener(evName, (ev) => ev.stopPropagation());
+  });
 
   let finished = false;
   const commit = async (save) => {
     if (finished) return;
     finished = true;
+    if (window.__activeInlineRenameCommit === commit) {
+      window.__activeInlineRenameCommit = null;
+    }
+
     const nextName = input.value.trim();
-    if (!save || !nextName || nextName === oldName) {
+    const shouldRename = Boolean(save && nextName && nextName !== oldName);
+
+    // CRITICAL: Remove .inline-rename-input from DOM IMMEDIATELY before any renderCardDOM / await
+    // so renderCardDOM never sees a lingering .inline-rename-input and aborts!
+    input.classList.remove("inline-rename-input");
+    const restoredSpan = document.createElement("span");
+    restoredSpan.className = origSpanClass;
+    restoredSpan.textContent = shouldRename ? nextName : oldName;
+    if (input.parentNode) {
+      input.replaceWith(restoredSpan);
+    }
+
+    if (!shouldRename) {
       window.renderCardDOM(card);
       return;
     }
+
+    // Optimistically update row dataset & entry in memory while rename executes
+    const parentDir = targetPath.split("/").slice(0, -1).join("/") || "/";
+    const optimisticPath = (parentDir === "/" ? "" : parentDir) + "/" + nextName;
+    rowEl.dataset.entryPath = optimisticPath;
+
     const res = await CanopyBridge.call("rename", { path: targetPath, newName: nextName });
     if (res.error) {
+      rowEl.dataset.entryPath = targetPath;
       toast(res.error, true);
-      window.renderCardDOM(card);
+      await window.loadCardDirectory(card);
       return;
     }
+
+    const affectedChildCards = [];
     if (res.item && res.item.path) {
+      const newPath = res.item.path;
+      const newName = res.item.name || nextName;
       undoStack.push({
         kind: "rename",
-        newPath: res.item.path,
+        newPath,
         oldName,
-        parentDir: targetPath.split("/").slice(0, -1).join("/") || "/"
+        parentDir
       });
+
       AppState.cards.forEach(c => {
-        if (c.path === targetPath) { c.path = res.item.path; c.name = res.item.name; }
-        else if (c.path.startsWith(targetPath + "/")) { c.path = res.item.path + c.path.slice(targetPath.length); }
+        if (c.path === targetPath) {
+          c.path = newPath;
+          c.name = newName;
+          affectedChildCards.push(c);
+        } else if (c.path.startsWith(targetPath + "/")) {
+          c.path = newPath + c.path.slice(targetPath.length);
+          affectedChildCards.push(c);
+        }
       });
+
+      if (Array.isArray(AppState.shelf)) {
+        AppState.shelf.forEach(s => {
+          if (s.path === targetPath) { s.path = newPath; s.name = newName; }
+          else if (s.path && s.path.startsWith(targetPath + "/")) {
+            s.path = newPath + s.path.slice(targetPath.length);
+            s.parent = s.path.split("/").slice(0, -1).join("/") || "/";
+          }
+        });
+      }
+      if (Array.isArray(AppState.pinnedLenses)) {
+        AppState.pinnedLenses.forEach(l => {
+          if (l.path === targetPath) { l.path = newPath; l.name = newName; }
+          else if (l.path && l.path.startsWith(targetPath + "/")) {
+            l.path = newPath + l.path.slice(targetPath.length);
+          }
+        });
+      }
+      if (Array.isArray(AppState.customFavorites)) {
+        AppState.customFavorites.forEach(f => {
+          if (f.path === targetPath) { f.path = newPath; f.name = newName; }
+          else if (f.path && f.path.startsWith(targetPath + "/")) {
+            f.path = newPath + f.path.slice(targetPath.length);
+          }
+        });
+      }
+
       AppState.selectedPaths.clear();
-      AppState.selectedPaths.add(res.item.path);
+      AppState.selectedPaths.add(newPath);
+      AppState.lastClickedPath = newPath;
     }
-    await window.loadCardDirectory(card);
-    AppState.cards.filter(c => c.parentId === card.id).forEach(ch => window.renderCardDOM(ch));
+
+    await Promise.all([
+      window.loadCardDirectory(card),
+      ...affectedChildCards.map(ch => window.loadCardDirectory(ch))
+    ]);
+    window.refreshSelectionHighlights();
+    if (AppState.activeCardId) window.setActiveCard(AppState.activeCardId);
+    window.renderSidebar();
+    window.scheduleWiresRedraw();
     scheduleSaveState();
   };
 
+  window.__activeInlineRenameCommit = commit;
+
   input.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.key === "Enter") { e.preventDefault(); commit(true); }
-    if (e.key === "Escape") { e.preventDefault(); commit(false); }
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      commit(true);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      commit(false);
+    }
   });
-  input.addEventListener("blur", () => commit(true));
+
+  // Arm blur after 140ms so closing context-menus / toolbar buttons never triggers premature blur at 10ms
+  let blurArmed = false;
+  setTimeout(() => {
+    if (finished) return;
+    blurArmed = true;
+    if (document.activeElement !== input) {
+      selectInitialRange();
+    }
+  }, 140);
+
+  input.addEventListener("blur", () => {
+    if (!blurArmed) {
+      if (!finished) requestAnimationFrame(() => { if (!finished) input.focus({ preventScroll: true }); });
+      return;
+    }
+    commit(true);
+  });
 };
 
 /* Finder Multi-Item Batch Rename Modal */
@@ -1215,10 +1365,11 @@ window.loadInspectorForPath = async function(path) {
         <audio controls preload="metadata" src="file://${encodeURI(path)}" style="width:100%;height:32px"></audio>
       </div>`;
   } else if (isLocalFile) {
+    const inspVer = `${Math.floor(d.mtime || 0)}_${d.size || 0}`;
     previewHTML = `
       <div class="insp-preview-wrap">
         <div class="insp-preview">
-          <img src="canopy-thumb://icon?path=${encodeURIComponent(path)}&size=560" alt="${esc(d.name)}" />
+          <img src="canopy-thumb://icon?path=${encodeURIComponent(path)}&size=560&v=${inspVer}" alt="${esc(d.name)}" />
         </div>
       </div>`;
   } else {
@@ -1832,8 +1983,11 @@ window.__canopyEvent = function(event, payload) {
     window.renderSidebar();
     toast("Storage volumes updated");
   } else if (event === "foldersMutated") {
-    if (!window.__isDraggingEntries && !document.querySelector(".inline-rename-input")) {
-      refreshAffectedCards(payload.paths || []);
+    const mutated = (payload && payload.paths) || [];
+    if (!window.__isDraggingEntries) {
+      refreshAffectedCards(mutated);
+    } else {
+      mutated.forEach(p => window.__deferredMutatedPaths.add(p));
     }
   } else if (event === "folderSizesUpdated") {
     const card = AppState.cards.find(c => c.path === payload.parentPath);
@@ -1863,6 +2017,7 @@ window.__canopyEvent = function(event, payload) {
     __activeNativeDragPaths = [];
     window.__isDraggingEntries = false;
     window.__nativeDragClear();
+    window.__flushDeferredFolderMutations();
     setTimeout(() => { window.__suppressClickAfterDrag = false; }, 90);
     if (dragged.length > 0) {
       const srcParents = [...new Set(dragged.map(p => p.split("/").slice(0, -1).join("/") || "/"))];
@@ -1958,9 +2113,12 @@ async function handleMenuCommand(cmd) {
       if (AppState.selectedPaths.size) CanopyBridge.call("openTerminal", { path: [...AppState.selectedPaths][0] });
       else if (active) CanopyBridge.call("openTerminal", { path: active.path });
       break;
-    case "quickLook":
+    case "quickLook": {
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) || (document.activeElement && document.activeElement.isContentEditable)) break;
       if (AppState.selectedPaths.size) CanopyBridge.call("quickLook", { paths: [...AppState.selectedPaths], toggle: true });
       break;
+    }
     case "compressSelected": await compressSelectedToZip(); break;
     case "makeAliasSelected": await makeAliasForSelected(); break;
     case "duplicateSelected": await duplicateSelectedItems(); break;
@@ -2651,6 +2809,14 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
+    if (e.metaKey && e.key.toLowerCase() === "x" && AppState.selectedPaths.size > 0) {
+      e.preventDefault();
+      internalClipboard = { paths: [...AppState.selectedPaths], mode: "move" };
+      CanopyBridge.call("copyToClipboard", { paths: internalClipboard.paths });
+      toast(`Cut ${internalClipboard.paths.length} item(s) — press ⌘V in destination folder to move`);
+      return;
+    }
+
     if (e.metaKey && e.key.toLowerCase() === "c" && AppState.selectedPaths.size > 0) {
       e.preventDefault();
       internalClipboard = { paths: [...AppState.selectedPaths], mode: "copy" };
@@ -2661,9 +2827,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (e.metaKey && e.key.toLowerCase() === "v" && active && internalClipboard.paths.length > 0) {
       e.preventDefault();
-      const mode = e.altKey ? "move" : "copy";
+      const mode = (e.altKey || internalClipboard.mode === "move") ? "move" : "copy";
       await performTransfer(internalClipboard.paths, active.path, mode, "keepBoth");
-      if (mode === "move") internalClipboard.paths = [];
+      if (mode === "move") internalClipboard = { paths: [], mode: "copy" };
       return;
     }
 

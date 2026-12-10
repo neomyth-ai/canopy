@@ -4,7 +4,7 @@ set -e
 setopt null_glob
 cd "$(dirname "$0")"
 
-VER=${VER:-2.1.0}
+VER=${VER:-2.1.2}
 APP="build/Canopy.app"
 DMG_OUT="build/Canopy-${VER}.dmg"
 ZIP_OUT="build/Canopy.app.zip"
@@ -21,6 +21,7 @@ fi
 
 FRAMEWORKS=(
   -framework Cocoa
+  -framework CoreServices
   -framework WebKit
   -framework QuickLookUI
   -framework QuickLookThumbnailing

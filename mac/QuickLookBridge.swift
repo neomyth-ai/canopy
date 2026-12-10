@@ -118,7 +118,7 @@ final class CanopyDragOverlayView: NSView {
         webView?.onInternalDragClear?()
 
         if let web = webView, (sender.draggingSource as? AnyObject) === web {
-            web.onInternalDragDrop?(pt.x, pt.y, isOption)
+            web.onInternalDragDrop?(web.currentDraggedPaths, pt.x, pt.y, isOption)
             return true
         }
         if let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
@@ -137,10 +137,11 @@ final class CanopyWebView: WKWebView, NSDraggingSource {
     private var mouseEventMonitor: Any?
     weak var dragOverlay: CanopyDragOverlayView?
     private var activeDraggedPaths: [String] = []
+    var currentDraggedPaths: [String] { activeDraggedPaths }
 
     var onInternalDragHover: ((CGFloat, CGFloat, Bool) -> Void)?
     var onInternalDragClear: (() -> Void)?
-    var onInternalDragDrop: ((CGFloat, CGFloat, Bool) -> Void)?
+    var onInternalDragDrop: (([String], CGFloat, CGFloat, Bool) -> Void)?
     var onExternalFilesDropped: (([String], CGFloat, CGFloat, Bool) -> Void)?
     var onNativeDragSessionEnded: (([String], UInt) -> Void)?
 

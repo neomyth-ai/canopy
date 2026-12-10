@@ -139,6 +139,31 @@ enum FSInspector {
         return path.contains("/Library/CloudStorage/") || path.contains("/Library/Mobile Documents/")
     }
 
+    /// Returns false ONLY when the underlying external volume or cloud provider mount root itself is unplugged/unmounted.
+    /// If the drive IS online and a specific subfolder path no longer exists, returns true (meaning the subfolder was deleted/moved).
+    static func isVolumeMounted(for path: String) -> Bool {
+        let fm = FileManager.default
+        if path.hasPrefix("/Volumes/") {
+            let comps = (path as NSString).pathComponents
+            if comps.count >= 3 {
+                let volRoot = "/Volumes/" + comps[2]
+                if !fm.fileExists(atPath: volRoot) {
+                    return false
+                }
+            }
+        }
+        if let range = path.range(of: "/Library/CloudStorage/") {
+            let after = path[range.upperBound...]
+            if let provider = after.split(separator: "/").first {
+                let cloudRoot = String(path[..<range.upperBound]) + String(provider)
+                if !fm.fileExists(atPath: cloudRoot) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
     /// Inspects metadata ONLY (zero file stream opens, zero cloud hydration).
     static func inspect(_ url: URL, cachedSize: Int64 = -1, cachedChildren: Int = -1) -> FileEntryInfo? {
         guard let rv = try? url.resourceValues(forKeys: resourceKeys) else { return nil }

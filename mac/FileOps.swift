@@ -72,19 +72,32 @@ enum FileOps {
             ]
         }
 
-        // 3. Real directory (online) vs Unplugged External HDD (offline SQLite cache)
+        // 3. Real directory (online) vs Unplugged External HDD (offline SQLite cache) vs Deleted Folder
         var isDirObj: ObjCBool = false
         let exists = fm.fileExists(atPath: path, isDirectory: &isDirObj)
         if !exists {
-            let offline = indexDB.listOfflineDirectory(path: path)
-            return [
-                "path": path,
-                "name": (path as NSString).lastPathComponent,
-                "isVirtual": false,
-                "isOffline": true,
-                "volumeName": offline.volumeName,
-                "entries": offline.entries.map { $0.toDict() }
-            ]
+            if !FSInspector.isVolumeMounted(for: path) {
+                let offline = indexDB.listOfflineDirectory(path: path)
+                return [
+                    "path": path,
+                    "name": (path as NSString).lastPathComponent,
+                    "isVirtual": false,
+                    "isOffline": true,
+                    "volumeName": offline.volumeName,
+                    "entries": offline.entries.map { $0.toDict() }
+                ]
+            } else {
+                indexDB.removePaths([path])
+                return [
+                    "path": path,
+                    "name": (path as NSString).lastPathComponent,
+                    "isVirtual": false,
+                    "isOffline": false,
+                    "isMissing": true,
+                    "error": "Folder was moved or deleted",
+                    "entries": []
+                ]
+            }
         }
 
         let dirURL = URL(fileURLWithPath: path, isDirectory: true)
@@ -275,8 +288,11 @@ enum FileOps {
             let totalCount = sources.count
 
             do {
-                if !fm.fileExists(atPath: destDir.path) {
-                    try fm.createDirectory(at: destDir, withIntermediateDirectories: true)
+                var isDestDir: ObjCBool = false
+                guard fm.fileExists(atPath: destDir.path, isDirectory: &isDestDir), isDestDir.boolValue else {
+                    throw NSError(domain: "Canopy", code: 404, userInfo: [
+                        NSLocalizedDescriptionKey: "Destination folder '\(destDir.lastPathComponent)' no longer exists."
+                    ])
                 }
 
                 for (idx, srcPath) in sources.enumerated() {

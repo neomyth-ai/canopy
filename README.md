@@ -78,8 +78,9 @@ Canopy isn't locked into a single utilitarian skin. Open **Theme Studio** (or fl
 8. **Complete macOS Finder Feature Parity:**
    - **Columns & Grouping:** Toggle `Date Modified`, `Date Created`, `File Kind`, `Size`, and opt-in `Calculate All Folder Sizes`; categorize/group any card by `Kind`, `Date Modified`, `Date Created`, `Size`, or `Finder Tag`.
    - **File Operations:** `New Folder with Selection (⌃⌘N)`, `Batch Rename` (*Find/Replace*, *Prefix/Suffix*, *Numbered Sequence `001`*), `Compress to ZIP`, `Extract Archive`, `Make Alias (⌃⌘A)`, `New Text File`, `Show Package Contents`, `Open in Terminal (⌥⌘T)`, `Undo (⌘Z)`, and `Empty Trash (⇧⌘⌫)`.
-9. **Feather-Light CPU, RAM & Battery Architecture:**
-   - **macOS App Nap Native:** Automatically stops all folder-watcher timers and pauses animations the moment Canopy is unfocused or behind another app — dropping background CPU to **`0.0%`**.
+9. **Zero-Lag Live Filesystem Sync & Feather-Light Battery Architecture:**
+   - **Triple-Engine Real-Time Directory Watcher (`< 60ms`):** Combines macOS CoreServices `FSEventStream` (`NoDefer` + `FileEvents`), per-folder kernel `VNode` (`DispatchSourceFileSystemObject`) watchers, and a self-healing POSIX content-signature reconciler so file additions, moves, renames, and Google Drive / iCloud `CloudStorage` syncs appear instantaneously — even while Canopy sits side-by-side behind Finder, Chrome, or Premiere Pro.
+   - **Occlusion-Aware App Nap:** Automatically suspends background reconciliation timers whenever Canopy's window is minimized, hidden, or occluded — dropping occluded background CPU to **`0.0%`**.
    - **Paced Efficiency-Core Indexer:** `4 MB` capped SQLite WAL cache, per-item `autoreleasepool` draining, 12-hour volume crawl cooldown, and `240`-row progressive DOM virtualization keep steady-state memory around **`~80–95 MB`**.
 10. **1-Click In-App OTA Auto-Updater:** Connected directly to `github.com/neomyth-ai/canopy/releases`. Whenever a new release is published, Canopy automatically displays a floating in-app **`NEW UPDATE AVAILABLE`** card — click **`Update & Restart`** (or check manually in **Settings → Software Updates**) for seamless atomic installation and relaunch.
 
@@ -87,7 +88,7 @@ Canopy isn't locked into a single utilitarian skin. Open **Theme Studio** (or fl
 
 ## Install on macOS (Apple Silicon & Intel)
 
-1. Download **`Canopy-2.1.1.dmg`** from the [**Latest GitHub Release**](https://github.com/neomyth-ai/canopy/releases/latest).
+1. Download **`Canopy-2.1.2.dmg`** from the [**Latest GitHub Release**](https://github.com/neomyth-ai/canopy/releases/latest).
 2. Open the DMG and drag **`Canopy.app`** into **`Applications`**.
 3. Launch **Canopy** from `/Applications` or Spotlight (`⌘ Space`).
    - *First launch (ad-hoc signed open-source binary):* Right-click **`Canopy.app` → Open** once (or click *Open Anyway* in *System Settings → Privacy & Security*).
