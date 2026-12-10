@@ -1,0 +1,1883 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080" />
+  <title>Canopy — Native Spatial File Workspace for macOS</title>
+  <script src="assets/gsap.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #F8FAFC;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+      color: #0F172A;
+    }
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #F8FAFC;
+    }
+    .stage-clip {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+    }
+    .scene {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      visibility: hidden;
+      opacity: 0;
+    }
+    .mono {
+      font-family: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Architectural grid background helpers */
+    .grid-light {
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(circle at 18% 20%, rgba(16, 185, 129, 0.13), transparent 42%),
+        radial-gradient(circle at 82% 78%, rgba(56, 189, 248, 0.15), transparent 45%),
+        radial-gradient(rgba(15, 23, 42, 0.09) 1.25px, transparent 1.25px);
+      background-size: 100% 100%, 100% 100%, 36px 36px;
+    }
+    .grid-dark {
+      position: absolute;
+      inset: 0;
+      background-color: #090D16;
+      background-image:
+        radial-gradient(circle at 20% 18%, rgba(16, 185, 129, 0.18), transparent 45%),
+        radial-gradient(circle at 82% 80%, rgba(59, 130, 246, 0.18), transparent 46%),
+        radial-gradient(rgba(255, 255, 255, 0.09) 1.2px, transparent 1.2px);
+      background-size: 100% 100%, 100% 100%, 36px 36px;
+    }
+
+    /* Eyebrow Pills */
+    .eyebrow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .eyebrow-light {
+      background: #DCFCE7;
+      color: #065F46;
+      border: 1.5px solid #6EE7B7;
+    }
+    .eyebrow-dark {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6EE7B7;
+      border: 1.5px solid rgba(52, 211, 153, 0.36);
+    }
+
+    /* =====================================================================
+       SCENE 1: COVER HOOK & COLUMN BREAKOUT (0.0s - 5.0s)
+       ===================================================================== */
+    #s1 { visibility: visible; opacity: 1; background: #F8FAFC; }
+    .s1-top {
+      position: absolute;
+      top: 72px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      z-index: 5;
+    }
+    .s1-hook-title {
+      margin-top: 22px;
+      font-size: 72px;
+      font-weight: 900;
+      letter-spacing: -0.035em;
+      line-height: 1.06;
+      color: #0F172A;
+    }
+    .s1-hook-title span {
+      background: linear-gradient(135deg, #047857 0%, #0369A1 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .s1-boxes-wrap {
+      position: absolute;
+      top: 292px;
+      left: 50%;
+      width: 1160px;
+      height: 540px;
+      margin-left: -580px;
+      perspective: 1400px;
+    }
+    .cramped-win {
+      position: absolute;
+      width: 680px;
+      height: 360px;
+      background: #FFFFFF;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 18px;
+      box-shadow: 0 24px 55px rgba(15, 23, 42, 0.11), 0 4px 12px rgba(15, 23, 42, 0.05);
+      overflow: hidden;
+    }
+    .cw-bar {
+      height: 44px;
+      background: #F1F5F9;
+      border-bottom: 1px solid #E2E8F0;
+      display: flex;
+      align-items: center;
+      padding: 0 18px;
+      gap: 8px;
+    }
+    .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .dot-r { background: #F87171; }
+    .dot-y { background: #FBBF24; }
+    .dot-g { background: #34D399; }
+    .cw-path {
+      margin-left: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #475569;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cw-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      height: 316px;
+    }
+    .cw-col {
+      border-right: 1px solid #E2E8F0;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cw-row {
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      color: #334155;
+      background: #F8FAFC;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .cw-row.sel {
+      background: #CBD5E1;
+      color: #0F172A;
+      font-weight: 700;
+    }
+
+    /* Hero reveal inside Scene 1 (strictly hidden in CSS at Frame 0!) */
+    .s1-reveal {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding-top: 16px;
+      opacity: 0;
+      visibility: hidden;
+      z-index: 8;
+    }
+    .s1-icon-box {
+      width: 176px;
+      height: 176px;
+      background: transparent url("assets/icon_1024.png") center/contain no-repeat;
+      filter: drop-shadow(0 24px 44px rgba(16, 185, 129, 0.28)) drop-shadow(0 8px 18px rgba(15, 23, 42, 0.15));
+      opacity: 0;
+      visibility: hidden;
+    }
+    .s1-meet {
+      margin-top: 26px;
+      font-size: 96px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      color: #0F172A;
+      line-height: 1.0;
+      opacity: 0;
+      visibility: hidden;
+    }
+    .s1-meet span {
+      background: linear-gradient(135deg, #059669 0%, #0284C7 55%, #4F46E5 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .s1-sub {
+      margin-top: 18px;
+      font-size: 30px;
+      font-weight: 600;
+      color: #334155;
+      letter-spacing: -0.01em;
+      opacity: 0;
+      visibility: hidden;
+    }
+    .s1-pills {
+      margin-top: 38px;
+      display: flex;
+      gap: 18px;
+    }
+    .g-pill {
+      padding: 15px 28px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      border: 1.5px solid #CBD5E1;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+      font-size: 22px;
+      font-weight: 700;
+      color: #0F172A;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    /* =====================================================================
+       SCENE 2: INFINITE SPATIAL CANVAS & 90° METRO WIRES (5.0s - 11.5s)
+       ===================================================================== */
+    #s2 { color: #F8FAFC; }
+    .s2-header {
+      position: absolute;
+      top: 48px;
+      left: 96px;
+      right: 96px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 6;
+    }
+    .s2-title {
+      margin-top: 14px;
+      font-size: 54px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #FFFFFF;
+    }
+    .s2-board-persp {
+      position: absolute;
+      top: 204px;
+      left: 96px;
+      width: 1728px;
+      height: 794px;
+      perspective: 1800px;
+    }
+    .s2-board {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 28px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1.5px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      transform-style: preserve-3d;
+    }
+    .s2-wires {
+      position: absolute;
+      inset: 0;
+      width: 1728px;
+      height: 794px;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .f-node {
+      position: absolute;
+      width: 416px;
+      background: #111827;
+      border: 1.5px solid rgba(148, 163, 184, 0.30);
+      border-radius: 18px;
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      z-index: 4;
+    }
+    .fn-head {
+      padding: 15px 18px 12px;
+      background: rgba(30, 41, 59, 0.90);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .fn-title {
+      font-size: 19px;
+      font-weight: 700;
+      color: #F8FAFC;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .fn-badge {
+      font-size: 13px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      color: #6EE7B7;
+    }
+    .spectrum-bar {
+      height: 4px;
+      width: 100%;
+      display: flex;
+    }
+    .sp-seg { height: 100%; }
+    .fn-chips {
+      display: flex;
+      gap: 6px;
+      padding: 10px 16px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      background: rgba(15, 23, 42, 0.55);
+    }
+    .fn-chip {
+      font-size: 13px;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: 999px;
+      color: #CBD5E1;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .fn-chip.on {
+      background: #10B981;
+      color: #022C22;
+      font-weight: 800;
+    }
+    .fn-rows {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .fn-row {
+      padding: 10px 13px;
+      border-radius: 11px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 15px;
+      font-weight: 600;
+      color: #E2E8F0;
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .fn-row.active-em {
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+      color: #FFFFFF;
+      font-weight: 700;
+    }
+    .fn-row.active-vi {
+      background: rgba(168, 85, 247, 0.24);
+      border: 1px solid rgba(192, 132, 252, 0.5);
+      color: #FFFFFF;
+      font-weight: 700;
+    }
+    .fn-meta {
+      font-size: 13px;
+      color: #94A3B8;
+    }
+
+    /* Spatial Sticky Note */
+    .sticky-note {
+      position: absolute;
+      width: 370px;
+      padding: 22px 24px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #FEF08A 0%, #FDE047 100%);
+      color: #422006;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.44);
+      border: 2px solid #EAB308;
+      z-index: 6;
+    }
+    .sn-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #713F12;
+      margin-bottom: 10px;
+    }
+    .sn-body {
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.45;
+      color: #1C1917;
+    }
+
+    /* Floating Spatial HUD Dock */
+    .hud-dock {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 12px 24px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1.5px solid rgba(148, 163, 184, 0.30);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      z-index: 7;
+      font-size: 15px;
+      font-weight: 700;
+      color: #F1F5F9;
+    }
+    .hud-pill-active {
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.24);
+      color: #6EE7B7;
+      border: 1px solid rgba(52, 211, 153, 0.4);
+    }
+
+    /* =====================================================================
+       SCENE 3: OFFLINE DRIVE VAULT & CMD+K OMNI-SEARCH (11.5s - 17.5s)
+       ===================================================================== */
+    #s3 { background: #F4F7FB; }
+    .s3-header {
+      position: absolute;
+      top: 56px;
+      left: 100px;
+      right: 100px;
+      text-align: center;
+    }
+    .s3-title {
+      margin-top: 16px;
+      font-size: 58px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      color: #0F172A;
+    }
+    .s3-layout {
+      position: absolute;
+      top: 236px;
+      left: 100px;
+      right: 100px;
+      height: 706px;
+      display: grid;
+      grid-template-columns: 500px 1fr;
+      gap: 36px;
+      align-items: stretch;
+    }
+    .drives-panel {
+      background: #FFFFFF;
+      border-radius: 26px;
+      border: 1.5px solid #CBD5E1;
+      box-shadow: 0 26px 60px rgba(15, 23, 42, 0.08);
+      padding: 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .dp-label {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: #475569;
+      margin-bottom: 18px;
+    }
+    .drive-card {
+      padding: 20px;
+      border-radius: 18px;
+      background: #F8FAFC;
+      border: 1.5px solid #E2E8F0;
+      margin-bottom: 16px;
+    }
+    .drive-card.offline-highlight {
+      background: #FFFBEB;
+      border: 2px solid #D97706;
+      box-shadow: 0 14px 34px rgba(245, 158, 11, 0.16);
+    }
+    .dc-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .dc-name {
+      font-size: 21px;
+      font-weight: 800;
+      color: #0F172A;
+    }
+    .dc-status-off {
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: #FEF3C7;
+      border: 1px solid #D97706;
+      color: #92400E;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+    }
+    .dc-status-on {
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: #DCFCE7;
+      color: #166534;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .gauge-track {
+      height: 8px;
+      border-radius: 999px;
+      background: #E2E8F0;
+      overflow: hidden;
+      margin: 10px 0 8px;
+    }
+    .gauge-fill { height: 100%; border-radius: 999px; }
+
+    /* Cmd+K Palette Card */
+    .omni-card {
+      background: #0F172A;
+      color: #F8FAFC;
+      border-radius: 28px;
+      border: 1.5px solid #334155;
+      box-shadow: 0 34px 80px rgba(15, 23, 42, 0.25);
+      padding: 30px 34px;
+      display: flex;
+      flex-direction: column;
+    }
+    .omni-input-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 24px;
+      border-radius: 18px;
+      background: #1E293B;
+      border: 2px solid #38BDF8;
+      box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.14);
+    }
+    .omni-typed-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 32px;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
+    .caret {
+      display: inline-block;
+      width: 3px;
+      height: 34px;
+      background: #38BDF8;
+      vertical-align: middle;
+    }
+    .omni-right-badges {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .kbd-key {
+      padding: 7px 14px;
+      border-radius: 10px;
+      background: #334155;
+      border: 1px solid #475569;
+      font-size: 17px;
+      font-weight: 800;
+      color: #F1F5F9;
+    }
+    .fts-speed {
+      padding: 7px 15px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #6EE7B7;
+      font-size: 16px;
+      font-weight: 800;
+    }
+    .omni-results {
+      margin-top: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+    .res-item {
+      padding: 16px 20px;
+      border-radius: 16px;
+      background: rgba(30, 41, 59, 0.82);
+      border: 1px solid rgba(148, 163, 184, 0.20);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .res-item.top-hit {
+      background: rgba(16, 185, 129, 0.18);
+      border: 1.5px solid rgba(52, 211, 153, 0.55);
+    }
+    .res-name {
+      font-size: 21px;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
+    .res-path {
+      margin-top: 4px;
+      font-size: 14px;
+      color: #CBD5E1;
+    }
+    .res-tag-off {
+      padding: 7px 15px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.22);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #FDE68A;
+      font-size: 14px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .res-tag-on {
+      padding: 7px 15px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.20);
+      color: #BAE6FD;
+      font-size: 14px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .omni-footer {
+      margin-top: 16px;
+      padding: 14px 20px;
+      border-radius: 14px;
+      background: rgba(56, 189, 248, 0.15);
+      color: #E0F2FE;
+      font-size: 18px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    /* =====================================================================
+       SCENE 4: 3-CARD GOOGLE-STYLE BENTO SUPERPOWERS (17.5s - 22.5s)
+       ===================================================================== */
+    #s4 { background: #FFFDF9; }
+    .s4-header {
+      position: absolute;
+      top: 62px;
+      left: 100px;
+      right: 100px;
+      text-align: center;
+    }
+    .s4-title {
+      margin-top: 16px;
+      font-size: 58px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      color: #0F172A;
+    }
+    .bento-grid {
+      position: absolute;
+      top: 258px;
+      left: 100px;
+      right: 100px;
+      height: 694px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 32px;
+    }
+    .bento-card {
+      border-radius: 32px;
+      padding: 42px 38px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 2px solid rgba(15, 23, 42, 0.09);
+      box-shadow: 0 26px 60px rgba(15, 23, 42, 0.07);
+    }
+    .bc-1 { background: linear-gradient(160deg, #ECFEFF 0%, #D1FAE5 100%); }
+    .bc-2 { background: linear-gradient(160deg, #F5F3FF 0%, #EDE9FE 100%); }
+    .bc-3 { background: linear-gradient(160deg, #FFF7ED 0%, #FFEDD5 100%); }
+    .bc-icon-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 82px;
+      height: 82px;
+      border-radius: 24px;
+      background: #FFFFFF;
+      box-shadow: 0 12px 26px rgba(15, 23, 42, 0.08);
+      font-size: 40px;
+    }
+    .bc-stat {
+      margin-top: 28px;
+      font-size: 58px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      color: #0F172A;
+    }
+    .bc-heading {
+      margin-top: 12px;
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #0F172A;
+      line-height: 1.15;
+    }
+    .bc-desc {
+      margin-top: 16px;
+      font-size: 26px;
+      font-weight: 600;
+      line-height: 1.38;
+      color: #1E293B;
+    }
+    .bc-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 24px;
+    }
+    .bc-tag {
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.90);
+      font-size: 16px;
+      font-weight: 800;
+      color: #0F172A;
+    }
+
+    /* =====================================================================
+       SCENE 5: 5 DESIGN LANGUAGES x DARK & LIGHT (22.5s - 30.5s)
+       ===================================================================== */
+    #s5 { background: #0B101B; }
+    .s5-bg-layer {
+      position: absolute;
+      inset: 0;
+    }
+    .s5-top {
+      position: absolute;
+      top: 44px;
+      left: 96px;
+      right: 96px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+    .s5-headline {
+      font-size: 46px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+    }
+    .s5-theme-badge {
+      padding: 12px 28px;
+      border-radius: 999px;
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18);
+    }
+    .s5-frame-stage {
+      position: absolute;
+      top: 132px;
+      left: 267px;
+      width: 1386px;
+      height: 852px;
+      perspective: 1800px;
+      z-index: 8;
+    }
+    .s5-mac-window {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 42px 95px rgba(0, 0, 0, 0.45);
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      background: #0F172A;
+    }
+    .theme-slide {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+    }
+    .theme-slide img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center center;
+      display: block;
+    }
+    .s5-bottom-pills {
+      position: absolute;
+      bottom: 24px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      z-index: 12;
+    }
+    .t-dot-pill {
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 17px;
+      font-weight: 700;
+      background: rgba(15, 23, 42, 0.85);
+      color: #E2E8F0;
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+    }
+    .t-dot-pill.active-t {
+      background: #10B981;
+      color: #022C22;
+      border-color: #34D399;
+      font-weight: 800;
+    }
+
+    /* =====================================================================
+       SCENE 6: NATIVE SWIFT EFFICIENCY & 1-CLICK OTA UPDATES (30.5s - 35.5s)
+       ===================================================================== */
+    #s6 { color: #F8FAFC; }
+    .s6-header {
+      position: absolute;
+      top: 60px;
+      left: 100px;
+      right: 100px;
+      text-align: center;
+    }
+    .s6-title {
+      margin-top: 16px;
+      font-size: 56px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      color: #FFFFFF;
+    }
+    .s6-grid {
+      position: absolute;
+      top: 254px;
+      left: 100px;
+      right: 100px;
+      height: 682px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 40px;
+      align-items: center;
+    }
+    .perf-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .perf-card {
+      padding: 28px 34px;
+      border-radius: 24px;
+      background: rgba(30, 41, 59, 0.78);
+      border: 1.5px solid rgba(148, 163, 184, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.35);
+    }
+    .perf-num {
+      font-size: 56px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      background: linear-gradient(135deg, #34D399 0%, #38BDF8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .perf-label-title {
+      font-size: 26px;
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+    .perf-label-sub {
+      margin-top: 4px;
+      font-size: 18px;
+      color: #CBD5E1;
+    }
+
+    /* OTA Updater Card */
+    .ota-card {
+      padding: 40px;
+      border-radius: 30px;
+      background: linear-gradient(160deg, #111827 0%, #1E293B 100%);
+      border: 2px solid rgba(52, 211, 153, 0.48);
+      box-shadow: 0 34px 80px rgba(0, 0, 0, 0.55), 0 0 60px rgba(16, 185, 129, 0.16);
+    }
+    .ota-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      color: #6EE7B7;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .ota-heading {
+      margin-top: 20px;
+      font-size: 40px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+    }
+    .ota-sub {
+      margin-top: 10px;
+      font-size: 22px;
+      line-height: 1.42;
+      color: #E2E8F0;
+    }
+    .ota-progress-wrap {
+      margin-top: 28px;
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.80);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+    }
+    .ota-prog-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 17px;
+      font-weight: 700;
+      color: #F1F5F9;
+      margin-bottom: 10px;
+    }
+    .ota-bar-bg {
+      height: 12px;
+      border-radius: 999px;
+      background: #1E293B;
+      overflow: hidden;
+    }
+    .ota-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10B981 0%, #38BDF8 100%);
+    }
+    .ota-btn-row {
+      margin-top: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .ota-btn {
+      flex: 1;
+      padding: 18px 28px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #34D399 0%, #10B981 100%);
+      color: #022C22;
+      font-size: 22px;
+      font-weight: 900;
+      text-align: center;
+      box-shadow: 0 14px 30px rgba(16, 185, 129, 0.32);
+    }
+
+    /* =====================================================================
+       SCENE 7: FINALE & NEOMYTH.AI END SLATE (35.5s - 40.0s)
+       ===================================================================== */
+    #s7 { background: #F8FAFC; }
+    .s7-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      z-index: 5;
+    }
+    .s7-logo {
+      width: 184px;
+      height: 184px;
+      filter: drop-shadow(0 26px 48px rgba(16, 185, 129, 0.30)) drop-shadow(0 10px 20px rgba(15, 23, 42, 0.16));
+    }
+    .s7-logo img { width: 100%; height: 100%; display: block; }
+    .s7-wordmark {
+      margin-top: 26px;
+      font-size: 98px;
+      font-weight: 900;
+      letter-spacing: -0.045em;
+      color: #0F172A;
+      line-height: 1;
+    }
+    .s7-tagline {
+      margin-top: 16px;
+      font-size: 32px;
+      font-weight: 600;
+      color: #334155;
+      letter-spacing: -0.01em;
+    }
+    .s7-cta {
+      margin-top: 36px;
+      padding: 20px 42px;
+      border-radius: 999px;
+      background: #0F172A;
+      color: #FFFFFF;
+      font-size: 26px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 22px 50px rgba(15, 23, 42, 0.22);
+    }
+    .s7-cta-url {
+      color: #34D399;
+    }
+    .s7-specs {
+      margin-top: 18px;
+      font-size: 20px;
+      font-weight: 700;
+      color: #334155;
+      letter-spacing: 0.01em;
+    }
+    .s7-neomyth {
+      margin-top: 40px;
+      padding: 14px 32px;
+      border-radius: 999px;
+      background: #111827;
+      border: 1.5px solid #334155;
+      box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16);
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .s7-neomyth span {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.15em;
+      color: #CBD5E1;
+    }
+    .s7-neomyth img {
+      height: 32px;
+      width: auto;
+      display: block;
+    }
+
+    /* =====================================================================
+       GLOBAL VECTOR MACOS CURSOR & CLICK RIPPLE
+       ===================================================================== */
+    #mac-cursor {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 42px;
+      height: 42px;
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0;
+      visibility: hidden;
+    }
+    #cursor-ripple {
+      position: absolute;
+      top: -18px;
+      left: -18px;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 3px solid #10B981;
+      background: rgba(16, 185, 129, 0.24);
+      opacity: 0;
+      transform: scale(0.3);
+    }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="40" data-width="1920" data-height="1080" data-fps="30">
+    <div id="stage" class="clip stage-clip" data-start="0" data-duration="40" data-track-index="1" data-track-kind="graphics">
+
+      <!-- ===============================================================
+           SCENE 1: COVER HOOK & COLUMN BREAKOUT (0.00s - 5.00s)
+           =============================================================== -->
+      <section id="s1" class="scene">
+        <div class="grid-light"></div>
+
+        <div id="s1-hook-group">
+          <div class="s1-top">
+            <div class="eyebrow-pill eyebrow-light">✦ Canopy v2.1 for macOS</div>
+            <h1 class="s1-hook-title">Lost in <span>tiny folder boxes?</span></h1>
+          </div>
+
+          <div class="s1-boxes-wrap" data-layout-ignore>
+            <!-- Cramped Window 1 -->
+            <div id="cw1" class="cramped-win" style="left: 90px; top: 30px; transform: rotate(-2.5deg);">
+              <div class="cw-bar">
+                <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+                <span class="cw-path mono">/Volumes/Studio_RAID/Films/2026_Prod/Day_04/Cam_A/...</span>
+              </div>
+              <div class="cw-cols">
+                <div class="cw-col">
+                  <div class="cw-row">📁 2024_Archive <span>›</span></div>
+                  <div class="cw-row">📁 2025_Commercials <span>›</span></div>
+                  <div class="cw-row sel">📁 2026_Feature <span>›</span></div>
+                  <div class="cw-row">📁 Shared_Assets <span>›</span></div>
+                </div>
+                <div class="cw-col">
+                  <div class="cw-row">📁 00_Preprod <span>›</span></div>
+                  <div class="cw-row sel">📁 01_RAW_Rushes <span>›</span></div>
+                  <div class="cw-row">📁 02_Proxies <span>›</span></div>
+                  <div class="cw-row">📁 03_Audio_Sync <span>›</span></div>
+                </div>
+                <div class="cw-col">
+                  <div class="cw-row sel">📁 Shoot_Day_04 <span>›</span></div>
+                  <div class="cw-row">📁 Shoot_Day_05 <span>›</span></div>
+                  <div class="cw-row">📄 Cam_Report.pdf</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cramped Window 2 -->
+            <div id="cw2" class="cramped-win" style="left: 240px; top: 96px; transform: rotate(1.8deg);">
+              <div class="cw-bar">
+                <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+                <span class="cw-path mono">/CloudStorage/StudioDrive/VFX_Pulls/Shot_040/Plates/...</span>
+              </div>
+              <div class="cw-cols">
+                <div class="cw-col">
+                  <div class="cw-row sel">📁 VFX_Pulls <span>›</span></div>
+                  <div class="cw-row">📁 Color_LUTs <span>›</span></div>
+                  <div class="cw-row">📁 Sound_Stems <span>›</span></div>
+                </div>
+                <div class="cw-col">
+                  <div class="cw-row">📁 Shot_010 <span>›</span></div>
+                  <div class="cw-row">📁 Shot_020 <span>›</span></div>
+                  <div class="cw-row sel">📁 Shot_040_EXR <span>›</span></div>
+                </div>
+                <div class="cw-col">
+                  <div class="cw-row">⏳ Plate_v01.exr</div>
+                  <div class="cw-row sel">⏳ Plate_v02.exr</div>
+                  <div class="cw-row">⏳ Comp_Pre.mov</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cramped Window 3 -->
+            <div id="cw3" class="cramped-win" style="left: 390px; top: 162px; transform: rotate(-1.1deg);">
+              <div class="cw-bar">
+                <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+                <span class="cw-path mono">Where was that anamorphic take? (Drive Unplugged...)</span>
+              </div>
+              <div class="cw-cols">
+                <div class="cw-col">
+                  <div class="cw-row sel">📁 Sound_Design <span>›</span></div>
+                  <div class="cw-row">📁 Foley_Sessions <span>›</span></div>
+                  <div class="cw-row">📁 Mix_Stems <span>›</span></div>
+                </div>
+                <div class="cw-col">
+                  <div class="cw-row sel">📁 Harbor_Scene <span>›</span></div>
+                  <div class="cw-row">📁 Alley_Chase <span>›</span></div>
+                </div>
+                <div class="cw-col">
+                  <div class="cw-row sel">🎵 Waves_48k.wav</div>
+                  <div class="cw-row">🎵 Ambience.wav</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hero Brand Reveal -->
+        <div id="s1-reveal" class="s1-reveal">
+          <div id="s1-icon" class="s1-icon-box"></div>
+          <div id="s1-meet" class="s1-meet">Meet <span>Canopy.</span></div>
+          <div id="s1-sub" class="s1-sub">Every drive &amp; cloud folder — mapped on one infinite canvas.</div>
+          <div class="s1-pills">
+            <div id="s1-p1" class="g-pill">🧭 Infinite 2D Canvas</div>
+            <div id="s1-p2" class="g-pill">⚡ Offline Drive Vault</div>
+            <div id="s1-p3" class="g-pill">🎨 5 Themes × Dark &amp; Light</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SCENE 2: INFINITE SPATIAL CANVAS & 90° METRO WIRES (5.00s - 11.50s)
+           =============================================================== -->
+      <section id="s2" class="scene">
+        <div class="grid-dark"></div>
+        <div class="s2-header">
+          <div>
+            <div class="eyebrow-pill eyebrow-dark">✦ 90° Metro Circuit Traces</div>
+            <h2 class="s2-title">Unfurl folders side-by-side. Follow every trace.</h2>
+          </div>
+          <div class="eyebrow-pill eyebrow-dark mono" data-layout-ignore>HORIZON FEATURE FILM</div>
+        </div>
+
+        <div class="s2-board-persp" data-layout-ignore>
+          <div id="s2-board" class="s2-board">
+            <svg class="s2-wires" viewBox="0 0 1728 794" fill="none">
+              <path id="wire1" d="M 526 188 L 578 188 L 578 126 L 630 126" stroke="#10B981" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="280" stroke-dashoffset="280" />
+              <circle id="w1-dot" cx="630" cy="126" r="6" fill="#34D399" opacity="0" />
+
+              <path id="wire2" d="M 526 282 L 572 282 L 572 506 L 630 506" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="440" stroke-dashoffset="440" />
+              <circle id="w2-dot" cx="630" cy="506" r="6" fill="#38BDF8" opacity="0" />
+
+              <path id="wire3" d="M 1046 284 L 1098 284 L 1098 156 L 1150 156" stroke="#A855F7" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="340" stroke-dashoffset="340" />
+              <circle id="w3-dot" cx="1150" cy="156" r="6" fill="#C084FC" opacity="0" />
+            </svg>
+
+            <!-- Node 1 -->
+            <div id="node1" class="f-node" style="left: 110px; top: 70px;">
+              <div class="fn-head">
+                <div class="fn-title">🎬 Horizon_Feature_Film</div>
+                <div class="fn-badge">Samsung T9 4TB</div>
+              </div>
+              <div class="spectrum-bar">
+                <div class="sp-seg" style="width: 52%; background: #10B981;"></div>
+                <div class="sp-seg" style="width: 24%; background: #38BDF8;"></div>
+                <div class="sp-seg" style="width: 14%; background: #F59E0B;"></div>
+                <div class="sp-seg" style="width: 10%; background: #A855F7;"></div>
+              </div>
+              <div class="fn-chips">
+                <span class="fn-chip on">All 5</span>
+                <span class="fn-chip">Folders</span>
+                <span class="fn-chip">Media</span>
+                <span class="fn-chip">Docs</span>
+              </div>
+              <div class="fn-rows">
+                <div id="n1-r1" class="fn-row active-em"><span>📁 01_RAW_Footage</span><span class="fn-meta mono">1.8 TB ›</span></div>
+                <div class="fn-row"><span>📁 02_Editorial_Cuts</span><span class="fn-meta mono">84 GB ›</span></div>
+                <div id="n1-r3" class="fn-row"><span>📁 03_Sound_Design</span><span class="fn-meta mono">46 GB ›</span></div>
+                <div class="fn-row"><span>📁 04_Color_VFX_Pulls</span><span class="fn-meta mono">312 GB ›</span></div>
+                <div class="fn-row"><span>📄 Production_Bible_v4.pdf</span><span class="fn-meta mono">14 MB</span></div>
+              </div>
+            </div>
+
+            <!-- Node 2 -->
+            <div id="node2" class="f-node" style="left: 630px; top: 56px;">
+              <div class="fn-head">
+                <div class="fn-title">🎥 01_RAW_Footage</div>
+                <div class="fn-badge">6K ProRes</div>
+              </div>
+              <div class="spectrum-bar">
+                <div class="sp-seg" style="width: 82%; background: #10B981;"></div>
+                <div class="sp-seg" style="width: 18%; background: #F59E0B;"></div>
+              </div>
+              <div class="fn-chips">
+                <span class="fn-chip">All</span>
+                <span class="fn-chip on">Media 4</span>
+                <span class="fn-chip">Audio</span>
+              </div>
+              <div class="fn-rows">
+                <div class="fn-row"><span>🎞️ A001_Harbor_Dawn_6K.mov</span><span class="fn-meta mono">18.4 GB</span></div>
+                <div class="fn-row"><span>🎞️ A002_Steadicam_Alley.mov</span><span class="fn-meta mono">12.1 GB</span></div>
+                <div id="n2-r3" class="fn-row"><span>📁 Scene_04_Selects</span><span class="fn-meta mono">14 items ›</span></div>
+                <div class="fn-row"><span>🎨 Show_LUT_65mm.cube</span><span class="fn-meta mono">1.4 MB</span></div>
+              </div>
+            </div>
+
+            <!-- Node 3 -->
+            <div id="node3" class="f-node" style="left: 630px; top: 446px;">
+              <div class="fn-head">
+                <div class="fn-title">🎧 03_Sound_Design</div>
+                <div class="fn-badge" style="background: rgba(56,189,248,0.20); color:#7DD3FC;">48 kHz WAV</div>
+              </div>
+              <div class="spectrum-bar">
+                <div class="sp-seg" style="width: 90%; background: #38BDF8;"></div>
+                <div class="sp-seg" style="width: 10%; background: #A855F7;"></div>
+              </div>
+              <div class="fn-rows">
+                <div class="fn-row"><span>🔊 Foley_Harbor_Waves_24b.wav</span><span class="fn-meta mono">184 MB</span></div>
+                <div class="fn-row"><span>🎼 Score_Main_Stem_120bpm.wav</span><span class="fn-meta mono">310 MB</span></div>
+                <div class="fn-row"><span>🎙️ ADR_Hero_Bridge_Take3.wav</span><span class="fn-meta mono">62 MB</span></div>
+              </div>
+            </div>
+
+            <!-- Node 4 -->
+            <div id="node4" class="f-node" style="left: 1150px; top: 76px; width: 440px;">
+              <div class="fn-head">
+                <div class="fn-title">✨ Scene_04_Selects</div>
+                <div class="fn-badge" style="background: rgba(168,85,247,0.22); color:#D8B4FE;">Circle Takes</div>
+              </div>
+              <div class="spectrum-bar">
+                <div class="sp-seg" style="width: 100%; background: #A855F7;"></div>
+              </div>
+              <div class="fn-rows">
+                <div class="fn-row active-vi"><span>⭐ Sc04_Tk03_CloseUp_Hero.mov</span><span class="fn-meta mono">6.2 GB</span></div>
+                <div class="fn-row"><span>⭐ Sc04_Tk05_Wide_Crane.mov</span><span class="fn-meta mono">9.8 GB</span></div>
+                <div class="fn-row"><span>🖼️ Sc04_Lighting_Ref_Stills.png</span><span class="fn-meta mono">24 MB</span></div>
+              </div>
+            </div>
+
+            <!-- Spatial Sticky Note -->
+            <div id="sticky1" class="sticky-note" style="left: 1185px; top: 444px;">
+              <div class="sn-top"><span>📌 SPATIAL STICKY NOTE</span><span class="mono">⌥⌘N</span></div>
+              <div class="sn-body">
+                ✓ Harbor Dawn grade locked<br/>
+                ✓ 48 kHz foley stems synced
+              </div>
+            </div>
+
+            <!-- Floating Bottom Spatial HUD Dock -->
+            <div id="s2-dock" class="hud-dock">
+              <span>🔍 100%</span>
+              <span>·</span>
+              <span class="hud-pill-active">⮑ 90° Metro Wires</span>
+              <span>·</span>
+              <span>📌 Sticky Notes</span>
+              <span>·</span>
+              <span>✨ Auto-Tidy</span>
+              <span>·</span>
+              <span>🧺 Drop Basket (4)</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SCENE 3: OFFLINE DRIVE VAULT & CMD+K SEARCH (11.50s - 17.50s)
+           =============================================================== -->
+      <section id="s3" class="scene">
+        <div class="grid-light"></div>
+        <div class="s3-header">
+          <div class="eyebrow-pill eyebrow-light">⚡ SQLite FTS5 Offline Drive Vault</div>
+          <h2 class="s3-title">Hard drive unplugged? Still 100% searchable.</h2>
+        </div>
+
+        <div class="s3-layout" data-layout-ignore>
+          <div id="s3-drives" class="drives-panel">
+            <div>
+              <div class="dp-label">Drives &amp; Offline Vaults</div>
+
+              <div id="lacie-card" class="drive-card offline-highlight">
+                <div class="dc-top">
+                  <div class="dc-name">🗄️ LaCie 8TB RAID</div>
+                  <div class="dc-status-off">● OFFLINE VAULT</div>
+                </div>
+                <div style="font-size: 15px; font-weight: 700; color: #92400E;">
+                  Physically unplugged · Full file tree cached locally
+                </div>
+                <div class="gauge-track">
+                  <div class="gauge-fill" style="width: 82%; background: #D97706;"></div>
+                </div>
+                <div class="mono" style="font-size: 13px; font-weight: 700; color: #78350F;">
+                  142,800 entries indexed · 6.5 TB / 8.0 TB
+                </div>
+              </div>
+
+              <div class="drive-card">
+                <div class="dc-top">
+                  <div class="dc-name">⚡ Samsung T9 4TB</div>
+                  <div class="dc-status-on">● MOUNTED</div>
+                </div>
+                <div class="gauge-track">
+                  <div class="gauge-fill" style="width: 64%; background: #10B981;"></div>
+                </div>
+                <div class="mono" style="font-size: 13px; color: #475569;">2.5 TB / 4.0 TB · USB 3.2 Gen2</div>
+              </div>
+
+              <div class="drive-card" style="margin-bottom: 0;">
+                <div class="dc-top">
+                  <div class="dc-name">☁️ Studio Cloud Drive</div>
+                  <div class="dc-status-on" style="background:#E0F2FE; color:#0369A1;">🛡️ 0 B SHIELD</div>
+                </div>
+                <div class="mono" style="font-size: 13px; color: #475569;">Stub-safe browsing · Zero auto-hydration</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="s3-omni" class="omni-card">
+            <div class="omni-input-bar">
+              <div class="omni-typed-wrap">
+                <span style="color:#38BDF8;">🔍</span>
+                <span id="typed-query" class="mono"></span><span class="caret"></span>
+              </div>
+              <div class="omni-right-badges">
+                <span id="fts-badge" class="fts-speed mono" style="opacity:0;">⚡ 0.8 ms FTS5</span>
+                <span class="kbd-key mono">⌘K</span>
+              </div>
+            </div>
+
+            <div class="omni-results">
+              <div id="res1" class="res-item top-hit">
+                <div>
+                  <div class="res-name">🎬 A014_Anamorphic_Flare_Test_6K.mov</div>
+                  <div class="res-path mono">/Volumes/LaCie_8TB_RAID/Camera_Tests/65mm_Prime/ · 4.2 GB</div>
+                </div>
+                <span class="res-tag-off">🗄️ LaCie 8TB · OFFLINE</span>
+              </div>
+
+              <div id="res2" class="res-item">
+                <div>
+                  <div class="res-name">🎬 B009_Night_Rain_Anamorphic_2x.mov</div>
+                  <div class="res-path mono">/Volumes/LaCie_8TB_RAID/Shoot_Day_09/B_Cam/ · 2.8 GB</div>
+                </div>
+                <span class="res-tag-off">🗄️ LaCie 8TB · OFFLINE</span>
+              </div>
+
+              <div id="res3" class="res-item">
+                <div>
+                  <div class="res-name">📄 Anamorphic_Framing_Chart_239.pdf</div>
+                  <div class="res-path mono">/Volumes/Samsung_T9/Horizon_Feature_Film/00_Prep/ · 18.4 MB</div>
+                </div>
+                <span class="res-tag-on">⚡ Samsung T9 · LIVE</span>
+              </div>
+
+              <div id="res4" class="res-item">
+                <div>
+                  <div class="res-name">🎨 Anamorphic_ShowLUT_Rec709.cube</div>
+                  <div class="res-path mono">/Users/studio/Color_Pipeline/Master_LUTs/ · 1.2 MB</div>
+                </div>
+                <span class="res-tag-on">💻 Creator Mac · LIVE</span>
+              </div>
+            </div>
+
+            <div id="s3-foot" class="omni-footer">
+              ✦ Instant path lookup across every unplugged SSD &amp; archive RAID.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SCENE 4: 3-CARD GOOGLE-STYLE BENTO SUPERPOWERS (17.50s - 22.50s)
+           =============================================================== -->
+      <section id="s4" class="scene">
+        <div class="grid-light"></div>
+        <div class="s4-header">
+          <div class="eyebrow-pill eyebrow-light">✦ Built For Creative Pipelines</div>
+          <h2 class="s4-title">Smart with cloud drives. Effortless with pro apps.</h2>
+        </div>
+
+        <div class="bento-grid">
+          <div id="bc1" class="bento-card bc-1">
+            <div>
+              <div class="bc-icon-pill">🛡️</div>
+              <div class="bc-stat">0 Bytes</div>
+              <div class="bc-heading">Cloud Stub Shield</div>
+              <div class="bc-desc">Browse Google Drive &amp; iCloud with zero accidental downloads.</div>
+            </div>
+            <div class="bc-tags" data-layout-ignore>
+              <span class="bc-tag">Google Drive</span>
+              <span class="bc-tag">OneDrive</span>
+              <span class="bc-tag">iCloud</span>
+            </div>
+          </div>
+
+          <div id="bc2" class="bento-card bc-2">
+            <div>
+              <div class="bc-icon-pill">🧺</div>
+              <div class="bc-stat">SHA-256</div>
+              <div class="bc-heading">Drop Basket &amp; Diff</div>
+              <div class="bc-desc">Shelf files across drives &amp; verify exact backup folders.</div>
+            </div>
+            <div class="bc-tags" data-layout-ignore>
+              <span class="bc-tag">Multi-Drive Shelf</span>
+              <span class="bc-tag">Hash Compare</span>
+            </div>
+          </div>
+
+          <div id="bc3" class="bento-card bc-3">
+            <div>
+              <div class="bc-icon-pill">🎬</div>
+              <div class="bc-stat">⌘ + Drag</div>
+              <div class="bc-heading">Pro App Handoff</div>
+              <div class="bc-desc">Drag selects straight into Premiere, DaVinci &amp; Logic.</div>
+            </div>
+            <div class="bc-tags" data-layout-ignore>
+              <span class="bc-tag">Premiere Pro</span>
+              <span class="bc-tag">DaVinci Resolve</span>
+              <span class="bc-tag">Finder Tags</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SCENE 5: 5 DESIGN LANGUAGES x DARK & LIGHT (22.50s - 30.50s)
+           =============================================================== -->
+      <section id="s5" class="scene">
+        <div id="s5-bg" class="s5-bg-layer" style="background: #0B101B;"></div>
+
+        <div class="s5-top">
+          <div id="s5-head-text" class="s5-headline" style="color: #FFFFFF;">
+            5 Design Languages · Dark &amp; Light
+          </div>
+          <div id="s5-active-badge" class="s5-theme-badge" style="background:#34D399; color:#022C22;">
+            01 / Canopy Aurora · Dark
+          </div>
+        </div>
+
+        <div class="s5-frame-stage" data-layout-ignore>
+          <div id="s5-win" class="s5-mac-window">
+            <div id="ts1" class="theme-slide" style="opacity:1;">
+              <img src="assets/hero-aurora-dark.png" alt="Canopy Aurora Dark" />
+            </div>
+            <div id="ts2" class="theme-slide">
+              <img src="assets/theme-frosted-glass.png" alt="Frosted Glassmorphism" />
+            </div>
+            <div id="ts3" class="theme-slide">
+              <img src="assets/theme-neobrutalism.png" alt="Neo-Brutalism Light" />
+            </div>
+            <div id="ts4" class="theme-slide">
+              <img src="assets/theme-editorial-bento.png" alt="Editorial Bento Light" />
+            </div>
+          </div>
+        </div>
+
+        <div class="s5-bottom-pills" data-layout-ignore>
+          <div id="tp1" class="t-dot-pill active-t">Canopy Aurora</div>
+          <div id="tp2" class="t-dot-pill">Frosted Glass + Custom Wallpapers</div>
+          <div id="tp3" class="t-dot-pill">Neo-Brutalism</div>
+          <div id="tp4" class="t-dot-pill">Editorial Bento</div>
+          <div class="t-dot-pill">+ Cinema Console · 10 Variants</div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SCENE 6: NATIVE SWIFT PERFORMANCE & 1-CLICK OTA (30.50s - 35.50s)
+           =============================================================== -->
+      <section id="s6" class="scene">
+        <div class="grid-dark"></div>
+        <div class="s6-header">
+          <div class="eyebrow-pill eyebrow-dark">⚡ Native Swift + WKWebView · Zero Electron</div>
+          <h2 class="s6-title">Feather-light on battery. Updates in one click.</h2>
+        </div>
+
+        <div class="s6-grid" data-layout-ignore>
+          <div class="perf-stack">
+            <div id="pf1" class="perf-card">
+              <div>
+                <div class="perf-label-title">Steady-State Idle CPU</div>
+                <div class="perf-label-sub">Full macOS App Nap &amp; timer suspension</div>
+              </div>
+              <div class="perf-num mono">0.0%</div>
+            </div>
+
+            <div id="pf2" class="perf-card">
+              <div>
+                <div class="perf-label-title">Tiny Memory Footprint</div>
+                <div class="perf-label-sub">10× lighter than Electron file managers</div>
+              </div>
+              <div class="perf-num mono">~85 MB</div>
+            </div>
+
+            <div id="pf3" class="perf-card">
+              <div>
+                <div class="perf-label-title">Universal macOS App</div>
+                <div class="perf-label-sub">Native Apple Silicon &amp; Intel binary</div>
+              </div>
+              <div class="perf-num mono">1.7 MB</div>
+            </div>
+          </div>
+
+          <div id="ota-box" class="ota-card">
+            <div class="ota-badge">🔔 In-App GitHub Updater</div>
+            <div class="ota-heading">Canopy Update Ready</div>
+            <div class="ota-sub">Instant notifications when new releases drop — install &amp; relaunch in one click.</div>
+
+            <div class="ota-progress-wrap">
+              <div class="ota-prog-top">
+                <span id="ota-status-txt">Ready to install latest release</span>
+                <span id="ota-pct-txt" class="mono">v2.1.0 → Latest</span>
+              </div>
+              <div class="ota-bar-bg">
+                <div id="ota-bar-fill" class="ota-bar-fill"></div>
+              </div>
+            </div>
+
+            <div class="ota-btn-row">
+              <div id="ota-btn" class="ota-btn">⚡ Update &amp; Restart</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SCENE 7: FINALE & NEOMYTH.AI END SLATE (35.50s - 40.00s)
+           =============================================================== -->
+      <section id="s7" class="scene">
+        <div class="grid-light"></div>
+        <div class="s7-center">
+          <div id="s7-logo" class="s7-logo">
+            <img src="assets/icon_1024.png" alt="Canopy" />
+          </div>
+          <div id="s7-wordmark" class="s7-wordmark">Canopy</div>
+          <div id="s7-tagline" class="s7-tagline">Your spatial file workspace &amp; offline drive vault for macOS.</div>
+
+          <div id="s7-cta" class="s7-cta">
+            <span>↓ Free &amp; Open Source</span>
+            <span>·</span>
+            <span class="s7-cta-url mono">github.com/neomyth-ai/canopy</span>
+          </div>
+          <div id="s7-specs" class="s7-specs">macOS 13+ · Universal Apple Silicon &amp; Intel · MIT License</div>
+
+          <div id="s7-neomyth" class="s7-neomyth">
+            <span>CREATED BY</span>
+            <img src="assets/neomyth_dark.png" alt="NeoMyth.ai" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Global Animated Vector macOS Pointer + Click Ripple -->
+      <div id="mac-cursor" data-layout-ignore>
+        <div id="cursor-ripple"></div>
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+          <path d="M5 3L29 16.5L17.5 19.8L12.5 31L5 3Z" fill="#0F172A" stroke="#FFFFFF" stroke-width="2.6" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+
+    // Set initial deterministic Frame 0 states IMMEDIATELY via gsap.set (outside paused timeline)
+    gsap.set('#s1', { autoAlpha: 1 });
+    gsap.set(['#s2', '#s3', '#s4', '#s5', '#s6', '#s7'], { autoAlpha: 0 });
+    gsap.set('#s1-reveal', { autoAlpha: 0 });
+    gsap.set(['#s1-icon', '#s1-meet', '#s1-sub', '#s1-p1', '#s1-p2', '#s1-p3'], { y: 34, autoAlpha: 0 });
+    gsap.set('#mac-cursor', { x: 1280, y: 760, autoAlpha: 0, scale: 1 });
+
+    const allImgs = Array.from(document.querySelectorAll('img'));
+    Promise.all(allImgs.map(img => img.decode ? img.decode().catch(() => null) : Promise.resolve())).then(() => {
+      const tl = gsap.timeline({ paused: true });
+
+      function cursorClick(t) {
+        tl.to('#mac-cursor', { scale: 0.84, duration: 0.08, ease: 'power2.in' }, t);
+        tl.to('#mac-cursor', { scale: 1.0, duration: 0.16, ease: 'back.out(2)' }, t + 0.08);
+        tl.fromTo('#cursor-ripple',
+          { opacity: 0.95, scale: 0.25 },
+          { opacity: 0, scale: 1.75, duration: 0.42, ease: 'power2.out' },
+          t
+        );
+      }
+
+      // ===================================================================
+      // SCENE 1: COVER HOOK & COLUMN BREAKOUT (0.00s - 5.00s)
+      // Hold readable cover hook 0.00s - 1.65s, click at 1.65s, burst at 1.70s!
+      // ===================================================================
+      tl.to('#cw1', { x: -12, y: -6, rotation: -3.5, duration: 1.5, ease: 'sine.inOut' }, 0.05);
+      tl.to('#cw2', { x: 8, y: -4, rotation: 2.4, duration: 1.5, ease: 'sine.inOut' }, 0.05);
+      tl.to('#cw3', { x: 16, y: 8, rotation: -1.8, duration: 1.5, ease: 'sine.inOut' }, 0.05);
+
+      tl.to('#mac-cursor', { autoAlpha: 1, x: 960, y: 540, duration: 0.70, ease: 'power3.out' }, 0.85);
+      cursorClick(1.65);
+
+      tl.to('#cw1', { x: -720, y: -220, rotation: -22, scale: 0.72, autoAlpha: 0, duration: 0.50, ease: 'expo.inOut' }, 1.70);
+      tl.to('#cw2', { x: 60, y: -420, rotation: 14, scale: 0.72, autoAlpha: 0, duration: 0.50, ease: 'expo.inOut' }, 1.70);
+      tl.to('#cw3', { x: 740, y: 240, rotation: 20, scale: 0.72, autoAlpha: 0, duration: 0.50, ease: 'expo.inOut' }, 1.70);
+      tl.to('.s1-top', { y: -50, autoAlpha: 0, duration: 0.35, ease: 'power2.in' }, 1.70);
+      tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.22 }, 1.78);
+
+      // Bar 2 Downbeat (2.00s): Canopy Sail & "Meet Canopy." spring in!
+      tl.set('#s1-reveal', { autoAlpha: 1 }, 1.98);
+      tl.fromTo('#s1-icon',
+        { scale: 0.48, y: 36, autoAlpha: 0, rotation: -8 },
+        { scale: 1, y: 0, autoAlpha: 1, rotation: 0, duration: 0.58, ease: 'back.out(1.7)' },
+        2.00
+      );
+      tl.to('#s1-meet', { y: 0, autoAlpha: 1, duration: 0.50, ease: 'expo.out' }, 2.15);
+      tl.to('#s1-sub', { y: 0, autoAlpha: 1, duration: 0.45, ease: 'power3.out' }, 2.35);
+
+      // Beat-synced pills at 2.75s, 3.00s, 3.25s
+      tl.to('#s1-p1', { y: 0, autoAlpha: 1, duration: 0.42, ease: 'back.out(1.6)' }, 2.75);
+      tl.to('#s1-p2', { y: 0, autoAlpha: 1, duration: 0.42, ease: 'back.out(1.6)' }, 3.00);
+      tl.to('#s1-p3', { y: 0, autoAlpha: 1, duration: 0.42, ease: 'back.out(1.6)' }, 3.25);
+      tl.to('#s1-icon', { y: -8, duration: 1.4, ease: 'sine.inOut' }, 3.40);
+
+      // Clean non-overlapping beat cut at 5.00s with smooth dark backdrop match!
+      tl.to('#s1', { autoAlpha: 0, duration: 0.18, ease: 'power2.in' }, 4.82);
+      tl.to('#root', { backgroundColor: '#090D16', duration: 0.20, ease: 'power2.inOut' }, 4.82);
+
+      // ===================================================================
+      // SCENE 2: INFINITE SPATIAL CANVAS & 90° METRO WIRES (5.00s - 11.50s)
+      // ===================================================================
+      tl.set(['#node2', '#node3', '#node4', '#sticky1'], { autoAlpha: 0, scale: 0.88, y: 24 }, 4.95);
+      tl.set('#node1', { autoAlpha: 0, scale: 0.90, x: -30 }, 4.95);
+      tl.set('#s2-dock', { autoAlpha: 0, y: 30 }, 4.95);
+      tl.set('#s2-board', { rotationX: 4, rotationY: -3, scale: 0.98 }, 4.95);
+
+      tl.to('#s2', { autoAlpha: 1, duration: 0.22, ease: 'power2.out' }, 5.00);
+      tl.to('#node1', { autoAlpha: 1, scale: 1, x: 0, duration: 0.48, ease: 'back.out(1.4)' }, 5.12);
+      tl.to('#s2-dock', { autoAlpha: 1, y: 0, duration: 0.42, ease: 'expo.out' }, 5.25);
+
+      // Click 1 at 6.00s -> Wire 1 + Node 2
+      tl.set('#mac-cursor', { x: 300, y: 580 }, 5.40);
+      tl.to('#mac-cursor', { autoAlpha: 1, x: 404, y: 468, duration: 0.52, ease: 'power3.out' }, 5.45);
+      cursorClick(6.00);
+      tl.to('#wire1', { strokeDashoffset: 0, duration: 0.40, ease: 'power2.out' }, 6.05);
+      tl.to('#w1-dot', { opacity: 1, duration: 0.14 }, 6.36);
+      tl.to('#node2', { autoAlpha: 1, scale: 1, y: 0, duration: 0.46, ease: 'back.out(1.45)' }, 6.20);
+
+      // Click 2 at 7.25s -> Wire 2 + Node 3
+      tl.to('#mac-cursor', { x: 404, y: 565, duration: 0.50, ease: 'power2.inOut' }, 6.70);
+      cursorClick(7.25);
+      tl.to('#n1-r3', { backgroundColor: 'rgba(56, 189, 248, 0.22)', color: '#FFFFFF', duration: 0.2 }, 7.25);
+      tl.to('#wire2', { strokeDashoffset: 0, duration: 0.44, ease: 'power2.out' }, 7.30);
+      tl.to('#w2-dot', { opacity: 1, duration: 0.14 }, 7.66);
+      tl.to('#node3', { autoAlpha: 1, scale: 1, y: 0, duration: 0.46, ease: 'back.out(1.45)' }, 7.46);
+
+      // Click 3 at 8.50s -> Wire 3 + Node 4 (continuous 3D drift right through 11.32s — zero frozen frames!)
+      tl.to('#mac-cursor', { x: 917, y: 515, duration: 0.52, ease: 'power2.inOut' }, 7.90);
+      cursorClick(8.50);
+      tl.to('#n2-r3', { backgroundColor: 'rgba(168, 85, 247, 0.24)', color: '#FFFFFF', duration: 0.2 }, 8.50);
+      tl.to('#s2-board', { rotationX: 1.5, rotationY: 3.6, scale: 1.008, duration: 2.82, ease: 'sine.inOut' }, 8.50);
+      tl.to('#wire3', { strokeDashoffset: 0, duration: 0.40, ease: 'power2.out' }, 8.55);
+      tl.to('#w3-dot', { opacity: 1, duration: 0.14 }, 8.88);
+      tl.to('#node4', { autoAlpha: 1, scale: 1, y: 0, duration: 0.46, ease: 'back.out(1.45)' }, 8.70);
+
+      // Sticky Note snap at 9.25s + gentle alive float to cut
+      tl.fromTo('#sticky1',
+        { autoAlpha: 0, scale: 0.72, rotation: -8, y: 40 },
+        { autoAlpha: 1, scale: 1, rotation: -1.8, y: 0, duration: 0.50, ease: 'back.out(1.7)' },
+        9.25
+      );
+      tl.to('#sticky1', { y: -7, rotation: -0.9, duration: 1.55, ease: 'sine.inOut' }, 9.77);
+      tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.25 }, 9.40);
+      tl.to('#s2', { autoAlpha: 0, duration: 0.18, ease: 'power2.in' }, 11.32);
+      tl.to('#root', { backgroundColor: '#F4F7FB', duration: 0.20, ease: 'power2.inOut' }, 11.32);
+
+      // ===================================================================
+      // SCENE 3: OFFLINE DRIVE VAULT & CMD+K SEARCH (11.50s - 17.50s)
+      // ===================================================================
+      tl.set(['#s3-drives', '#s3-omni'], { y: 32, autoAlpha: 0 }, 11.45);
+      tl.set(['#res1', '#res2', '#res3', '#res4', '#s3-foot'], { y: 16, autoAlpha: 0 }, 11.45);
+      tl.set('#typed-query', { textContent: '' }, 11.45);
+      tl.set('#fts-badge', { autoAlpha: 0, scale: 0.8 }, 11.45);
+
+      tl.to('#s3', { autoAlpha: 1, duration: 0.22, ease: 'power2.out' }, 11.50);
+      tl.to('#s3-drives', { y: 0, autoAlpha: 1, duration: 0.46, ease: 'expo.out' }, 11.62);
+      tl.to('#s3-omni', { y: 0, autoAlpha: 1, duration: 0.46, ease: 'expo.out' }, 11.76);
+      tl.fromTo('#lacie-card', { scale: 0.96 }, { scale: 1.0, duration: 0.42, ease: 'back.out(2)' }, 12.15);
+
+      const word = 'anamorphic';
+      for (let i = 1; i <= word.length; i++) {
+        const slice = word.slice(0, i);
+        tl.set('#typed-query', { textContent: slice }, 12.45 + i * 0.11);
+      }
+
+      tl.to('#fts-badge', { autoAlpha: 1, scale: 1, duration: 0.28, ease: 'back.out(1.8)' }, 13.70);
+      tl.to('#res1', { y: 0, autoAlpha: 1, duration: 0.36, ease: 'expo.out' }, 13.75);
+      tl.to('#res2', { y: 0, autoAlpha: 1, duration: 0.36, ease: 'expo.out' }, 13.90);
+      tl.to('#res3', { y: 0, autoAlpha: 1, duration: 0.36, ease: 'expo.out' }, 14.05);
+      tl.to('#res4', { y: 0, autoAlpha: 1, duration: 0.36, ease: 'expo.out' }, 14.20);
+      tl.to('#s3-foot', { y: 0, autoAlpha: 1, duration: 0.42, ease: 'power2.out' }, 14.70);
+      // Continuous alive motion + caret blink through 17.32s (zero frozen frames!)
+      for (let bt = 13.80; bt < 17.20; bt += 0.50) {
+        tl.to('.caret', { opacity: 0.15, duration: 0.22, ease: 'sine.inOut' }, bt);
+        tl.to('.caret', { opacity: 1.00, duration: 0.22, ease: 'sine.inOut' }, bt + 0.25);
+      }
+      tl.to('#s3-omni', { y: -8, duration: 2.20, ease: 'sine.inOut' }, 15.10);
+      tl.to('#s3-drives', { y: -5, duration: 2.20, ease: 'sine.inOut' }, 15.10);
+      tl.to('#s3', { autoAlpha: 0, duration: 0.18, ease: 'power2.in' }, 17.32);
+      tl.to('#root', { backgroundColor: '#FFFDF9', duration: 0.20, ease: 'power2.inOut' }, 17.32);
+
+      // ===================================================================
+      // SCENE 4: 3-CARD GOOGLE BENTO SUPERPOWERS (17.50s - 22.50s)
+      // ===================================================================
+      tl.set(['#bc1', '#bc2', '#bc3'], { y: 52, scale: 0.93, autoAlpha: 0 }, 17.45);
+      tl.to('#s4', { autoAlpha: 1, duration: 0.22, ease: 'power2.out' }, 17.50);
+
+      tl.to('#bc1', { y: 0, scale: 1, autoAlpha: 1, duration: 0.50, ease: 'back.out(1.45)' }, 17.75);
+      tl.to('#bc2', { y: 0, scale: 1, autoAlpha: 1, duration: 0.50, ease: 'back.out(1.45)' }, 18.25);
+      tl.to('#bc3', { y: 0, scale: 1, autoAlpha: 1, duration: 0.50, ease: 'back.out(1.45)' }, 18.75);
+
+      tl.to('#bc1', { y: -10, duration: 1.8, ease: 'sine.inOut' }, 20.00);
+      tl.to('#bc2', { y: -10, duration: 1.8, ease: 'sine.inOut' }, 20.25);
+      tl.to('#bc3', { y: -10, duration: 1.8, ease: 'sine.inOut' }, 20.50);
+      tl.to('#s4', { autoAlpha: 0, duration: 0.18, ease: 'power2.in' }, 22.32);
+      tl.to('#root', { backgroundColor: '#0B101B', duration: 0.20, ease: 'power2.inOut' }, 22.32);
+
+      // ===================================================================
+      // SCENE 5: 5 DESIGN LANGUAGES x DARK & LIGHT (22.50s - 30.50s)
+      // ===================================================================
+      tl.set('#s5-win', { rotationX: 4, rotationY: -3, scale: 0.96 }, 22.45);
+      tl.set('#ts1', { autoAlpha: 1 }, 22.45);
+      tl.set(['#ts2', '#ts3', '#ts4'], { autoAlpha: 0 }, 22.45);
+
+      tl.to('#s5', { autoAlpha: 1, duration: 0.22, ease: 'power2.out' }, 22.50);
+      tl.to('#s5-win', { rotationX: 1.5, rotationY: 1.5, scale: 1.0, duration: 1.9, ease: 'power2.out' }, 22.50);
+
+      // 24.50s: Frosted Glassmorphism
+      tl.to('#ts2', { autoAlpha: 1, duration: 0.30, ease: 'power2.inOut' }, 24.50);
+      tl.to('#s5-bg', { backgroundColor: '#131C31', duration: 0.30 }, 24.50);
+      tl.set('#s5-active-badge', { textContent: '02 / Frosted Glass · Custom Wallpaper', backgroundColor: '#38BDF8', color: '#082F49' }, 24.50);
+      tl.set('#tp1', { className: 't-dot-pill' }, 24.50);
+      tl.set('#tp2', { className: 't-dot-pill active-t' }, 24.50);
+      tl.fromTo('#s5-win', { scale: 0.975, rotationY: 1.5 }, { scale: 1.0, rotationY: -2, duration: 1.9, ease: 'power2.out' }, 24.50);
+
+      // 26.50s: Neo-Brutalism Light
+      tl.to('#ts3', { autoAlpha: 1, duration: 0.30, ease: 'power2.inOut' }, 26.50);
+      tl.to('#s5-bg', { backgroundColor: '#FEF3C7', duration: 0.30 }, 26.50);
+      tl.to('#s5-head-text', { color: '#0F172A', duration: 0.25 }, 26.50);
+      tl.set('#s5-active-badge', { textContent: '03 / Neo-Brutalism · Bold Ink & Pop', backgroundColor: '#FACC15', color: '#0F172A' }, 26.50);
+      tl.set('#tp2', { className: 't-dot-pill' }, 26.50);
+      tl.set('#tp3', { className: 't-dot-pill active-t' }, 26.50);
+      tl.fromTo('#s5-win', { scale: 0.975, rotationY: -2 }, { scale: 1.0, rotationY: 2, duration: 1.9, ease: 'power2.out' }, 26.50);
+
+      // 28.50s: Editorial Bento (high-contrast dark text on warm tangerine!)
+      tl.to('#ts4', { autoAlpha: 1, duration: 0.30, ease: 'power2.inOut' }, 28.50);
+      tl.to('#s5-bg', { backgroundColor: '#F3F4F6', duration: 0.30 }, 28.50);
+      tl.set('#s5-active-badge', { textContent: '04 / Editorial Bento · Swiss Palette', backgroundColor: '#FB923C', color: '#0F172A' }, 28.50);
+      tl.set('#tp3', { className: 't-dot-pill' }, 28.50);
+      tl.set('#tp4', { className: 't-dot-pill active-t' }, 28.50);
+      tl.fromTo('#s5-win', { scale: 0.975, rotationY: 2 }, { scale: 1.0, rotationY: 0, rotationX: 0, duration: 1.9, ease: 'power2.out' }, 28.50);
+
+      tl.to('#s5', { autoAlpha: 0, duration: 0.18, ease: 'power2.in' }, 30.32);
+      tl.to('#root', { backgroundColor: '#090D16', duration: 0.20, ease: 'power2.inOut' }, 30.32);
+
+      // ===================================================================
+      // SCENE 6: NATIVE SWIFT PERFORMANCE & 1-CLICK OTA (30.50s - 35.50s)
+      // ===================================================================
+      tl.set(['#pf1', '#pf2', '#pf3'], { x: -36, autoAlpha: 0 }, 30.45);
+      tl.set('#ota-box', { x: 36, scale: 0.94, autoAlpha: 0 }, 30.45);
+      tl.set('#ota-bar-fill', { width: '0%' }, 30.45);
+
+      tl.to('#s6', { autoAlpha: 1, duration: 0.22, ease: 'power2.out' }, 30.50);
+      tl.to('#pf1', { x: 0, autoAlpha: 1, duration: 0.42, ease: 'expo.out' }, 30.65);
+      tl.to('#pf2', { x: 0, autoAlpha: 1, duration: 0.42, ease: 'expo.out' }, 30.85);
+      tl.to('#pf3', { x: 0, autoAlpha: 1, duration: 0.42, ease: 'expo.out' }, 31.05);
+      tl.to('#ota-box', { x: 0, scale: 1, autoAlpha: 1, duration: 0.50, ease: 'back.out(1.45)' }, 31.25);
+
+      tl.set('#mac-cursor', { x: 1580, y: 920 }, 31.95);
+      tl.to('#mac-cursor', { autoAlpha: 1, x: 1365, y: 785, duration: 0.65, ease: 'power3.out' }, 32.00);
+      cursorClick(32.75);
+
+      tl.set('#ota-status-txt', { textContent: 'Downloading & installing update...' }, 32.85);
+      tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.25 }, 33.10);
+      tl.to('#ota-bar-fill', { width: '100%', duration: 1.10, ease: 'power2.inOut' }, 32.85);
+      tl.set('#ota-status-txt', { textContent: '✓ Updated cleanly — Relaunching Canopy!' }, 34.00);
+      tl.set('#ota-pct-txt', { textContent: '100% READY' }, 34.00);
+      tl.set('#ota-btn', { textContent: '✓ Up to Date · Relaunched' }, 34.00);
+      tl.to('#ota-box', { y: -6, duration: 1.30, ease: 'sine.inOut' }, 34.02);
+
+      tl.to('#s6', { autoAlpha: 0, duration: 0.18, ease: 'power2.in' }, 35.32);
+      tl.to('#root', { backgroundColor: '#F8FAFC', duration: 0.20, ease: 'power2.inOut' }, 35.32);
+
+      // ===================================================================
+      // SCENE 7: FINALE & NEOMYTH.AI END SLATE (35.50s - 40.00s)
+      // ===================================================================
+      tl.set(['#s7-logo', '#s7-wordmark', '#s7-tagline', '#s7-cta', '#s7-specs', '#s7-neomyth'], { y: 28, autoAlpha: 0 }, 35.45);
+
+      tl.to('#s7', { autoAlpha: 1, duration: 0.22, ease: 'power2.out' }, 35.50);
+      tl.fromTo('#s7-logo',
+        { scale: 0.52, y: 32, autoAlpha: 0 },
+        { scale: 1, y: 0, autoAlpha: 1, duration: 0.58, ease: 'back.out(1.7)' },
+        35.55
+      );
+      tl.to('#s7-wordmark', { y: 0, autoAlpha: 1, duration: 0.48, ease: 'expo.out' }, 35.72);
+      tl.to('#s7-tagline', { y: 0, autoAlpha: 1, duration: 0.45, ease: 'power3.out' }, 35.90);
+      tl.to('#s7-cta', { y: 0, autoAlpha: 1, duration: 0.48, ease: 'back.out(1.5)' }, 36.12);
+      tl.to('#s7-specs', { y: 0, autoAlpha: 1, duration: 0.42, ease: 'power2.out' }, 36.32);
+      tl.to('#s7-neomyth', { y: 0, autoAlpha: 1, duration: 0.46, ease: 'back.out(1.5)' }, 36.50);
+
+      tl.to('#s7-logo', { y: -6, duration: 3.4, ease: 'sine.inOut' }, 36.60);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    });
+  </script>
+</body>
+</html>

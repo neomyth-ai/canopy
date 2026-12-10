@@ -7,12 +7,23 @@
     <a href="https://github.com/neomyth-ai/canopy/releases/latest">
       <img src="https://img.shields.io/badge/Download-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download macOS Universal DMG" />
     </a>
+    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.1.0/Canopy_Launch_Film_1080p.mp4">
+      <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Launch%20Film-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 40s 1080p Launch Film with Sound" />
+    </a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B%20(arm64%20%2B%20x86__64)-0F172A?style=for-the-badge" alt="macOS 13+ Universal" />
     <img src="https://img.shields.io/badge/Footprint-0%25%20Idle%20CPU%20%C2%B7%20~85%20MB%20RAM-06B6D4?style=for-the-badge" alt="Feather-Light Native Swift" />
     <img src="https://img.shields.io/badge/Updates-1--Click%20In--App%20OTA-8B5CF6?style=for-the-badge" alt="1-Click In-App OTA Updates" />
     <img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="MIT License" />
   </p>
 </div>
+
+<p align="center">
+  <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.1.0/Canopy_Launch_Film_1080p.mp4" title="Click to watch the full 40-second 1080p Launch Film with upbeat score &amp; UI sound design">
+    <img src="docs/assets/canopy-launch-preview.gif" width="100%" alt="Canopy Launch Film Motion Preview — Click for 1080p Video with Sound" />
+  </a>
+  <br/>
+  <sub><strong>🎬 Launch Film Preview</strong> — <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.1.0/Canopy_Launch_Film_1080p.mp4"><strong>Watch / Download Full 40s 1080p Film (with Score &amp; Tactile UI Sound) ↗</strong></a></sub>
+</p>
 
 <p align="center">
   <img src="docs/assets/hero-aurora-dark.png" width="100%" alt="Canopy Spatial File Workspace — Canopy Aurora Dark Theme" />
