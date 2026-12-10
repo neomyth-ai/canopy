@@ -1592,7 +1592,7 @@ window.openThemeStudioModal = function() {
       <div style="padding:12px 13px;background:var(--bg-pill);border:1px solid var(--border-strong);border-radius:11px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.1.0")}</div>
+            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.1.2")}</div>
             <div id="ts-update-msg" style="font-size:11.2px;color:var(--text-secondary);margin-top:2px">
               ${esc(AppState.updateStatus?.message || `Connected to github.com/${AppState.updateStatus?.repo || "neomyth-ai/canopy"} — updates install & restart automatically inside Canopy.`)}
             </div>
@@ -2941,7 +2941,7 @@ window.runCanopySelfTest = async function() {
     // Verify In-App OTA Update Notification Pop-up Card triggers automatically without opening Settings!
     window.handleUpdateProgressEvent({
       state: "available",
-      currentVersion: "2.1.0",
+      currentVersion: "2.1.2",
       latestVersion: "2.2.0",
       releaseNotes: "Spatial Sticky Notes, 90° Metro Wires & Zero-CPU Idle Engine",
       message: "Canopy v2.2.0 is ready to install."
@@ -3300,7 +3300,7 @@ window.runCanopyShowcaseCapture = async function(outDir) {
   window.openThemeStudioModal();
   window.handleUpdateProgressEvent({
     state: "available",
-    currentVersion: "2.1.0",
+    currentVersion: "2.1.2",
     latestVersion: "2.2.0",
     releaseNotes: "1-click OTA GitHub release ready — downloads, swaps bundle & restarts automatically.",
     message: "Canopy v2.2.0 is ready to install."

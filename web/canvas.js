@@ -117,7 +117,7 @@ window.AppState = {
   showInspector: false,
   showShelf: false,
   indexStatus: { isIndexing: false, currentTarget: "", totalEntries: 0 },
-  updateStatus: { currentVersion: "2.1.0", available: false, latestVersion: "2.1.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
+  updateStatus: { currentVersion: "2.1.2", available: false, latestVersion: "2.1.2", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
 
   cards: [],
   notes: [],
