@@ -39,6 +39,11 @@ window.CanopyIcons = {
   surface: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M4 2.5v3M2.5 4h3M12 2.5v3M10.5 4h3M4 10.5v3M2.5 12h3M12 10.5v3M10.5 12h3"/></svg>`,
   filter: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><polygon points="2 3 14 3 9.5 8.3 9.5 12.8 6.5 13.8 6.5 8.3 2 3" stroke-linejoin="round"/></svg>`,
   spark: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M8 1.8l1.6 4.6L14.2 8l-4.6 1.6L8 14.2 6.4 9.6 1.8 8l4.6-1.6L8 1.8z" stroke-linejoin="round"/></svg>`,
+  lockClosed: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45"><rect x="3.2" y="7.2" width="9.6" height="6.6" rx="1.6"/><path d="M5.2 7.2V5a2.8 2.8 0 0 1 5.6 0v2.2" stroke-linecap="round"/><circle cx="8" cy="10.5" r="0.95" fill="currentColor"/></svg>`,
+  lockOpen: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3.2" y="7.4" width="9.6" height="6.4" rx="1.6"/><path d="M5.2 7.4V4.8a2.8 2.8 0 0 1 5.4-.9" stroke-linecap="round"/></svg>`,
+  chevLeft: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><polyline points="10.2 3.4 5.6 8 10.2 12.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  chevRight: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><polyline points="5.8 3.4 10.4 8 5.8 12.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  folderUp: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 12.5V4.2M4.8 7.2L8 4l3.2 3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 
   // ==================== DISTINCT SIDEBAR DRIVE & CLOUD ICONS ====================
   gdrive: `<svg viewBox="0 0 16 16" fill="none"><polygon points="5.6,2.2 10.4,2.2 14.6,9.5 9.8,9.5" fill="#fbbf24"/><polygon points="1.4,9.5 5.6,2.2 8.0,6.3 3.8,13.6" fill="#22c55e"/><polygon points="3.8,13.6 12.2,13.6 14.6,9.5 6.2,9.5" fill="#38bdf8"/></svg>`,

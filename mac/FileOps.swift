@@ -654,14 +654,239 @@ enum FileOps {
             d["childCount"] = count
         }
 
-        let apps = NSWorkspace.shared.urlsForApplications(toOpen: u).prefix(8).map { appURL -> [String: String] in
+        let fm = FileManager.default
+        let attrs = (try? fm.attributesOfItem(atPath: path)) ?? [:]
+        let isLocked = (attrs[.immutable] as? Bool) ?? false
+        d["isLocked"] = isLocked
+        if let perm = attrs[.posixPermissions] as? Int {
+            let oct = String(perm & 0o777, radix: 8)
+            let ownerWrite = (perm & 0o200) != 0
+            d["permissions"] = "\(ownerWrite ? "Read & Write" : "Read Only") (\(oct))"
+            d["isWritable"] = ownerWrite
+        }
+        d["finderComment"] = getFinderComment(path: path)
+        if info.isSymlink, let resolved = (try? URL(resolvingAliasFileAt: u, options: [.withoutUI, .withoutMounting])) {
+            d["aliasTarget"] = resolved.path
+        }
+
+        let defaultAppURL = NSWorkspace.shared.urlForApplication(toOpen: u)
+        let apps = NSWorkspace.shared.urlsForApplications(toOpen: u).prefix(12).map { appURL -> [String: Any] in
             return [
                 "name": appURL.deletingPathExtension().lastPathComponent,
-                "path": appURL.path
+                "path": appURL.path,
+                "isDefault": appURL.path == defaultAppURL?.path
             ]
         }
         d["openWithApps"] = apps
+        if let defURL = defaultAppURL {
+            d["defaultApp"] = defURL.deletingPathExtension().lastPathComponent
+        }
         return d
+    }
+
+    static func listOpenWithApps(path: String) -> [[String: Any]] {
+        let u = URL(fileURLWithPath: path)
+        let defURL = NSWorkspace.shared.urlForApplication(toOpen: u)
+        var list = NSWorkspace.shared.urlsForApplications(toOpen: u)
+        if let d = defURL {
+            list.removeAll { $0.path == d.path }
+            list.insert(d, at: 0)
+        }
+        return list.prefix(16).map { appURL in
+            [
+                "name": appURL.deletingPathExtension().lastPathComponent,
+                "path": appURL.path,
+                "isDefault": appURL.path == defURL?.path
+            ]
+        }
+    }
+
+    static func getFinderComment(path: String) -> String {
+        let attrName = "com.apple.metadata:kMDItemFinderComment"
+        let len = getxattr(path, attrName, nil, 0, 0, 0)
+        guard len > 0 && len < 65_536 else { return "" }
+        var buf = Data(count: len)
+        let readLen = buf.withUnsafeMutableBytes { ptr -> Int in
+            guard let base = ptr.baseAddress else { return -1 }
+            return getxattr(path, attrName, base, len, 0, 0)
+        }
+        guard readLen > 0 else { return "" }
+        if let str = (try? PropertyListSerialization.propertyList(from: buf, options: [], format: nil)) as? String {
+            return str
+        }
+        return String(data: buf, encoding: .utf8) ?? ""
+    }
+
+    static func setFinderComment(path: String, comment: String) throws {
+        let attrName = "com.apple.metadata:kMDItemFinderComment"
+        let trimmed = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            _ = removexattr(path, attrName, 0)
+            return
+        }
+        let plist = try PropertyListSerialization.data(fromPropertyList: trimmed, format: .binary, options: 0)
+        let res = plist.withUnsafeBytes { ptr -> Int32 in
+            guard let base = ptr.baseAddress else { return -1 }
+            return setxattr(path, attrName, base, plist.count, 0, 0)
+        }
+        if res != 0 {
+            throw NSError(domain: "Canopy", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Could not save Finder comment."])
+        }
+    }
+
+    static func setLocked(paths: [String], locked: Bool, indexDB: IndexDB) throws {
+        let fm = FileManager.default
+        for p in paths where fm.fileExists(atPath: p) {
+            try fm.setAttributes([.immutable: locked], ofItemAtPath: p)
+            if let info = FSInspector.inspect(URL(fileURLWithPath: p)) {
+                indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: p), sync: true)
+            }
+        }
+    }
+
+    static func setPosixWritable(path: String, writable: Bool) throws {
+        let fm = FileManager.default
+        let attrs = try fm.attributesOfItem(atPath: path)
+        let cur = (attrs[.posixPermissions] as? Int) ?? 0o644
+        let next = writable ? (cur | 0o200) : (cur & ~0o222)
+        try fm.setAttributes([.posixPermissions: next], ofItemAtPath: path)
+    }
+
+    static func deleteImmediately(paths: [String], indexDB: IndexDB) throws -> [String] {
+        let fm = FileManager.default
+        var deleted: [String] = []
+        for p in paths where fm.fileExists(atPath: p) {
+            // Unlock immutable bit if set so permanent delete succeeds when requested
+            try? fm.setAttributes([.immutable: false], ofItemAtPath: p)
+            try fm.removeItem(atPath: p)
+            deleted.append(p)
+        }
+        if !deleted.isEmpty {
+            indexDB.removePaths(deleted)
+        }
+        return deleted
+    }
+
+    static func resolveOriginal(path: String) -> [String: Any] {
+        let u = URL(fileURLWithPath: path)
+        if let resolved = try? URL(resolvingAliasFileAt: u, options: [.withoutUI, .withoutMounting]),
+           resolved.path != path {
+            var isDir: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDir)
+            return ["ok": true, "targetPath": resolved.path, "isDir": isDir.boolValue, "exists": exists]
+        }
+        let sym = u.resolvingSymlinksInPath()
+        var isDir: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: sym.path, isDirectory: &isDir)
+        return ["ok": true, "targetPath": sym.path, "isDir": isDir.boolValue, "exists": exists]
+    }
+
+    /// Finder Quick Action: Rotate selected image(s) 90° Left or Right in-place
+    static func rotateImages(paths: [String], clockwise: Bool, indexDB: IndexDB) throws -> [[String: Any]] {
+        var updated: [[String: Any]] = []
+        for p in paths {
+            let u = URL(fileURLWithPath: p)
+            guard let img = NSImage(contentsOf: u) else { continue }
+            var rect = NSRect(origin: .zero, size: img.size)
+            guard let cg = img.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { continue }
+            let srcW = cg.width
+            let srcH = cg.height
+            guard srcW > 0 && srcH > 0,
+                  let colorSpace = cg.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB),
+                  let ctx = CGContext(
+                      data: nil,
+                      width: srcH,
+                      height: srcW,
+                      bitsPerComponent: 8,
+                      bytesPerRow: 0,
+                      space: colorSpace,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  ) else { continue }
+
+            if clockwise {
+                ctx.translateBy(x: 0, y: CGFloat(srcW))
+                ctx.rotate(by: -.pi / 2)
+            } else {
+                ctx.translateBy(x: CGFloat(srcH), y: 0)
+                ctx.rotate(by: .pi / 2)
+            }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: srcW, height: srcH))
+            guard let rotatedCG = ctx.makeImage() else { continue }
+
+            let rep = NSBitmapImageRep(cgImage: rotatedCG)
+            let ext = u.pathExtension.lowercased()
+            let data: Data?
+            if ext == "png" {
+                data = rep.representation(using: .png, properties: [:])
+            } else if ext == "tif" || ext == "tiff" {
+                data = rep.representation(using: .tiff, properties: [:])
+            } else {
+                data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.94])
+            }
+            if let data = data {
+                try data.write(to: u, options: .atomic)
+                if let info = FSInspector.inspect(u) {
+                    indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: p), sync: true)
+                    updated.append(info.toDict())
+                }
+            }
+        }
+        return updated
+    }
+
+    /// Finder Quick Action: Convert selected image(s) to PNG, JPEG, or TIFF alongside originals
+    static func convertImages(paths: [String], format: String, indexDB: IndexDB) throws -> [[String: Any]] {
+        let fmt = format.lowercased()
+        let outExt = (fmt == "png") ? "png" : ((fmt == "tiff" || fmt == "tif") ? "tiff" : "jpg")
+        var created: [[String: Any]] = []
+        for p in paths {
+            let u = URL(fileURLWithPath: p)
+            guard let img = NSImage(contentsOf: u),
+                  let tiff = img.tiffRepresentation,
+                  let rep = NSBitmapImageRep(data: tiff) else { continue }
+            let data: Data?
+            if outExt == "png" {
+                data = rep.representation(using: .png, properties: [:])
+            } else if outExt == "tiff" {
+                data = rep.representation(using: .tiff, properties: [:])
+            } else {
+                data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.93])
+            }
+            guard let outData = data else { continue }
+            let stem = u.deletingPathExtension().lastPathComponent
+            let dest = uniqueDestinationURL(in: u.deletingLastPathComponent(), preferredName: "\(stem).\(outExt)")
+            try outData.write(to: dest, options: .atomic)
+            if let info = FSInspector.inspect(dest) {
+                indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: dest.path), sync: true)
+                created.append(info.toDict())
+            }
+        }
+        return created
+    }
+
+    /// Finder Quick Action: Create multi-page PDF from selected image(s)
+    static func createPDFFromImages(paths: [String], indexDB: IndexDB) throws -> [String: Any] {
+        let pdf = PDFDocument()
+        var firstURL: URL?
+        for p in paths {
+            let u = URL(fileURLWithPath: p)
+            guard let img = NSImage(contentsOf: u), let page = PDFPage(image: img) else { continue }
+            if firstURL == nil { firstURL = u }
+            pdf.insert(page, at: pdf.pageCount)
+        }
+        guard let anchor = firstURL, pdf.pageCount > 0 else {
+            throw NSError(domain: "Canopy", code: 400, userInfo: [NSLocalizedDescriptionKey: "Select at least one valid image to create a PDF."])
+        }
+        let stem = paths.count == 1 ? anchor.deletingPathExtension().lastPathComponent : "\(anchor.deletingPathExtension().lastPathComponent)_Combined"
+        let outURL = uniqueDestinationURL(in: anchor.deletingLastPathComponent(), preferredName: "\(stem).pdf")
+        guard pdf.write(to: outURL) else {
+            throw NSError(domain: "Canopy", code: 500, userInfo: [NSLocalizedDescriptionKey: "Could not write PDF file."])
+        }
+        if let info = FSInspector.inspect(outURL) {
+            indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: outURL.path), sync: true)
+            return info.toDict()
+        }
+        return ["path": outURL.path, "name": outURL.lastPathComponent]
     }
 
     static func newFolderWithSelection(parentPath: String, name: String, selectedPaths: [String], indexDB: IndexDB) throws -> [String: Any] {

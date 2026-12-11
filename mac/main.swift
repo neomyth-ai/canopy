@@ -122,6 +122,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         appNC.addObserver(self, selector: #selector(windowOcclusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
 
         refreshWatchTimerSchedule()
+        QuickLookController.shared.onKeyCommand = { [weak self] key, cmd, shift in
+            self?.emitToJS("quickLookKey", payload: ["key": key, "cmd": cmd, "shift": shift])
+        }
         updater.onEvent = { [weak self] ev in
             self?.emitToJS("updateProgress", payload: ev)
         }
@@ -802,6 +805,97 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
             reply(["ok": true])
 
+        case "readClipboardFiles":
+            let pb = NSPasteboard.general
+            let urls = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+            let validPaths = urls.map { $0.path }.filter { FileManager.default.fileExists(atPath: $0) }
+            reply(["ok": true, "paths": validPaths])
+
+        case "listOpenWithApps":
+            let path = args["path"] as? String ?? ""
+            reply(["ok": true, "apps": FileOps.listOpenWithApps(path: path)])
+
+        case "deleteImmediately":
+            let paths = args["paths"] as? [String] ?? []
+            do {
+                let deleted = try FileOps.deleteImmediately(paths: paths, indexDB: indexDB)
+                reply(["ok": true, "deleted": deleted])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "resolveOriginal":
+            let path = args["path"] as? String ?? ""
+            reply(FileOps.resolveOriginal(path: path))
+
+        case "setLocked":
+            let paths = args["paths"] as? [String] ?? []
+            let locked = args["locked"] as? Bool ?? false
+            do {
+                try FileOps.setLocked(paths: paths, locked: locked, indexDB: indexDB)
+                reply(["ok": true])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "setPosixWritable":
+            let path = args["path"] as? String ?? ""
+            let writable = args["writable"] as? Bool ?? true
+            do {
+                try FileOps.setPosixWritable(path: path, writable: writable)
+                reply(["ok": true])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "setFinderComment":
+            let path = args["path"] as? String ?? ""
+            let comment = args["comment"] as? String ?? ""
+            do {
+                try FileOps.setFinderComment(path: path, comment: comment)
+                reply(["ok": true])
+            } catch {
+                reply(["error": error.localizedDescription])
+            }
+
+        case "rotateImages":
+            let paths = args["paths"] as? [String] ?? []
+            let clockwise = args["clockwise"] as? Bool ?? true
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                do {
+                    let items = try FileOps.rotateImages(paths: paths, clockwise: clockwise, indexDB: self.indexDB)
+                    reply(["ok": true, "items": items])
+                } catch {
+                    reply(["error": error.localizedDescription])
+                }
+            }
+
+        case "convertImages":
+            let paths = args["paths"] as? [String] ?? []
+            let format = args["format"] as? String ?? "png"
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                do {
+                    let items = try FileOps.convertImages(paths: paths, format: format, indexDB: self.indexDB)
+                    reply(["ok": true, "items": items])
+                } catch {
+                    reply(["error": error.localizedDescription])
+                }
+            }
+
+        case "createPDF":
+            let paths = args["paths"] as? [String] ?? []
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                do {
+                    let item = try FileOps.createPDFFromImages(paths: paths, indexDB: self.indexDB)
+                    reply(["ok": true, "item": item])
+                } catch {
+                    reply(["error": error.localizedDescription])
+                }
+            }
+
         case "openPrivacySettings":
             if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
                 NSWorkspace.shared.open(u)
@@ -979,6 +1073,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         emitToJS("menuCommand", payload: ["cmd": cmd])
     }
 
+    /// Context-aware Edit menu dispatcher: performs native Cocoa text editing ONLY when an unlocked text input
+    /// (Search, Inline Rename, or an explicitly clicked Sticky Note) is actively focused; otherwise routes straight
+    /// to Canopy's Finder file clipboard & undo engine so Sticky Notes are NEVER accidentally mutated!
+    @objc private func smartEditDispatch(_ sender: NSMenuItem) {
+        guard let kind = sender.representedObject as? String else { return }
+        let checkJS = "(function(){ return !!(window.__isUnlockedTextInputFocused && window.__isUnlockedTextInputFocused()); })()"
+        web.evaluateJavaScript(checkJS) { [weak self] res, _ in
+            guard let self = self else { return }
+            let inEditableText = (res as? Bool) ?? false
+            if inEditableText {
+                switch kind {
+                case "undo": NSApp.sendAction(Selector(("undo:")), to: nil, from: self)
+                case "redo": NSApp.sendAction(Selector(("redo:")), to: nil, from: self)
+                case "cut": NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: self)
+                case "copy": NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: self)
+                case "paste": NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: self)
+                case "selectAll": NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: self)
+                default: break
+                }
+            } else {
+                self.emitToJS("menuCommand", payload: ["cmd": "edit_\(kind)"])
+            }
+        }
+    }
+
+    private func makeSmartEditItem(_ title: String, kind: String, key: String, mods: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(smartEditDispatch(_:)), keyEquivalent: key)
+        item.keyEquivalentModifierMask = mods
+        item.target = self
+        item.representedObject = kind
+        return item
+    }
+
     private func makeJSItem(_ title: String, cmd: String, key: String = "", mods: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: #selector(menuDispatch(_:)), keyEquivalent: key)
         item.keyEquivalentModifierMask = mods
@@ -1031,6 +1158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         fileMenu.addItem(.separator())
         fileMenu.addItem(makeJSItem("Open Selected Item", cmd: "openSelected", key: "\r", mods: [.command]))
         fileMenu.addItem(makeJSItem("Reveal in Finder", cmd: "revealSelected", key: "r", mods: [.command, .option]))
+        fileMenu.addItem(makeJSItem("Show Original", cmd: "showOriginal", key: "r", mods: [.command, .control]))
         fileMenu.addItem(makeJSItem("Open in Terminal", cmd: "openTerminal", key: "t", mods: [.command, .option]))
         fileMenu.addItem(makeJSItem("Quick Look", cmd: "quickLook", key: "y", mods: [.command]))
         fileMenu.addItem(makeJSItem("Get Info / Inspector", cmd: "toggleInspector", key: "i"))
@@ -1041,19 +1169,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         fileMenu.addItem(makeJSItem("Rename / Batch Rename…", cmd: "renameSelected"))
         fileMenu.addItem(.separator())
         fileMenu.addItem(makeJSItem("Move to Trash", cmd: "trashSelected", key: "\u{8}", mods: [.command]))
+        fileMenu.addItem(makeJSItem("Delete Immediately…", cmd: "deleteImmediately", key: "\u{8}", mods: [.command, .option]))
         fileMenu.addItem(makeJSItem("Empty Trash…", cmd: "emptyTrash", key: "\u{8}", mods: [.command, .shift]))
         fileItem.submenu = fileMenu
 
         // 3. Edit
         let editItem = NSMenuItem(); main.addItem(editItem)
         let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(makeSmartEditItem("Undo", kind: "undo", key: "z"))
+        editMenu.addItem(makeSmartEditItem("Redo", kind: "redo", key: "Z", mods: [.command, .shift]))
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(makeSmartEditItem("Cut", kind: "cut", key: "x"))
+        editMenu.addItem(makeSmartEditItem("Copy", kind: "copy", key: "c"))
+        editMenu.addItem(makeSmartEditItem("Paste", kind: "paste", key: "v"))
+        editMenu.addItem(makeJSItem("Move Items Here", cmd: "edit_pasteMove", key: "v", mods: [.command, .option]))
+        editMenu.addItem(makeJSItem("Copy POSIX Path", cmd: "copyPosixPath", key: "c", mods: [.command, .option]))
+        editMenu.addItem(makeSmartEditItem("Select All", kind: "selectAll", key: "a"))
         editMenu.addItem(.separator())
         editMenu.addItem(makeJSItem("Command & Search Palette…", cmd: "openOmniPalette", key: "k"))
         editMenu.addItem(makeJSItem("Find Folders or Files…", cmd: "focusSearch", key: "f"))
@@ -1062,6 +1193,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         // 4. View
         let viewItem = NSMenuItem(); main.addItem(viewItem)
         let viewMenu = NSMenu(title: "View")
+        viewMenu.addItem(makeJSItem("Lock / Unlock Canvas Movement", cmd: "toggleCanvasLock", key: "l"))
+        viewMenu.addItem(.separator())
+        viewMenu.addItem(makeJSItem("As List", cmd: "viewList", key: "2", mods: [.command, .option]))
+        viewMenu.addItem(makeJSItem("As Thumbnail Grid", cmd: "viewGrid", key: "1", mods: [.command, .option]))
         viewMenu.addItem(makeJSItem("Toggle Sidebar", cmd: "toggleSidebar", key: "s", mods: [.command, .control]))
         viewMenu.addItem(makeJSItem("Toggle Minimap", cmd: "toggleMinimap", key: "m", mods: [.command, .shift]))
         viewMenu.addItem(makeJSItem("Toggle Inspector", cmd: "toggleInspector", key: "i"))
@@ -1090,11 +1225,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         // 6. Go
         let goItem = NSMenuItem(); main.addItem(goItem)
         let goMenu = NSMenu(title: "Go")
+        goMenu.addItem(makeJSItem("Back", cmd: "goBack", key: "["))
+        goMenu.addItem(makeJSItem("Forward", cmd: "goForward", key: "]"))
+        goMenu.addItem(makeJSItem("Enclosing Folder", cmd: "goEnclosing", key: "\u{F700}", mods: [.command]))
+        goMenu.addItem(.separator())
+        goMenu.addItem(makeJSItem("Recents", cmd: "goRecents", key: "F", mods: [.command, .shift]))
         goMenu.addItem(makeJSItem("Home", cmd: "goHome", key: "H", mods: [.command, .shift]))
         goMenu.addItem(makeJSItem("Desktop", cmd: "goDesktop", key: "D", mods: [.command, .shift]))
+        goMenu.addItem(makeJSItem("Documents", cmd: "goDocuments", key: "O", mods: [.command, .shift]))
         goMenu.addItem(makeJSItem("Downloads", cmd: "goDownloads", key: "L", mods: [.command, .option]))
         goMenu.addItem(makeJSItem("Applications", cmd: "goApplications", key: "A", mods: [.command, .shift]))
-        goMenu.addItem(makeJSItem("Go to Path…", cmd: "goToPath", key: "G", mods: [.command, .shift]))
+        goMenu.addItem(makeJSItem("Go to Folder…", cmd: "goToPath", key: "G", mods: [.command, .shift]))
         goItem.submenu = goMenu
 
         // 7. Tools

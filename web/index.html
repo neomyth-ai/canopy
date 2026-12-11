@@ -85,6 +85,11 @@
       <header id="toolbar">
         <div class="tb-left">
           <button id="btn-expand-sidebar" class="icon-btn hidden" title="Show Sidebar (⌃⌘S)" aria-label="Show Sidebar"></button>
+          <div class="pill-group nav-history-group" role="group" aria-label="Finder History and Enclosing Folder">
+            <button id="btn-nav-back" class="pill-btn" title="Back (⌘[)" aria-label="Back" disabled></button>
+            <button id="btn-nav-fwd" class="pill-btn" title="Forward (⌘])" aria-label="Forward" disabled></button>
+            <button id="btn-nav-enclosing" class="pill-btn" title="Open Enclosing Parent Folder (⌘↑)" aria-label="Enclosing Folder"></button>
+          </div>
           <nav id="breadcrumb-bar" class="breadcrumb-bar" aria-label="Active Folder Trail">
             <span id="active-root-title" class="tb-title">Canopy</span>
           </nav>
@@ -133,165 +138,174 @@
         </div>
       </header>
 
-      <!-- SPATIAL CANVAS VIEWPORT + FLOATING HUD DOCK + WATERMARK -->
-      <div id="canvas-viewport" data-surface="crosshairs">
-        <div class="aurora-ambient" aria-hidden="true"></div>
+      <!-- SPATIAL CANVAS STAGE (ISOLATES TRANSFORMED WORLD FROM FIXED HUD OVERLAY SO HUD NEVER DRIFTS!) -->
+      <div id="canvas-stage">
+        <div id="canvas-viewport" data-surface="crosshairs">
+          <div class="aurora-ambient" aria-hidden="true"></div>
 
-        <!-- Transformed World Layer -->
-        <div id="canvas-world">
-          <svg id="wires-svg" xmlns="http://www.w3.org/2000/svg"></svg>
-          <div id="cards-layer"></div>
-        </div>
-
-        <!-- Empty Canvas Welcome Card -->
-        <div id="empty-canvas-hint" class="empty-hint hidden">
-          <div class="empty-hint-card">
-            <h3>Welcome to Canopy</h3>
-            <p>Create a spatial canvas, drop sticky notes & zone headers alongside live folders, or click any drive or cloud mount on the left.</p>
-            <div class="empty-hint-actions">
-              <button id="btn-empty-new-ws" class="primary-btn">+ New Canvas</button>
-              <button id="btn-empty-add-note" class="secondary-btn">+ Sticky Note</button>
-              <button id="btn-empty-open-home" class="secondary-btn">Open Home</button>
-              <button id="btn-empty-choose" class="secondary-btn">Choose Folder…</button>
-            </div>
+          <!-- Transformed World Layer -->
+          <div id="canvas-world">
+            <svg id="wires-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+            <div id="cards-layer"></div>
           </div>
         </div>
 
-        <!-- CENTERED ⌘K COMMAND & SEARCH PALETTE POPOVER -->
-        <div id="search-results-panel" class="floating-panel omni-results-panel hidden">
-          <div class="fp-header">
-            <span id="search-results-title">Omni-Search & Commands</span>
-            <span id="search-scope-note" class="fp-sub">Actions + Online & Unplugged Drives</span>
-          </div>
-          <div id="search-results-list" class="fp-scroll"></div>
-        </div>
-
-        <!-- DROP BASKET / THE SHELF -->
-        <div id="shelf-drawer" class="floating-panel shelf-panel hidden">
-          <div class="fp-header">
-            <div>
-              <strong>Drop Basket</strong>
-              <span class="fp-sub">Stage files across drives & batch Move/Copy</span>
-            </div>
-            <button id="btn-close-shelf" class="icon-btn subtle" title="Close Basket">×</button>
-          </div>
-          <div id="shelf-list" class="fp-scroll shelf-dropzone">
-            <div class="shelf-empty">Drop files or folders here, or right-click any item → “Add to Drop Basket”.</div>
-          </div>
-          <div class="shelf-footer">
-            <button id="btn-shelf-clear" class="secondary-btn sm">Clear</button>
-            <div class="shelf-actions-right">
-              <button id="btn-shelf-drag-all" class="secondary-btn sm" title="Drag all staged files directly into Finder, Premiere, DaVinci, Slack, or any app">⇪ Drag All</button>
-              <button id="btn-shelf-copy-here" class="secondary-btn sm" title="Copy all staged items into the active card">Copy Here</button>
-              <button id="btn-shelf-move-here" class="primary-btn sm" title="Move all staged items into the active card">Move Here</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- FLOATING IN-APP OTA UPDATE NOTIFICATION POP-UP CARD (Auto-notifies whenever a new GitHub Release is pushed!) -->
-        <div id="update-banner-card" class="update-popup-card hidden" role="status" aria-live="polite">
-          <div class="update-popup-top">
-            <div class="update-popup-brand">
-              <span id="update-popup-logo-slot" class="brand-logo"></span>
-              <div>
-                <span class="update-popup-pill">NEW UPDATE AVAILABLE</span>
-                <div id="update-banner-title" class="update-banner-title">Canopy Update Ready</div>
+        <!-- FIXED VIEWPORT HUD OVERLAY (100% IMMUNE TO WORLD BOUNDS OR SCROLLING) -->
+        <div id="canvas-hud">
+          <!-- Empty Canvas Welcome Card -->
+          <div id="empty-canvas-hint" class="empty-hint hidden">
+            <div class="empty-hint-card">
+              <h3>Welcome to Canopy</h3>
+              <p>Create a spatial canvas, drop sticky notes & zone headers alongside live folders, or click any drive or cloud mount on the left.</p>
+              <div class="empty-hint-actions">
+                <button id="btn-empty-new-ws" class="primary-btn">+ New Canvas</button>
+                <button id="btn-empty-add-note" class="secondary-btn">+ Sticky Note</button>
+                <button id="btn-empty-open-home" class="secondary-btn">Open Home</button>
+                <button id="btn-empty-choose" class="secondary-btn">Choose Folder…</button>
               </div>
             </div>
-            <button id="btn-banner-close-x" class="icon-btn subtle" title="Dismiss for now">×</button>
           </div>
-          <div id="update-banner-sub" class="update-banner-sub">A newer version of Canopy is available on NeoMyth GitHub. Click below to install &amp; restart automatically.</div>
-          <div id="update-banner-prog-wrap" class="update-prog-track hidden">
-            <div id="update-banner-prog-fill" class="update-prog-fill" style="width:0%"></div>
+
+          <!-- CENTERED ⌘K COMMAND & SEARCH PALETTE POPOVER -->
+          <div id="search-results-panel" class="floating-panel omni-results-panel hidden">
+            <div class="fp-header">
+              <span id="search-results-title">Omni-Search & Commands</span>
+              <span id="search-scope-note" class="fp-sub">Actions + Online & Unplugged Drives</span>
+            </div>
+            <div id="search-results-list" class="fp-scroll"></div>
           </div>
-          <div class="update-popup-actions">
-            <button id="btn-banner-install-update" class="primary-btn sm" style="flex:1">Update &amp; Restart</button>
-            <button id="btn-banner-dismiss-update" class="secondary-btn sm">Later</button>
+
+          <!-- DROP BASKET / THE SHELF -->
+          <div id="shelf-drawer" class="floating-panel shelf-panel hidden">
+            <div class="fp-header">
+              <div>
+                <strong>Drop Basket</strong>
+                <span class="fp-sub">Stage files across drives & batch Move/Copy</span>
+              </div>
+              <button id="btn-close-shelf" class="icon-btn subtle" title="Close Basket">×</button>
+            </div>
+            <div id="shelf-list" class="fp-scroll shelf-dropzone">
+              <div class="shelf-empty">Drop files or folders here, or right-click any item → “Add to Drop Basket”.</div>
+            </div>
+            <div class="shelf-footer">
+              <button id="btn-shelf-clear" class="secondary-btn sm">Clear</button>
+              <div class="shelf-actions-right">
+                <button id="btn-shelf-drag-all" class="secondary-btn sm" title="Drag all staged files directly into Finder, Premiere, DaVinci, Slack, or any app">⇪ Drag All</button>
+                <button id="btn-shelf-copy-here" class="secondary-btn sm" title="Copy all staged items into the active card">Copy Here</button>
+                <button id="btn-shelf-move-here" class="primary-btn sm" title="Move all staged items into the active card">Move Here</button>
+              </div>
+            </div>
           </div>
+
+          <!-- FLOATING IN-APP OTA UPDATE NOTIFICATION POP-UP CARD -->
+          <div id="update-banner-card" class="update-popup-card hidden" role="status" aria-live="polite">
+            <div class="update-popup-top">
+              <div class="update-popup-brand">
+                <span id="update-popup-logo-slot" class="brand-logo"></span>
+                <div>
+                  <span class="update-popup-pill">NEW UPDATE AVAILABLE</span>
+                  <div id="update-banner-title" class="update-banner-title">Canopy Update Ready</div>
+                </div>
+              </div>
+              <button id="btn-banner-close-x" class="icon-btn subtle" title="Dismiss for now">×</button>
+            </div>
+            <div id="update-banner-sub" class="update-banner-sub">A newer version of Canopy is available on NeoMyth GitHub. Click below to install &amp; restart automatically.</div>
+            <div id="update-banner-prog-wrap" class="update-prog-track hidden">
+              <div id="update-banner-prog-fill" class="update-prog-fill" style="width:0%"></div>
+            </div>
+            <div class="update-popup-actions">
+              <button id="btn-banner-install-update" class="primary-btn sm" style="flex:1">Update &amp; Restart</button>
+              <button id="btn-banner-dismiss-update" class="secondary-btn sm">Later</button>
+            </div>
+          </div>
+
+          <!-- RIGHT DYNAMIC INSPECTOR DRAWER -->
+          <aside id="inspector-drawer" class="inspector-panel hidden">
+            <div class="fp-header">
+              <strong>Inspector</strong>
+              <button id="btn-close-inspector" class="icon-btn subtle">×</button>
+            </div>
+            <div id="inspector-body" class="inspector-body">
+              <div class="inspector-empty">Select any file or folder to inspect dynamic preview, dimensions, dates, tags, comments, lock status, and copyable paths.</div>
+            </div>
+          </aside>
+
+          <!-- BOTTOM-LEFT ARCHITECTURAL "CREATED BY NEOMYTH.AI" WATERMARK -->
+          <div id="neomyth-watermark" class="neomyth-canvas-watermark" role="link" tabindex="0" title="Visit github.com/neomyth-ai">
+            <span class="nm-wm-prefix">CREATED BY</span>
+            <img class="nm-wm-logo nm-logo-dark" src="assets/neomyth_dark.png" alt="neomyth.ai" />
+            <img class="nm-wm-logo nm-logo-light" src="assets/neomyth_light.png" alt="neomyth.ai" />
+          </div>
+
+          <!-- FLOATING BOTTOM-CENTER SPATIAL HUD DOCK -->
+          <div id="spatial-dock" class="spatial-dock" role="toolbar" aria-label="Spatial Canvas Controls">
+            <!-- Canvas Lock, Navigation & Auto-Chain -->
+            <div class="dock-cluster">
+              <button id="btn-canvas-lock" class="pill-btn dock-labeled-btn" title="Lock Canvas Movement — Scroll Hovered or Selected Folder Without Moving Canvas (⌘L)" aria-label="Lock Canvas">
+                <span id="icon-canvas-lock-slot" class="btn-svg-wrap"></span>
+                <span id="canvas-lock-label">Lock</span>
+              </button>
+              <button id="btn-mode-pan" class="pill-btn" title="Hand Pan Tool (Hold Space)" aria-label="Pan Tool"></button>
+              <button id="btn-auto-chain" class="pill-btn active" title="Auto-Position Opened Child Cards" aria-label="Auto Chain"></button>
+            </div>
+
+            <span class="dock-sep"></span>
+
+            <!-- Spatial Auto-Arrange Layouts -->
+            <div class="dock-cluster">
+              <button id="btn-layout-right" class="pill-btn active" title="Arrange Tree Right (⌘1)" aria-label="Tree Right"></button>
+              <button id="btn-layout-down" class="pill-btn" title="Arrange Tree Down (⌘2)" aria-label="Tree Down"></button>
+              <button id="btn-layout-radial" class="pill-btn" title="Arrange Radial Star (⌘3)" aria-label="Radial Layout"></button>
+              <button id="btn-layout-grid" class="pill-btn" title="Arrange Tidy Grid (⌘4)" aria-label="Tidy Grid"></button>
+            </div>
+
+            <span class="dock-sep"></span>
+
+            <!-- Wire Geometry & Backdrop Surface Switchers -->
+            <div class="dock-cluster">
+              <button id="btn-wire-style" class="pill-btn dock-labeled-btn" title="Switch Connection Wire Geometry (Organic · 90° Metro Circuit · Minimal)">
+                <span id="icon-wire-slot" class="btn-svg-wrap"></span>
+                <span id="wire-style-label">Metro</span>
+              </button>
+              <button id="btn-surface-style" class="pill-btn dock-labeled-btn" title="Switch Canvas Surface (Crosshairs · Clean Matte · Dots · Wallpaper)">
+                <span id="icon-surface-slot" class="btn-svg-wrap"></span>
+                <span id="surface-style-label">Cross</span>
+              </button>
+            </div>
+
+            <span class="dock-sep"></span>
+
+            <!-- Spatial Sticky Note, New Folder, Recent & Center -->
+            <div class="dock-cluster">
+              <button id="btn-add-note" class="pill-btn dock-labeled-btn dock-accent-btn" title="Drop a Spatial Sticky Note or Zone Header onto Canvas (⌥⌘N)">
+                <span id="icon-note-slot" class="btn-svg-wrap"></span>
+                <span>Note</span>
+              </button>
+              <button id="btn-add-folder" class="pill-btn" title="New Folder in Active Card (⇧⌘N) · Option-Click to Add Root Folder" aria-label="Add Folder"></button>
+              <button id="btn-history" class="pill-btn" title="Recently Visited Folders" aria-label="History"></button>
+              <button id="btn-focus-active" class="pill-btn" title="Center on Active Card" aria-label="Center Active"></button>
+            </div>
+
+            <span class="dock-sep"></span>
+
+            <!-- Retina Zoom & Minimap -->
+            <div class="dock-cluster">
+              <button id="btn-zoom-out" class="pill-btn" title="Zoom Out (⌘-)" aria-label="Zoom Out"></button>
+              <button id="btn-zoom-label" class="pill-btn zoom-readout" title="Reset to Crisp 100% Retina Scale (⌘0)">100%</button>
+              <button id="btn-zoom-in" class="pill-btn" title="Zoom In (⌘+)" aria-label="Zoom In"></button>
+              <button id="btn-zoom-fit" class="pill-btn" title="Fit All Cards in Window (⌘9)" aria-label="Fit All"></button>
+              <button id="btn-toggle-minimap" class="pill-btn active" title="Toggle Minimap (⇧⌘M)" aria-label="Toggle Minimap"></button>
+            </div>
+          </div>
+
+          <!-- BOTTOM-RIGHT INTERACTIVE RETINA MINIMAP -->
+          <div id="minimap-container" title="Click or drag to navigate canvas">
+            <canvas id="minimap-canvas" width="360" height="224"></canvas>
+          </div>
+
+          <!-- Drag Ghost Pill -->
+          <div id="drag-ghost" class="drag-ghost hidden"></div>
         </div>
-
-        <!-- RIGHT DYNAMIC INSPECTOR DRAWER -->
-        <aside id="inspector-drawer" class="inspector-panel hidden">
-          <div class="fp-header">
-            <strong>Inspector</strong>
-            <button id="btn-close-inspector" class="icon-btn subtle">×</button>
-          </div>
-          <div id="inspector-body" class="inspector-body">
-            <div class="inspector-empty">Select any file or folder to inspect dynamic preview, dimensions, dates, tags, and copyable paths.</div>
-          </div>
-        </aside>
-
-        <!-- BOTTOM-LEFT ARCHITECTURAL "CREATED BY NEOMYTH.AI" WATERMARK -->
-        <div id="neomyth-watermark" class="neomyth-canvas-watermark" role="link" tabindex="0" title="Visit github.com/neomyth-ai">
-          <span class="nm-wm-prefix">CREATED BY</span>
-          <img class="nm-wm-logo nm-logo-dark" src="assets/neomyth_dark.png" alt="neomyth.ai" />
-          <img class="nm-wm-logo nm-logo-light" src="assets/neomyth_light.png" alt="neomyth.ai" />
-        </div>
-
-        <!-- FLOATING BOTTOM-CENTER SPATIAL HUD DOCK -->
-        <div id="spatial-dock" class="spatial-dock" role="toolbar" aria-label="Spatial Canvas Controls">
-          <!-- Navigation & Auto-Chain -->
-          <div class="dock-cluster">
-            <button id="btn-mode-pan" class="pill-btn" title="Hand Pan Tool (Hold Space)" aria-label="Pan Tool"></button>
-            <button id="btn-auto-chain" class="pill-btn active" title="Auto-Position Opened Child Cards" aria-label="Auto Chain"></button>
-          </div>
-
-          <span class="dock-sep"></span>
-
-          <!-- Spatial Auto-Arrange Layouts -->
-          <div class="dock-cluster">
-            <button id="btn-layout-right" class="pill-btn active" title="Arrange Tree Right (⌘1)" aria-label="Tree Right"></button>
-            <button id="btn-layout-down" class="pill-btn" title="Arrange Tree Down (⌘2)" aria-label="Tree Down"></button>
-            <button id="btn-layout-radial" class="pill-btn" title="Arrange Radial Star (⌘3)" aria-label="Radial Layout"></button>
-            <button id="btn-layout-grid" class="pill-btn" title="Arrange Tidy Grid (⌘4)" aria-label="Tidy Grid"></button>
-          </div>
-
-          <span class="dock-sep"></span>
-
-          <!-- Wire Geometry & Backdrop Surface Switchers -->
-          <div class="dock-cluster">
-            <button id="btn-wire-style" class="pill-btn dock-labeled-btn" title="Switch Connection Wire Geometry (Organic · 90° Metro Circuit · Minimal)">
-              <span id="icon-wire-slot" class="btn-svg-wrap"></span>
-              <span id="wire-style-label">Metro</span>
-            </button>
-            <button id="btn-surface-style" class="pill-btn dock-labeled-btn" title="Switch Canvas Surface (Crosshairs · Clean Matte · Dots · Wallpaper)">
-              <span id="icon-surface-slot" class="btn-svg-wrap"></span>
-              <span id="surface-style-label">Cross</span>
-            </button>
-          </div>
-
-          <span class="dock-sep"></span>
-
-          <!-- Spatial Sticky Note, New Folder, Recent & Center -->
-          <div class="dock-cluster">
-            <button id="btn-add-note" class="pill-btn dock-labeled-btn dock-accent-btn" title="Drop a Spatial Sticky Note or Zone Header onto Canvas (⌥⌘N)">
-              <span id="icon-note-slot" class="btn-svg-wrap"></span>
-              <span>Note</span>
-            </button>
-            <button id="btn-add-folder" class="pill-btn" title="New Folder in Active Card (⇧⌘N) · Option-Click to Add Root Folder" aria-label="Add Folder"></button>
-            <button id="btn-history" class="pill-btn" title="Recently Visited Folders" aria-label="History"></button>
-            <button id="btn-focus-active" class="pill-btn" title="Center on Active Card" aria-label="Center Active"></button>
-          </div>
-
-          <span class="dock-sep"></span>
-
-          <!-- Retina Zoom & Minimap -->
-          <div class="dock-cluster">
-            <button id="btn-zoom-out" class="pill-btn" title="Zoom Out (⌘-)" aria-label="Zoom Out"></button>
-            <button id="btn-zoom-label" class="pill-btn zoom-readout" title="Reset to Crisp 100% Retina Scale (⌘0)">100%</button>
-            <button id="btn-zoom-in" class="pill-btn" title="Zoom In (⌘+)" aria-label="Zoom In"></button>
-            <button id="btn-zoom-fit" class="pill-btn" title="Fit All Cards in Window (⌘9)" aria-label="Fit All"></button>
-            <button id="btn-toggle-minimap" class="pill-btn active" title="Toggle Minimap (⇧⌘M)" aria-label="Toggle Minimap"></button>
-          </div>
-        </div>
-
-        <!-- BOTTOM-RIGHT INTERACTIVE RETINA MINIMAP -->
-        <div id="minimap-container" title="Click or drag to navigate canvas">
-          <canvas id="minimap-canvas" width="360" height="224"></canvas>
-        </div>
-
-        <!-- Drag Ghost Pill -->
-        <div id="drag-ghost" class="drag-ghost hidden"></div>
       </div>
 
       <!-- SLIM TELEMETRY FOOTER -->

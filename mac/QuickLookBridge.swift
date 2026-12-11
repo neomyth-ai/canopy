@@ -7,6 +7,7 @@ import QuickLookThumbnailing
 final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     static let shared = QuickLookController()
     private var urls: [URL] = []
+    var onKeyCommand: ((String, Bool, Bool) -> Void)?
 
     func updateSelection(paths: [String], refreshIfVisible: Bool = true) {
         let fm = FileManager.default
@@ -15,7 +16,13 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
             return URL(fileURLWithPath: p)
         }
         if refreshIfVisible, QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible {
+            panel.dataSource = self
+            panel.delegate = self
             panel.reloadData()
+            if !urls.isEmpty {
+                panel.currentPreviewItemIndex = 0
+            }
+            panel.refreshCurrentPreviewItem()
         }
     }
 
@@ -29,6 +36,8 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
             panel.delegate = self
             panel.makeKeyAndOrderFront(nil)
             panel.reloadData()
+            panel.currentPreviewItemIndex = 0
+            panel.refreshCurrentPreviewItem()
         }
     }
 
@@ -39,6 +48,37 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
         guard index >= 0 && index < urls.count else { return nil }
         return urls[index] as NSURL
+    }
+
+    /// Forward Up/Down/Left/Right arrow navigation & Finder shortcuts while Quick Look panel is key window!
+    func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        guard let event = event, event.type == .keyDown else { return false }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let cmd = flags.contains(.command)
+        let shift = flags.contains(.shift)
+
+        switch event.keyCode {
+        case 125: // Down Arrow
+            onKeyCommand?("ArrowDown", cmd, shift)
+            return true
+        case 126: // Up Arrow
+            onKeyCommand?("ArrowUp", cmd, shift)
+            return true
+        case 123: // Left Arrow
+            onKeyCommand?("ArrowLeft", cmd, shift)
+            return true
+        case 124: // Right Arrow
+            onKeyCommand?("ArrowRight", cmd, shift)
+            return true
+        case 51 where cmd: // Cmd + Delete -> Move to Trash while previewing
+            onKeyCommand?("Trash", true, shift)
+            return true
+        case 36 where cmd, 76 where cmd: // Cmd + Return -> Open file
+            onKeyCommand?("Open", true, shift)
+            return true
+        default:
+            return false
+        }
     }
 }
 

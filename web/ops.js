@@ -497,7 +497,7 @@ window.startInlineRename = async function(card, targetPath) {
   if (!cardEl) return;
   const rowEl = window.findEntryElement(cardEl, targetPath);
   if (!rowEl) return;
-  rowEl.scrollIntoView({ block: "nearest" });
+  window.scrollEntryIntoCardView(cardEl, rowEl);
   const nameSpan = rowEl.querySelector(".entry-name, .grid-name");
   if (!nameSpan) return;
 
@@ -797,6 +797,192 @@ window.emptyMacTrash = async function() {
   AppState.cards.filter(c => c.path.endsWith("/.Trash")).forEach(c => window.loadCardDirectory(c));
 };
 
+window.deleteSelectedImmediately = async function(explicitPaths) {
+  const paths = explicitPaths && explicitPaths.length ? explicitPaths : [...AppState.selectedPaths];
+  if (!paths.length) return;
+  const label = paths.length === 1 ? `“${paths[0].split("/").pop()}”` : `${paths.length} selected items`;
+  if (!confirm(`Delete ${label} immediately?\n\nThis item will be deleted immediately. You can’t undo this action.`)) return;
+  const parents = [...new Set(paths.map(p => p.split("/").slice(0, -1).join("/") || "/"))];
+  const res = await CanopyBridge.call("deleteImmediately", { paths });
+  if (res.error) { toast(res.error, true); return; }
+  for (const dp of (res.deleted || [])) {
+    const openC = AppState.cards.find(c => c.path === dp);
+    if (openC) window.closeCardBranch(openC.id);
+  }
+  AppState.selectedPaths.clear();
+  window.refreshSelectionHighlights();
+  toast(`Deleted ${(res.deleted || []).length} item${paths.length === 1 ? "" : "s"} permanently`);
+  await refreshAffectedCards(parents);
+};
+
+window.showOriginalForPath = async function(targetPath) {
+  const p = targetPath || [...AppState.selectedPaths][0];
+  if (!p) return;
+  const res = await CanopyBridge.call("resolveOriginal", { path: p });
+  if (!res || !res.targetPath || !res.exists) {
+    toast("Original item could not be found on disk", true);
+    return;
+  }
+  if (res.isDir) {
+    await window.openOrFocusRootCard(res.targetPath);
+  } else {
+    const parentDir = res.targetPath.split("/").slice(0, -1).join("/") || "/";
+    const parentCard = await window.openOrFocusRootCard(parentDir);
+    AppState.selectedPaths.clear();
+    AppState.selectedPaths.add(res.targetPath);
+    AppState.lastClickedPath = res.targetPath;
+    window.refreshSelectionHighlights();
+    const cardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(parentCard.id)}"]`);
+    const row = window.findEntryElement(cardEl, res.targetPath);
+    if (row) window.scrollEntryIntoCardView(cardEl, row, true);
+  }
+};
+
+window.cutSelectedFiles = function(explicitPaths) {
+  window.deactivateAllNotes();
+  const paths = explicitPaths && explicitPaths.length ? explicitPaths : [...AppState.selectedPaths];
+  if (!paths.length) return;
+  internalClipboard = { paths: [...paths], mode: "move" };
+  CanopyBridge.call("copyToClipboard", { paths: internalClipboard.paths });
+  toast(`Cut ${internalClipboard.paths.length} item${paths.length === 1 ? "" : "s"} — press ⌘V in destination folder to move`);
+};
+
+window.copySelectedFiles = function(explicitPaths) {
+  window.deactivateAllNotes();
+  const sel = (!explicitPaths && window.getSelection) ? window.getSelection().toString().trim() : "";
+  if (sel) {
+    CanopyBridge.call("copyToClipboard", { text: sel });
+    toast("Copied selected text");
+    return;
+  }
+  const paths = explicitPaths && explicitPaths.length ? explicitPaths : [...AppState.selectedPaths];
+  if (!paths.length) return;
+  internalClipboard = { paths: [...paths], mode: "copy" };
+  CanopyBridge.call("copyToClipboard", { paths: internalClipboard.paths });
+  toast(`Copied ${paths.length} item${paths.length === 1 ? "" : "s"} to macOS Clipboard`);
+};
+
+window.resolveActiveClipboardFiles = async function() {
+  const sys = await CanopyBridge.call("readClipboardFiles");
+  const sysPaths = (sys && Array.isArray(sys.paths)) ? sys.paths : [];
+  if (sysPaths.length > 0) {
+    // Check if internalClipboard matches the exact same paths in 'move' (Cut) mode
+    const sameAsCut = internalClipboard.mode === "move" &&
+      internalClipboard.paths.length === sysPaths.length &&
+      internalClipboard.paths.every((p, idx) => p === sysPaths[idx]);
+    return { paths: sysPaths, mode: sameAsCut ? "move" : "copy" };
+  }
+  if (internalClipboard.paths.length > 0) {
+    return { paths: [...internalClipboard.paths], mode: internalClipboard.mode || "copy" };
+  }
+  return { paths: [], mode: "copy" };
+};
+
+window.pasteFromClipboard = async function(destDirPath, forceMove = false) {
+  window.deactivateAllNotes();
+  const active = getActiveCard();
+  const dest = destDirPath || (active && !active.isVirtual && !active.isOffline ? active.path : null);
+  if (!dest) {
+    toast("Select an online destination folder card first", true);
+    return;
+  }
+  const clip = await window.resolveActiveClipboardFiles();
+  if (!clip.paths.length) {
+    toast("No files on clipboard to paste", true);
+    return;
+  }
+  const mode = (forceMove || clip.mode === "move") ? "move" : "copy";
+  await performTransfer(clip.paths, dest, mode, "keepBoth");
+  if (mode === "move") {
+    internalClipboard = { paths: [], mode: "copy" };
+  }
+};
+
+window.rotateSelectedImages = async function(paths, clockwise) {
+  const res = await CanopyBridge.call("rotateImages", { paths, clockwise });
+  if (res.error) { toast(res.error, true); return; }
+  const parents = [...new Set(paths.map(p => p.split("/").slice(0, -1).join("/") || "/"))];
+  await refreshAffectedCards(parents);
+  window.refreshSelectionHighlights();
+  toast(`Rotated ${(res.items || []).length} image${paths.length === 1 ? "" : "s"} ${clockwise ? "right" : "left"}`);
+};
+
+window.convertSelectedImages = async function(paths, format) {
+  const res = await CanopyBridge.call("convertImages", { paths, format });
+  if (res.error) { toast(res.error, true); return; }
+  const parents = [...new Set(paths.map(p => p.split("/").slice(0, -1).join("/") || "/"))];
+  await refreshAffectedCards(parents);
+  toast(`Converted ${(res.items || []).length} image${paths.length === 1 ? "" : "s"} to ${format.toUpperCase()}`);
+};
+
+window.createPDFFromSelectedImages = async function(paths) {
+  const res = await CanopyBridge.call("createPDF", { paths });
+  if (res.error) { toast(res.error, true); return; }
+  const parents = [...new Set(paths.map(p => p.split("/").slice(0, -1).join("/") || "/"))];
+  await refreshAffectedCards(parents);
+  if (res.item && res.item.path) {
+    AppState.selectedPaths.clear();
+    AppState.selectedPaths.add(res.item.path);
+    AppState.lastClickedPath = res.item.path;
+    window.refreshSelectionHighlights();
+  }
+  toast(`Created PDF “${res.item?.name || "Combined.pdf"}”`);
+};
+
+window.stepSelectionByArrow = async function(keyName, shiftKey = false) {
+  const active = getActiveCard();
+  if (!active) return false;
+  const list = active.entries || [];
+  if (!list.length) return false;
+
+  const cardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(active.id)}"]`);
+  let step = 0;
+  if (AppState.viewMode === "grid") {
+    let cols = 3;
+    const gridEl = cardEl ? cardEl.querySelector(".card-list.grid-mode") : null;
+    if (gridEl) {
+      const tiles = gridEl.querySelectorAll(".grid-tile");
+      if (tiles.length >= 2) {
+        const firstTop = tiles[0].offsetTop;
+        let c = 0;
+        for (let i = 0; i < tiles.length; i++) {
+          if (Math.abs(tiles[i].offsetTop - firstTop) <= 4) c++;
+          else break;
+        }
+        if (c >= 1) cols = c;
+      }
+    }
+    if (keyName === "ArrowRight") step = 1;
+    else if (keyName === "ArrowLeft") step = -1;
+    else if (keyName === "ArrowDown") step = cols;
+    else if (keyName === "ArrowUp") step = -cols;
+  } else {
+    if (keyName === "ArrowDown") step = 1;
+    else if (keyName === "ArrowUp") step = -1;
+  }
+
+  if (step === 0) return false;
+
+  const anchorPath = AppState.lastClickedPath || [...AppState.selectedPaths][0];
+  let idx = list.findIndex(x => x.path === anchorPath);
+  if (idx < 0) idx = step > 0 ? 0 : list.length - 1;
+  else idx = Math.max(0, Math.min(list.length - 1, idx + step));
+
+  const picked = list[idx];
+  if (!picked) return false;
+
+  if (!shiftKey) {
+    AppState.selectedPaths.clear();
+  }
+  AppState.selectedPaths.add(picked.path);
+  AppState.lastClickedPath = picked.path;
+  window.refreshSelectionHighlights();
+
+  const row = window.findEntryElement(cardEl, picked.path);
+  if (row) window.scrollEntryIntoCardView(cardEl, row);
+  return true;
+};
+
 window.toggleFinderTagOnPaths = async function(paths, tagName, cardHint) {
   if (!paths || !paths.length) return;
   let currentTags = [];
@@ -916,12 +1102,26 @@ window.showCardViewOptionsMenu = function(x, y, targetCard) {
   });
 };
 
-window.showEntryContextMenu = function(x, y, card, clickedPath) {
+window.showEntryContextMenu = async function(x, y, card, clickedPath) {
+  window.deactivateAllNotes();
   const paths = AppState.selectedPaths.size > 0 ? [...AppState.selectedPaths] : [clickedPath];
-  const entry = (card.entries || []).find(e => e.path === clickedPath) || { path: clickedPath, isDir: false, isPackage: false, ext: "", tags: [] };
+  const entry = (card.entries || []).find(e => e.path === clickedPath) || { path: clickedPath, isDir: false, isPackage: false, isSymlink: false, kind: "file", ext: "", tags: [] };
   const activeTags = new Set(entry.tags || []);
   const isArchive = ["zip", "tar", "gz", "tgz"].includes((entry.ext || "").toLowerCase());
   const isMulti = paths.length > 1;
+  const allImages = paths.every(p => {
+    const it = (card.entries || []).find(e => e.path === p);
+    return it && it.kind === "image";
+  });
+  const isAliasLike = !!entry.isSymlink || /\balias$/i.test(entry.name || "");
+
+  const [appsRes, detRes, clip] = await Promise.all([
+    !isMulti ? CanopyBridge.call("listOpenWithApps", { path: entry.path }) : Promise.resolve({ apps: [] }),
+    !isMulti ? CanopyBridge.call("fileDetails", { path: entry.path }) : Promise.resolve({}),
+    window.resolveActiveClipboardFiles()
+  ]);
+  const openApps = (appsRes && appsRes.apps) || [];
+  const isLocked = !!(detRes && detRes.details && detRes.details.isLocked);
 
   const tagDots = Object.entries({
     Red: "#ef4444", Orange: "#f97316", Yellow: "#eab308",
@@ -931,30 +1131,54 @@ window.showEntryContextMenu = function(x, y, card, clickedPath) {
             data-tag="${name}" style="background:${col}" title="Tag: ${name}"></button>
   `).join("");
 
+  const topAppsHTML = !isMulti && openApps.length > 0
+    ? openApps.slice(0, 5).map(a =>
+        `<div class="ctx-item" data-openapp="${esc(a.path)}"><span>Open With ${esc(a.name)}${a.isDefault ? " (Default)" : ""}</span></div>`
+      ).join("")
+    : "";
+
+  const quickActionsHTML = allImages ? `
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-act="rotleft"><span>Quick Action: Rotate Left</span></div>
+    <div class="ctx-item" data-act="rotright"><span>Quick Action: Rotate Right</span></div>
+    <div class="ctx-item" data-act="convpng"><span>Quick Action: Convert to PNG</span></div>
+    <div class="ctx-item" data-act="convjpg"><span>Quick Action: Convert to JPEG</span></div>
+    <div class="ctx-item" data-act="makepdf"><span>Quick Action: Create PDF${isMulti ? ` (${paths.length} Pages)` : ""}</span></div>
+  ` : "";
+
   const html = `
     <div class="ctx-item" data-act="open"><span>${entry.isDir ? "Open Connected Card" : "Open"}</span><span class="ctx-kbd">⌘O</span></div>
+    ${topAppsHTML}
+    ${!isMulti ? `<div class="ctx-item" data-act="openwith"><span>Open With Other…</span></div>` : ""}
     ${entry.isPackage ? `<div class="ctx-item" data-act="showpkg"><span>Show Package Contents</span></div>` : ""}
+    ${isAliasLike && !isMulti ? `<div class="ctx-item" data-act="showorig"><span>Show Original</span><span class="ctx-kbd">⌃⌘R</span></div>` : ""}
     ${isArchive && !isMulti ? `<div class="ctx-item" data-act="extract"><span>Extract Archive Here</span></div>` : ""}
+    <div class="ctx-sep"></div>
     <div class="ctx-item" data-act="ql"><span>Quick Look</span><span class="ctx-kbd">Space</span></div>
     <div class="ctx-item" data-act="info"><span>Get Info / Inspector</span><span class="ctx-kbd">⌘I</span></div>
-    <div class="ctx-item" data-act="openwith"><span>Open With…</span></div>
+    <div class="ctx-item" data-act="share"><span>Share… (AirDrop, Messages, Mail)</span></div>
     <div class="ctx-item" data-act="reveal"><span>Reveal in Finder</span><span class="ctx-kbd">⌥⌘R</span></div>
     <div class="ctx-item" data-act="terminal"><span>Open in Terminal</span><span class="ctx-kbd">⌥⌘T</span></div>
     <div class="ctx-sep"></div>
+    <div class="ctx-item" data-act="cut"><span>Cut</span><span class="ctx-kbd">⌘X</span></div>
+    <div class="ctx-item" data-act="copy"><span>Copy</span><span class="ctx-kbd">⌘C</span></div>
+    ${clip.paths.length > 0 && entry.isDir && !isMulti ? `<div class="ctx-item" data-act="pasteinto"><span>Paste Into Folder (${clip.paths.length})</span><span class="ctx-kbd">⌘V</span></div>` : ""}
+    <div class="ctx-item" data-act="copypath"><span>Copy POSIX Path</span><span class="ctx-kbd">⌥⌘C</span></div>
+    <div class="ctx-sep"></div>
     <div class="ctx-item" data-act="newfolderwith"><span>New Folder with Selection (${paths.length})</span><span class="ctx-kbd">⌃⌘N</span></div>
     ${entry.isDir && !isMulti ? `<div class="ctx-item" data-act="pinfav"><span>Add to Sidebar Favorites</span></div>` : ""}
-    <div class="ctx-item" data-act="shelf"><span>Add to The Shelf</span><span class="ctx-kbd">⌘B</span></div>
-    <div class="ctx-sep"></div>
-    <div class="ctx-item" data-act="compress"><span>Compress ${isMulti ? `${paths.length} Items` : `“${esc(entry.name || "Item").slice(0, 20)}”`} to ZIP</span></div>
+    <div class="ctx-item" data-act="shelf"><span>Add to Drop Basket</span><span class="ctx-kbd">⌘B</span></div>
+    <div class="ctx-item" data-act="compress"><span>Compress ${isMulti ? `${paths.length} Items` : `“${esc(entry.name || "Item").slice(0, 18)}”`} to ZIP</span></div>
     <div class="ctx-item" data-act="dup"><span>Duplicate</span><span class="ctx-kbd">⌘D</span></div>
     <div class="ctx-item" data-act="alias"><span>Make Alias</span><span class="ctx-kbd">⌃⌘A</span></div>
     <div class="ctx-item" data-act="rename"><span>${isMulti ? `Batch Rename ${paths.length} Items…` : "Rename…"}</span><span class="ctx-kbd">Return</span></div>
-    <div class="ctx-item" data-act="copy"><span>Copy</span><span class="ctx-kbd">⌘C</span></div>
-    <div class="ctx-item" data-act="copypath"><span>Copy POSIX Path</span><span class="ctx-kbd">⌥⌘C</span></div>
+    <div class="ctx-item" data-act="togglelock"><span>${isLocked ? "Unlock Item" : "Lock Item"}</span></div>
+    ${quickActionsHTML}
     <div class="ctx-sep"></div>
     <div class="ctx-tags-row">${tagDots}</div>
     <div class="ctx-sep"></div>
     <div class="ctx-item danger" data-act="trash"><span>Move to Trash</span><span class="ctx-kbd">⌘⌫</span></div>
+    <div class="ctx-item danger" data-act="delnow"><span>Delete Immediately…</span><span class="ctx-kbd">⌥⌘⌫</span></div>
   `;
 
   openContextMenu(x, y, html, (menu) => {
@@ -966,7 +1190,14 @@ window.showEntryContextMenu = function(x, y, card, clickedPath) {
       });
     });
 
-    menu.querySelectorAll(".ctx-item").forEach(item => {
+    menu.querySelectorAll("[data-openapp]").forEach(item => {
+      item.addEventListener("click", () => {
+        hideContextMenu();
+        CanopyBridge.call("openWith", { path: entry.path, appPath: item.dataset.openapp });
+      });
+    });
+
+    menu.querySelectorAll(".ctx-item[data-act]").forEach(item => {
       item.addEventListener("click", async () => {
         const act = item.dataset.act;
         hideContextMenu();
@@ -975,6 +1206,8 @@ window.showEntryContextMenu = function(x, y, card, clickedPath) {
           else CanopyBridge.call("open", { paths });
         } else if (act === "showpkg") {
           window.openChildFolderCard(card, entry.path);
+        } else if (act === "showorig") {
+          await window.showOriginalForPath(entry.path);
         } else if (act === "extract") {
           await extractSelectedArchive(entry.path);
         } else if (act === "ql") {
@@ -982,12 +1215,23 @@ window.showEntryContextMenu = function(x, y, card, clickedPath) {
         } else if (act === "info") {
           if (!AppState.showInspector) document.getElementById("btn-toggle-inspector").click();
           window.loadInspectorForPath(entry.path);
+        } else if (act === "share") {
+          CanopyBridge.call("share", { paths, x, y });
         } else if (act === "openwith") {
           CanopyBridge.call("openWith", { path: entry.path, appPath: "" });
         } else if (act === "reveal") {
           CanopyBridge.call("reveal", { paths });
         } else if (act === "terminal") {
           CanopyBridge.call("openTerminal", { path: entry.path });
+        } else if (act === "cut") {
+          window.cutSelectedFiles(paths);
+        } else if (act === "copy") {
+          window.copySelectedFiles(paths);
+        } else if (act === "pasteinto") {
+          await window.pasteFromClipboard(entry.path, false);
+        } else if (act === "copypath") {
+          CanopyBridge.call("copyToClipboard", { text: paths.join("\n") });
+          toast("Copied POSIX path to clipboard");
         } else if (act === "newfolderwith") {
           await createNewFolderWithSelection();
         } else if (act === "pinfav") {
@@ -1003,41 +1247,58 @@ window.showEntryContextMenu = function(x, y, card, clickedPath) {
         } else if (act === "rename") {
           if (isMulti) openBatchRenameModal(paths);
           else startInlineRename(card, entry.path);
-        } else if (act === "copy") {
-          internalClipboard = { paths, mode: "copy" };
-          CanopyBridge.call("copyToClipboard", { paths });
-          toast(`Copied ${paths.length} item${paths.length === 1 ? "" : "s"}`);
-        } else if (act === "copypath") {
-          CanopyBridge.call("copyToClipboard", { text: paths.join("\n") });
-          toast("Copied POSIX path to clipboard");
+        } else if (act === "togglelock") {
+          const r = await CanopyBridge.call("setLocked", { paths, locked: !isLocked });
+          if (r.error) toast(r.error, true);
+          else {
+            toast(`${!isLocked ? "Locked" : "Unlocked"} ${paths.length} item${paths.length === 1 ? "" : "s"}`);
+            if (AppState.showInspector) window.loadInspectorForPath(entry.path);
+          }
+        } else if (act === "rotleft") {
+          await window.rotateSelectedImages(paths, false);
+        } else if (act === "rotright") {
+          await window.rotateSelectedImages(paths, true);
+        } else if (act === "convpng") {
+          await window.convertSelectedImages(paths, "png");
+        } else if (act === "convjpg") {
+          await window.convertSelectedImages(paths, "jpg");
+        } else if (act === "makepdf") {
+          await window.createPDFFromSelectedImages(paths);
         } else if (act === "trash") {
           await trashSelectedItems();
+        } else if (act === "delnow") {
+          await window.deleteSelectedImmediately(paths);
         }
       });
     });
   });
 };
 
-window.showCardContextMenu = function(x, y, card) {
+window.showCardContextMenu = async function(x, y, card) {
+  window.deactivateAllNotes();
   const swatches = DEPTH_SPECTRUM.slice(0, 7).map(col => `
     <button class="tag-pick-btn${card.customColor === col ? " selected" : ""}" data-col="${col}" style="background:${col}"></button>
   `).join("");
 
-  const hasClip = internalClipboard.paths.length > 0;
+  const clip = await window.resolveActiveClipboardFiles();
+  const hasClip = clip.paths.length > 0;
   const html = `
     <div class="ctx-item" data-act="newfolder"><span>New Folder</span><span class="ctx-kbd">⇧⌘N</span></div>
     <div class="ctx-item" data-act="newfile"><span>New Text File…</span></div>
-    ${hasClip ? `<div class="ctx-item" data-act="pastecopy"><span>Paste Copy Here (${internalClipboard.paths.length})</span><span class="ctx-kbd">⌘V</span></div>` : ""}
-    ${hasClip ? `<div class="ctx-item" data-act="pastemove"><span>Move Copied Items Here</span><span class="ctx-kbd">⌥⌘V</span></div>` : ""}
+    ${hasClip ? `<div class="ctx-item" data-act="pastecopy"><span>Paste Item${clip.paths.length === 1 ? "" : "s"} Here (${clip.paths.length})</span><span class="ctx-kbd">⌘V</span></div>` : ""}
+    ${hasClip ? `<div class="ctx-item" data-act="pastemove"><span>Move Item${clip.paths.length === 1 ? "" : "s"} Here (${clip.paths.length})</span><span class="ctx-kbd">⌥⌘V</span></div>` : ""}
     <div class="ctx-sep"></div>
+    <div class="ctx-item" data-act="enclosing"><span>Open Enclosing Parent Folder</span><span class="ctx-kbd">⌘↑</span></div>
+    <div class="ctx-item" data-act="lockcanvas"><span>${AppState.canvasLocked ? "Unlock Canvas Movement" : "Lock Canvas Movement"}</span><span class="ctx-kbd">⌘L</span></div>
     <div class="ctx-item" data-act="groupopt"><span>Sort & Categorize (Group By)…</span></div>
-    <div class="ctx-item" data-act="pinview"><span>Save as Folder View…</span></div>
-    <div class="ctx-item" data-act="pinfav"><span>Add Folder to Favorites</span></div>
+    <div class="ctx-item" data-act="pinview"><span>Save as Pinned Lens…</span></div>
+    <div class="ctx-item" data-act="pinfav"><span>Add Folder to Quick Access</span></div>
     <div class="ctx-item" data-act="compare"><span>Compare with Another Folder…</span><span class="ctx-kbd">⇧⌘K</span></div>
     <div class="ctx-sep"></div>
-    <div class="ctx-item" data-act="copypath"><span>Copy Folder Path</span></div>
+    <div class="ctx-item" data-act="info"><span>Get Folder Info / Inspector</span><span class="ctx-kbd">⌘I</span></div>
+    <div class="ctx-item" data-act="copypath"><span>Copy Folder Path</span><span class="ctx-kbd">⌥⌘C</span></div>
     <div class="ctx-item" data-act="terminal"><span>Open in Terminal</span><span class="ctx-kbd">⌥⌘T</span></div>
-    <div class="ctx-item" data-act="reveal"><span>Reveal Folder in Finder</span></div>
+    <div class="ctx-item" data-act="reveal"><span>Reveal Folder in Finder</span><span class="ctx-kbd">⌥⌘R</span></div>
     <div class="ctx-item" data-act="refresh"><span>Refresh Folder</span><span class="ctx-kbd">⌘R</span></div>
     <div class="ctx-sep"></div>
     <div class="ctx-tags-row">${swatches}</div>
@@ -1065,12 +1326,18 @@ window.showCardContextMenu = function(x, y, card) {
         window.setActiveCard(card.id);
         if (act === "newfolder") await createNewFolderInActiveCard();
         else if (act === "newfile") await createNewTextFileInActiveCard();
-        else if (act === "pastecopy") await performTransfer(internalClipboard.paths, card.path, "copy", "keepBoth");
-        else if (act === "pastemove") await performTransfer(internalClipboard.paths, card.path, "move", "keepBoth");
+        else if (act === "pastecopy") await window.pasteFromClipboard(card.path, false);
+        else if (act === "pastemove") await window.pasteFromClipboard(card.path, true);
+        else if (act === "enclosing") await window.navigateEnclosingFolder();
+        else if (act === "lockcanvas") window.toggleCanvasLock();
         else if (act === "groupopt") window.showCardViewOptionsMenu(x, y, card);
         else if (act === "pinview") openFolderViewModal(card.path, card.name);
         else if (act === "pinfav") pinToCustomFavorites(card.path);
         else if (act === "compare") openCompareModal(card.path);
+        else if (act === "info") {
+          if (!AppState.showInspector) document.getElementById("btn-toggle-inspector").click();
+          window.loadInspectorForPath(card.path);
+        }
         else if (act === "copypath") {
           CanopyBridge.call("copyToClipboard", { text: card.path });
           toast("Copied folder path");
@@ -1401,9 +1668,25 @@ window.loadInspectorForPath = async function(path) {
 
   body.innerHTML = `
     ${previewHTML}
-    <div class="insp-selectable" style="font-weight:650;font-size:13.5px;margin-bottom:8px;word-break:break-word">${esc(d.name)}</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+      <div class="insp-selectable" style="font-weight:650;font-size:13.5px;word-break:break-word;flex:1">${esc(d.name)}</div>
+      <button id="btn-insp-lock" class="secondary-btn sm" style="padding:2px 8px;font-size:10.5px;flex-shrink:0" title="macOS Finder File Lock (Immutable)">${d.isLocked ? "🔒 Locked" : "🔓 Unlocked"}</button>
+    </div>
     <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">Finder Tags</div>
     <div class="tag-picker">${tagPicker}</div>
+
+    ${d.kind === "image" && d.cloudState !== "cloud_stub" ? `
+      <div style="margin:8px 0 10px">
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:5px">Finder Quick Actions</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">
+          <button id="btn-insp-rot-l" class="secondary-btn sm" style="padding:2px 7px;font-size:10.5px">↺ Rotate Left</button>
+          <button id="btn-insp-rot-r" class="secondary-btn sm" style="padding:2px 7px;font-size:10.5px">↻ Rotate Right</button>
+          <button id="btn-insp-png" class="secondary-btn sm" style="padding:2px 7px;font-size:10.5px">→ PNG</button>
+          <button id="btn-insp-jpg" class="secondary-btn sm" style="padding:2px 7px;font-size:10.5px">→ JPG</button>
+          <button id="btn-insp-pdf" class="secondary-btn sm" style="padding:2px 7px;font-size:10.5px">→ PDF</button>
+        </div>
+      </div>
+    ` : ""}
 
     <div class="insp-selectable">
       <div class="insp-row"><span>Kind</span><span>${esc(d.kindLabel || d.kind)}</span></div>
@@ -1415,7 +1698,13 @@ window.loadInspectorForPath = async function(path) {
       <div class="insp-row"><span>Created</span><span>${esc(creDate)}</span></div>
       <div class="insp-row"><span>Modified</span><span>${esc(modDate)}</span></div>
       <div class="insp-row"><span>Last Opened</span><span>${esc(accDate)}</span></div>
+      ${d.permissions ? `<div class="insp-row"><span>Permissions</span><span>${esc(d.permissions)}</span></div>` : ""}
       <div class="insp-row"><span>Storage</span><span>${d.cloudState === "cloud_stub" ? "Cloud Only (0 B local)" : d.cloudState === "cloud_downloaded" ? "Cloud (Cached Locally)" : "Local Disk"}</span></div>
+
+      <div style="margin-top:10px">
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">Finder Comments (Spotlight)</div>
+        <textarea id="insp-finder-comment" class="text-input" rows="2" style="width:100%;resize:vertical;font-size:11.5px;padding:6px 8px" placeholder="Add macOS Finder Get Info comment…">${esc(d.finderComment || "")}</textarea>
+      </div>
 
       <div class="insp-path-box" id="insp-path-card" title="Right-click or click Copy to copy path">
         <div class="insp-path-hdr">
@@ -1426,7 +1715,7 @@ window.loadInspectorForPath = async function(path) {
       </div>
     </div>
 
-    ${appsHTML ? `<div style="margin-top:12px"><div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">Open With</div>${appsHTML}</div>` : ""}
+    ${appsHTML ? `<div style="margin-top:12px"><div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">Open With</div>${appsHTML}<button id="btn-insp-open-other" class="secondary-btn sm" style="margin:2px 4px 2px 0">Other…</button></div>` : ""}
   `;
 
   const inspPreviewWrap = body.querySelector(".insp-preview-wrap");
@@ -1434,6 +1723,31 @@ window.loadInspectorForPath = async function(path) {
     inspPreviewWrap.title = "Drag directly to Finder, Premiere Pro, DaVinci Resolve, Slack, or another folder";
     inspPreviewWrap.style.cursor = "grab";
     window.bindPlainNativeDrag(inspPreviewWrap, () => [d.path]);
+  }
+
+  document.getElementById("btn-insp-lock")?.addEventListener("click", async () => {
+    const r = await CanopyBridge.call("setLocked", { paths: [path], locked: !d.isLocked });
+    if (r.error) toast(r.error, true);
+    else {
+      toast(!d.isLocked ? "Item locked" : "Item unlocked");
+      window.loadInspectorForPath(path);
+    }
+  });
+  document.getElementById("btn-insp-rot-l")?.addEventListener("click", () => window.rotateSelectedImages([path], false));
+  document.getElementById("btn-insp-rot-r")?.addEventListener("click", () => window.rotateSelectedImages([path], true));
+  document.getElementById("btn-insp-png")?.addEventListener("click", () => window.convertSelectedImages([path], "png"));
+  document.getElementById("btn-insp-jpg")?.addEventListener("click", () => window.convertSelectedImages([path], "jpg"));
+  document.getElementById("btn-insp-pdf")?.addEventListener("click", () => window.createPDFFromSelectedImages([path]));
+  document.getElementById("btn-insp-open-other")?.addEventListener("click", () => CanopyBridge.call("openWith", { path, appPath: "" }));
+
+  const commentBox = document.getElementById("insp-finder-comment");
+  if (commentBox) {
+    commentBox.addEventListener("keydown", (ev) => ev.stopPropagation());
+    commentBox.addEventListener("change", async () => {
+      const r = await CanopyBridge.call("setFinderComment", { path, comment: commentBox.value });
+      if (r.error) toast(r.error, true);
+      else toast("Saved Finder comment");
+    });
   }
 
   body.querySelectorAll("[data-insp-tag]").forEach(btn => {
@@ -1592,7 +1906,7 @@ window.openThemeStudioModal = function() {
       <div style="padding:12px 13px;background:var(--bg-pill);border:1px solid var(--border-strong);border-radius:11px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.1.2")}</div>
+            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.2.0")}</div>
             <div id="ts-update-msg" style="font-size:11.2px;color:var(--text-secondary);margin-top:2px">
               ${esc(AppState.updateStatus?.message || `Connected to github.com/${AppState.updateStatus?.repo || "neomyth-ai/canopy"} — updates install & restart automatically inside Canopy.`)}
             </div>
@@ -1751,6 +2065,7 @@ let omniActiveIndex = 0;
 let currentOmniActions = [];
 
 const OMNI_COMMANDS = [
+  { id: "lock", title: "Lock / Unlock Canvas Movement", sub: "Scroll Hovered or Selected Folder Without Moving Canvas · ⌘L", run: () => window.toggleCanvasLock() },
   { id: "note", title: "Add Spatial Sticky Note to Canvas", sub: "Canvas Annotation · ⌥⌘N", run: () => window.addSpatialNote({ style: "note" }) },
   { id: "zone", title: "Add Spatial Zone Frame Header", sub: "Canvas Section Divider", run: () => window.addSpatialNote({ style: "zone", title: "PRODUCTION ZONE" }) },
   { id: "th_glass", title: "Switch Theme: Frosted Glassmorphism", sub: "Translucent Wallpaper Refraction", run: () => { AppState.theme = "glassmorphism"; if (!AppState.wallpaper || AppState.wallpaper.mode === "none") AppState.wallpaper.mode = AppState.colorMode === "light" ? "pastel-prism" : "misty-highlands"; window.applyThemeAndStyle(); window.scheduleSaveState(); } },
@@ -1855,7 +2170,7 @@ async function executeGlobalSearch(q, showCommandsWhenEmpty = false) {
               window.refreshSelectionHighlights();
               const cardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(parentCard.id)}"]`);
               const row = window.findEntryElement(cardEl, h.path);
-              if (row) row.scrollIntoView({ block: "center" });
+              if (row) window.scrollEntryIntoCardView(cardEl, row, true);
             }
           }
         });
@@ -1989,6 +2304,38 @@ window.__canopyEvent = function(event, payload) {
     } else {
       mutated.forEach(p => window.__deferredMutatedPaths.add(p));
     }
+  } else if (event === "quickLookKey") {
+    const k = payload && payload.key;
+    const shift = !!(payload && payload.shift);
+    if (k === "ArrowDown" || k === "ArrowUp") {
+      window.stepSelectionByArrow(k, shift);
+    } else if (k === "ArrowLeft" || k === "ArrowRight") {
+      if (AppState.viewMode === "grid") {
+        window.stepSelectionByArrow(k, shift);
+      } else if (k === "ArrowRight") {
+        const active = getActiveCard();
+        const p = [...AppState.selectedPaths][0];
+        const ent = active && (active.entries || []).find(x => x.path === p);
+        if (ent && ent.isDir) window.openChildFolderCard(active, ent.path);
+      } else if (k === "ArrowLeft") {
+        const active = getActiveCard();
+        if (active && active.parentId) {
+          window.setActiveCard(active.parentId);
+          const pCard = AppState.cards.find(c => c.id === active.parentId);
+          if (pCard && pCard.entries && pCard.entries.length) {
+            const childRowPath = active.path;
+            AppState.selectedPaths.clear();
+            AppState.selectedPaths.add(childRowPath);
+            AppState.lastClickedPath = childRowPath;
+            window.refreshSelectionHighlights();
+          }
+        }
+      }
+    } else if (k === "Trash") {
+      window.trashSelectedItems();
+    } else if (k === "Open") {
+      if (AppState.selectedPaths.size) CanopyBridge.call("open", { paths: [...AppState.selectedPaths] });
+    }
   } else if (event === "folderSizesUpdated") {
     const card = AppState.cards.find(c => c.path === payload.parentPath);
     if (card && Array.isArray(card.entries)) {
@@ -2109,13 +2456,15 @@ async function handleMenuCommand(cmd) {
       if (AppState.selectedPaths.size) CanopyBridge.call("reveal", { paths: [...AppState.selectedPaths] });
       else if (active) CanopyBridge.call("reveal", { paths: [active.path] });
       break;
+    case "showOriginal":
+      await window.showOriginalForPath();
+      break;
     case "openTerminal":
       if (AppState.selectedPaths.size) CanopyBridge.call("openTerminal", { path: [...AppState.selectedPaths][0] });
       else if (active) CanopyBridge.call("openTerminal", { path: active.path });
       break;
     case "quickLook": {
-      const tag = document.activeElement && document.activeElement.tagName;
-      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) || (document.activeElement && document.activeElement.isContentEditable)) break;
+      if (window.__isUnlockedTextInputFocused && window.__isUnlockedTextInputFocused()) break;
       if (AppState.selectedPaths.size) CanopyBridge.call("quickLook", { paths: [...AppState.selectedPaths], toggle: true });
       break;
     }
@@ -2127,8 +2476,35 @@ async function handleMenuCommand(cmd) {
       else if (active && AppState.selectedPaths.size === 1) startInlineRename(active, [...AppState.selectedPaths][0]);
       break;
     case "trashSelected": await trashSelectedItems(); break;
+    case "deleteImmediately": await window.deleteSelectedImmediately(); break;
     case "emptyTrash": await emptyMacTrash(); break;
-    case "focusSearch": document.getElementById("global-search").focus(); document.getElementById("global-search").select(); break;
+    case "edit_undo": await undoLastOperation(); break;
+    case "edit_redo": break;
+    case "edit_cut": window.cutSelectedFiles(); break;
+    case "edit_copy": window.copySelectedFiles(); break;
+    case "edit_paste": await window.pasteFromClipboard(null, false); break;
+    case "edit_pasteMove": await window.pasteFromClipboard(null, true); break;
+    case "copyPosixPath":
+      if (AppState.selectedPaths.size > 0) {
+        CanopyBridge.call("copyToClipboard", { text: [...AppState.selectedPaths].join("\n") });
+        toast("Copied POSIX path(s)");
+      } else if (active && active.path) {
+        CanopyBridge.call("copyToClipboard", { text: active.path });
+        toast("Copied folder path");
+      }
+      break;
+    case "edit_selectAll":
+      window.deactivateAllNotes();
+      if (active) {
+        AppState.selectedPaths.clear();
+        (active.entries || []).forEach(x => AppState.selectedPaths.add(x.path));
+        window.refreshSelectionHighlights();
+      }
+      break;
+    case "toggleCanvasLock": window.toggleCanvasLock(); break;
+    case "viewList": document.getElementById("btn-view-list").click(); break;
+    case "viewGrid": document.getElementById("btn-view-grid").click(); break;
+    case "focusSearch": document.getElementById("global-search").focus({ preventScroll: true }); document.getElementById("global-search").select(); break;
     case "toggleSidebar": toggleSidebar(); break;
     case "toggleMinimap": document.getElementById("btn-toggle-minimap").click(); break;
     case "toggleInspector": document.getElementById("btn-toggle-inspector").click(); break;
@@ -2148,8 +2524,13 @@ async function handleMenuCommand(cmd) {
     case "clearCanvas":
       [...AppState.cards].filter(c => !c.parentId).forEach(r => window.closeCardBranch(r.id));
       break;
+    case "goBack": await window.navigateBack(); break;
+    case "goForward": await window.navigateForward(); break;
+    case "goEnclosing": await window.navigateEnclosingFolder(); break;
+    case "goRecents": window.openOrFocusRootCard("__SPECIAL__/recents", "Recents", "#38bdf8"); break;
     case "goHome": window.openOrFocusRootCard(AppState.sidebar.homePath, "Home"); break;
     case "goDesktop": window.openOrFocusRootCard(`${AppState.sidebar.homePath}/Desktop`, "Desktop", "#10b981"); break;
+    case "goDocuments": window.openOrFocusRootCard(`${AppState.sidebar.homePath}/Documents`, "Documents", "#3b82f6"); break;
     case "goDownloads": window.openOrFocusRootCard(`${AppState.sidebar.homePath}/Downloads`, "Downloads", "#a855f7"); break;
     case "goApplications": window.openOrFocusRootCard("/Applications", "Applications"); break;
     case "goToPath": {
@@ -2314,7 +2695,16 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-layout-radial").addEventListener("click", () => window.applyAutoLayout("radial"));
   document.getElementById("btn-layout-grid").addEventListener("click", () => window.applyAutoLayout("grid"));
 
+  document.getElementById("btn-nav-back")?.addEventListener("click", () => window.navigateBack());
+  document.getElementById("btn-nav-fwd")?.addEventListener("click", () => window.navigateForward());
+  document.getElementById("btn-nav-enclosing")?.addEventListener("click", () => window.navigateEnclosingFolder());
+  document.getElementById("btn-canvas-lock")?.addEventListener("click", () => window.toggleCanvasLock());
+
   document.getElementById("btn-mode-pan").addEventListener("click", () => {
+    if (AppState.canvasLocked) {
+      toast("Unlock Canvas first (⌘L) to use Hand Pan", true);
+      return;
+    }
     AppState.panToolActive = !AppState.panToolActive;
     document.getElementById("btn-mode-pan").classList.toggle("active", AppState.panToolActive);
     document.getElementById("canvas-viewport").classList.toggle("pan-ready", AppState.panToolActive);
@@ -2571,15 +2961,62 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.id === "modal-backdrop") closeModals();
   });
 
+  // Global capture-phase guard: clicking ANYWHERE outside a Sticky Note immediately locks & unfocuses Sticky Notes
+  // BEFORE any row/card/canvas e.preventDefault() can run — so file Cut/Copy/Paste NEVER mutates a Sticky Note!
   window.addEventListener("mousedown", (e) => {
+    const clickedNote = e.target.closest(".spatial-note-card");
+    if (!clickedNote) {
+      window.deactivateAllNotes();
+    } else {
+      window.deactivateAllNotes(clickedNote.dataset.noteId || null);
+    }
     if (!e.target.closest("#context-menu")) hideContextMenu();
     if (!e.target.closest("#search-results-panel") && !e.target.closest(".search-box")) {
       document.getElementById("search-results-panel").classList.add("hidden");
     }
-  });
+  }, true);
 
-  // Trackpad Pan & Pinch-Zoom
+  // Hard Zero-Scroll Lock on stage/viewport/body so HUD Dock & Minimap NEVER drift by even 1px over hours of usage!
+  const stageEl = document.getElementById("canvas-stage");
+  const hudEl = document.getElementById("canvas-hud");
+  [vp, stageEl, hudEl, document.getElementById("main-area"), document.getElementById("app"), document.body, document.documentElement]
+    .filter(Boolean)
+    .forEach(box => {
+      box.addEventListener("scroll", () => {
+        if (box.scrollLeft !== 0) box.scrollLeft = 0;
+        if (box.scrollTop !== 0) box.scrollTop = 0;
+      });
+    });
+
+  // Trackpad Pan, Pinch-Zoom & Canvas Lock Smart Folder Scrolling
   vp.addEventListener("wheel", (e) => {
+    // 1. CANVAS LOCKED MODE: Canvas camera NEVER moves; wheel scrolls hovered folder card OR selected/active folder card!
+    if (AppState.canvasLocked) {
+      e.preventDefault();
+      const activeNoteArea = e.target.closest(".spatial-note-card.note-active .note-body-area");
+      if (activeNoteArea) {
+        activeNoteArea.scrollTop += e.deltaY;
+        return;
+      }
+      let targetCardEl = e.target.closest(".folder-card");
+      if (!targetCardEl && AppState.hoveredCardId) {
+        targetCardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(AppState.hoveredCardId)}"]`);
+      }
+      if (!targetCardEl) {
+        const activeCard = getActiveCard();
+        if (activeCard) {
+          targetCardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(activeCard.id)}"]`);
+        }
+      }
+      const targetList = targetCardEl ? targetCardEl.querySelector(".card-list") : null;
+      if (targetList) {
+        targetList.scrollTop += e.deltaY;
+        if (e.deltaX) targetList.scrollLeft += e.deltaX;
+      }
+      return;
+    }
+
+    // 2. UNLOCKED SPATIAL MODE: Pinch-zoom & smooth canvas pan
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       window.markPanningActive && window.markPanningActive();
@@ -2595,9 +3032,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const canScrollList = listEl.scrollHeight > listEl.clientHeight + 1;
       const predominantlyVertical = Math.abs(e.deltaY) >= Math.abs(e.deltaX);
       if (canScrollList && predominantlyVertical) {
+        // Consume boundary momentum cleanly inside the folder card instead of catapulting the canvas!
         const atTop = listEl.scrollTop <= 0 && e.deltaY < 0;
         const atBottom = listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 1 && e.deltaY > 0;
-        if (!atTop && !atBottom) return;
+        if (atTop || atBottom) {
+          e.preventDefault();
+        }
+        return;
       }
     }
 
@@ -2618,6 +3059,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!onCard && e.button === 0 && !AppState.panToolActive && !AppState.spaceHeld) {
         AppState.selectedPaths.clear();
         window.refreshSelectionHighlights();
+      }
+      if (AppState.canvasLocked) {
+        return;
       }
       e.preventDefault();
       vp.classList.add("panning");
@@ -2648,6 +3092,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const worldX = ((e.clientX - rect.left) - AppState.panX) / AppState.zoom;
     const worldY = ((e.clientY - rect.top) - AppState.panY) / AppState.zoom;
     openContextMenu(e.clientX, e.clientY, `
+      <div class="ctx-item" data-act="lockcanvas"><span>${AppState.canvasLocked ? "Unlock Canvas Movement" : "Lock Canvas Movement"}</span><span class="ctx-kbd">⌘L</span></div>
+      <div class="ctx-sep"></div>
       <div class="ctx-item" data-act="note"><span>Add Spatial Sticky Note Here</span><span class="ctx-kbd">⌥⌘N</span></div>
       <div class="ctx-item" data-act="zone"><span>Add Spatial Zone Frame Header</span></div>
       <div class="ctx-sep"></div>
@@ -2665,7 +3111,8 @@ document.addEventListener("DOMContentLoaded", () => {
         it.addEventListener("click", () => {
           hideContextMenu();
           const a = it.dataset.act;
-          if (a === "note") window.addSpatialNote({ x: worldX, y: worldY, style: "note" });
+          if (a === "lockcanvas") window.toggleCanvasLock();
+          else if (a === "note") window.addSpatialNote({ x: worldX, y: worldY, style: "note" });
           else if (a === "zone") window.addSpatialNote({ x: worldX, y: worldY, style: "zone", title: "PRODUCTION ZONE" });
           else if (a === "add") handleMenuCommand("addRootFolder");
           else if (a === "omni") window.openOmniPalette();
@@ -2683,6 +3130,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Retina Minimap Drag
   const mmCanvas = document.getElementById("minimap-canvas");
   const scrubMinimap = (ev) => {
+    if (AppState.canvasLocked) return;
     const meta = mmCanvas._minimapMeta;
     if (!meta) return;
     const rect = mmCanvas.getBoundingClientRect();
@@ -2696,6 +3144,10 @@ document.addEventListener("DOMContentLoaded", () => {
   };
   mmCanvas.addEventListener("mousedown", (e) => {
     e.stopPropagation();
+    if (AppState.canvasLocked) {
+      toast("Canvas movement is locked (press ⌘L to unlock)");
+      return;
+    }
     scrubMinimap(e);
     const onMove = (ev) => scrubMinimap(ev);
     const onUp = () => {
@@ -2707,11 +3159,20 @@ document.addEventListener("DOMContentLoaded", () => {
     window.addEventListener("mouseup", onUp);
   });
 
-  // Keyboard Shortcuts (Full Finder Parity!)
+  // Rolling buffer for macOS Finder Type-Ahead Selection (e.g. type "loc05" to jump straight to LOC05!)
+  let typeAheadBuffer = "";
+  let typeAheadTimer = null;
+
+  // Keyboard Shortcuts (Complete macOS Finder Parity!)
   window.addEventListener("keydown", async (e) => {
     if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       window.openOmniPalette();
+      return;
+    }
+    if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      window.toggleCanvasLock();
       return;
     }
     if (e.metaKey && e.altKey && e.key.toLowerCase() === "n") {
@@ -2720,20 +3181,45 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement && document.activeElement.tagName);
-    if (inInput) {
-      if (e.key === "Escape") document.activeElement.blur();
+    if (window.__isUnlockedTextInputFocused && window.__isUnlockedTextInputFocused()) {
+      if (e.key === "Escape") {
+        window.deactivateAllNotes();
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      }
       return;
     }
 
-    // Allow native Cmd+C when user highlighted text inside Inspector!
-    if (e.metaKey && !e.altKey && e.key.toLowerCase() === "c") {
-      const sel = window.getSelection && window.getSelection().toString().trim();
-      if (sel) {
-        CanopyBridge.call("copyToClipboard", { text: sel });
-        toast("Copied selected text");
-        return;
-      }
+    if (e.metaKey && !e.shiftKey && !e.altKey && e.key === "[") {
+      e.preventDefault();
+      await window.navigateBack();
+      return;
+    }
+    if (e.metaKey && !e.shiftKey && !e.altKey && e.key === "]") {
+      e.preventDefault();
+      await window.navigateForward();
+      return;
+    }
+    if (e.metaKey && e.key === "ArrowUp") {
+      e.preventDefault();
+      await window.navigateEnclosingFolder();
+      return;
+    }
+
+    if (e.metaKey && e.altKey && e.key === "Backspace") {
+      e.preventDefault();
+      await window.deleteSelectedImmediately();
+      return;
+    }
+    if (e.metaKey && !e.shiftKey && !e.altKey && e.key === "Backspace") {
+      e.preventDefault();
+      await window.trashSelectedItems();
+      return;
+    }
+
+    if (e.metaKey && e.ctrlKey && e.key.toLowerCase() === "r") {
+      e.preventDefault();
+      await window.showOriginalForPath();
+      return;
     }
 
     if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "z") {
@@ -2742,10 +3228,32 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    if (e.metaKey && e.altKey && e.key.toLowerCase() === "c" && AppState.selectedPaths.size > 0) {
+    if (e.metaKey && e.altKey && e.key.toLowerCase() === "c") {
       e.preventDefault();
-      CanopyBridge.call("copyToClipboard", { text: [...AppState.selectedPaths].join("\n") });
-      toast("Copied POSIX path(s)");
+      const activeC = getActiveCard();
+      const targetText = AppState.selectedPaths.size > 0
+        ? [...AppState.selectedPaths].join("\n")
+        : (activeC ? activeC.path : "");
+      if (targetText) {
+        CanopyBridge.call("copyToClipboard", { text: targetText });
+        toast("Copied POSIX path(s)");
+      }
+      return;
+    }
+
+    if (e.metaKey && !e.altKey && e.key.toLowerCase() === "x") {
+      e.preventDefault();
+      window.cutSelectedFiles();
+      return;
+    }
+    if (e.metaKey && !e.altKey && e.key.toLowerCase() === "c") {
+      e.preventDefault();
+      window.copySelectedFiles();
+      return;
+    }
+    if (e.metaKey && e.key.toLowerCase() === "v") {
+      e.preventDefault();
+      await window.pasteFromClipboard(null, e.altKey);
       return;
     }
 
@@ -2755,42 +3263,55 @@ document.addEventListener("DOMContentLoaded", () => {
         CanopyBridge.call("quickLook", { paths: [...AppState.selectedPaths], toggle: true });
         return;
       }
-      AppState.spaceHeld = true;
-      vp.classList.add("pan-ready");
+      if (!AppState.canvasLocked) {
+        AppState.spaceHeld = true;
+        vp.classList.add("pan-ready");
+      }
+      return;
     }
 
     const active = getActiveCard();
-    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && active && !e.metaKey) {
+
+    // Tab / Shift+Tab cycles across open folder cards on the canvas
+    if (e.key === "Tab" && AppState.cards.length > 1) {
       e.preventDefault();
-      const list = active.entries || [];
-      if (!list.length) return;
-      const curPath = [...AppState.selectedPaths][0];
-      let idx = list.findIndex(x => x.path === curPath);
-      idx = e.key === "ArrowDown" ? Math.min(list.length - 1, idx + 1) : Math.max(0, idx <= 0 ? 0 : idx - 1);
-      const picked = list[idx];
-      AppState.selectedPaths.clear();
-      AppState.selectedPaths.add(picked.path);
-      AppState.lastClickedPath = picked.path;
-      window.refreshSelectionHighlights();
-      const cardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(active.id)}"]`);
-      const row = window.findEntryElement(cardEl, picked.path);
-      if (row) row.scrollIntoView({ block: "nearest" });
+      const curIdx = AppState.cards.findIndex(c => c.id === AppState.activeCardId);
+      const nextIdx = e.shiftKey
+        ? (curIdx <= 0 ? AppState.cards.length - 1 : curIdx - 1)
+        : (curIdx < 0 || curIdx >= AppState.cards.length - 1 ? 0 : curIdx + 1);
+      const targetCard = AppState.cards[nextIdx];
+      if (targetCard) {
+        window.setActiveCard(targetCard.id);
+        if (!AppState.canvasLocked) window.ensureCardVisible(targetCard);
+      }
       return;
     }
 
-    if ((e.key === "ArrowRight" || (e.metaKey && e.key === "ArrowDown")) && active && AppState.selectedPaths.size === 1) {
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && active && !e.metaKey) {
+      e.preventDefault();
+      await window.stepSelectionByArrow(e.key, e.shiftKey);
+      return;
+    }
+
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && active && !e.metaKey && AppState.viewMode === "grid") {
+      e.preventDefault();
+      await window.stepSelectionByArrow(e.key, e.shiftKey);
+      return;
+    }
+
+    if ((e.key === "ArrowRight" || (e.metaKey && (e.key === "ArrowDown" || e.key.toLowerCase() === "o"))) && active && AppState.selectedPaths.size >= 1) {
       const p = [...AppState.selectedPaths][0];
       const ent = (active.entries || []).find(x => x.path === p);
       if (ent && ent.isDir) { e.preventDefault(); await window.openChildFolderCard(active, ent.path); }
-      else if (ent && e.metaKey) { e.preventDefault(); CanopyBridge.call("open", { paths: [p] }); }
+      else if (ent && e.metaKey) { e.preventDefault(); CanopyBridge.call("open", { paths: [...AppState.selectedPaths] }); }
       return;
     }
 
-    if ((e.key === "ArrowLeft" || (e.metaKey && e.key === "ArrowUp")) && active && active.parentId) {
+    if (e.key === "ArrowLeft" && active && active.parentId && !e.metaKey) {
       e.preventDefault();
       window.setActiveCard(active.parentId);
       const pCard = AppState.cards.find(c => c.id === active.parentId);
-      if (pCard) window.ensureCardVisible(pCard);
+      if (pCard && !AppState.canvasLocked) window.ensureCardVisible(pCard);
       return;
     }
 
@@ -2809,31 +3330,28 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    if (e.metaKey && e.key.toLowerCase() === "x" && AppState.selectedPaths.size > 0) {
-      e.preventDefault();
-      internalClipboard = { paths: [...AppState.selectedPaths], mode: "move" };
-      CanopyBridge.call("copyToClipboard", { paths: internalClipboard.paths });
-      toast(`Cut ${internalClipboard.paths.length} item(s) — press ⌘V in destination folder to move`);
-      return;
-    }
-
-    if (e.metaKey && e.key.toLowerCase() === "c" && AppState.selectedPaths.size > 0) {
-      e.preventDefault();
-      internalClipboard = { paths: [...AppState.selectedPaths], mode: "copy" };
-      CanopyBridge.call("copyToClipboard", { paths: internalClipboard.paths });
-      toast(`Copied ${internalClipboard.paths.length} item(s)`);
-      return;
-    }
-
-    if (e.metaKey && e.key.toLowerCase() === "v" && active && internalClipboard.paths.length > 0) {
-      e.preventDefault();
-      const mode = (e.altKey || internalClipboard.mode === "move") ? "move" : "copy";
-      await performTransfer(internalClipboard.paths, active.path, mode, "keepBoth");
-      if (mode === "move") internalClipboard = { paths: [], mode: "copy" };
+    // Finder Type-Ahead Select: typing alphanumeric characters jumps straight to matching filename in active folder!
+    if (active && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1 && e.key !== " ") {
+      clearTimeout(typeAheadTimer);
+      typeAheadBuffer += e.key.toLowerCase();
+      typeAheadTimer = setTimeout(() => { typeAheadBuffer = ""; }, 750);
+      const list = active.entries || [];
+      const hit = list.find(it => (it.name || "").toLowerCase().startsWith(typeAheadBuffer))
+        || list.find(it => (it.name || "").toLowerCase().includes(typeAheadBuffer));
+      if (hit) {
+        AppState.selectedPaths.clear();
+        AppState.selectedPaths.add(hit.path);
+        AppState.lastClickedPath = hit.path;
+        window.refreshSelectionHighlights();
+        const cardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(active.id)}"]`);
+        const row = window.findEntryElement(cardEl, hit.path);
+        if (row) window.scrollEntryIntoCardView(cardEl, row);
+      }
       return;
     }
 
     if (e.key === "Escape") {
+      window.deactivateAllNotes();
       hideContextMenu();
       closeModals();
       document.getElementById("search-results-panel").classList.add("hidden");
@@ -2941,7 +3459,7 @@ window.runCanopySelfTest = async function() {
     // Verify In-App OTA Update Notification Pop-up Card triggers automatically without opening Settings!
     window.handleUpdateProgressEvent({
       state: "available",
-      currentVersion: "2.1.2",
+      currentVersion: "2.2.0",
       latestVersion: "2.2.0",
       releaseNotes: "Spatial Sticky Notes, 90° Metro Wires & Zero-CPU Idle Engine",
       message: "Canopy v2.2.0 is ready to install."
@@ -3300,7 +3818,7 @@ window.runCanopyShowcaseCapture = async function(outDir) {
   window.openThemeStudioModal();
   window.handleUpdateProgressEvent({
     state: "available",
-    currentVersion: "2.1.2",
+    currentVersion: "2.2.0",
     latestVersion: "2.2.0",
     releaseNotes: "1-click OTA GitHub release ready — downloads, swaps bundle & restarts automatically.",
     message: "Canopy v2.2.0 is ready to install."

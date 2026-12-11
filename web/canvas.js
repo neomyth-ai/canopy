@@ -111,13 +111,18 @@ window.AppState = {
   wireStyle: "metro",     // "metro" | "bezier" | "straight"
   canvasSurface: "crosshairs", // "crosshairs" | "matte" | "dots"
   autoChain: true,
+  canvasLocked: false,
   panToolActive: false,
   spaceHeld: false,
   showMinimap: true,
   showInspector: false,
   showShelf: false,
+  hoveredCardId: null,
+  navBackStack: [],
+  navForwardStack: [],
+  _suppressNavPush: false,
   indexStatus: { isIndexing: false, currentTarget: "", totalEntries: 0 },
-  updateStatus: { currentVersion: "2.1.2", available: false, latestVersion: "2.1.2", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
+  updateStatus: { currentVersion: "2.2.0", available: false, latestVersion: "2.2.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
 
   cards: [],
   notes: [],
@@ -154,6 +159,151 @@ window.findEntryElement = function(container, targetPath) {
     if (rows[i].dataset.entryPath === targetPath) return rows[i];
   }
   return null;
+};
+
+/* Scrolls ONLY the folder card's internal .card-list container — NEVER calls Element.scrollIntoView()
+   so ancestor containers (#canvas-viewport / #canvas-stage / body) can NEVER scroll or drift! */
+window.scrollEntryIntoCardView = function(cardOrListEl, rowEl, center = false) {
+  if (!cardOrListEl || !rowEl) return;
+  const listEl = cardOrListEl.classList && cardOrListEl.classList.contains("card-list")
+    ? cardOrListEl
+    : cardOrListEl.querySelector(".card-list");
+  if (!listEl) return;
+  const listRect = listEl.getBoundingClientRect();
+  const rowRect = rowEl.getBoundingClientRect();
+  const zoom = AppState.zoom || 1;
+  const relTop = (rowRect.top - listRect.top) / zoom;
+  const relBottom = (rowRect.bottom - listRect.top) / zoom;
+  const viewH = listEl.clientHeight;
+  if (center) {
+    listEl.scrollTop = Math.max(0, listEl.scrollTop + relTop - (viewH * 0.5) + (rowEl.offsetHeight * 0.5));
+  } else if (relTop < 4) {
+    listEl.scrollTop = Math.max(0, listEl.scrollTop + relTop - 6);
+  } else if (relBottom > viewH - 4) {
+    listEl.scrollTop = listEl.scrollTop + (relBottom - viewH) + 6;
+  }
+};
+
+window.deactivateAllNotes = function(exceptNoteId = null) {
+  for (const [nid, noteEl] of noteDOMMap.entries()) {
+    if (exceptNoteId && nid === exceptNoteId) continue;
+    noteEl.classList.remove("note-active");
+    const badge = noteEl.querySelector(".note-lock-badge");
+    if (badge) badge.textContent = "Click to edit";
+    noteEl.querySelectorAll(".note-title-input, .note-body-area").forEach(inp => {
+      inp.readOnly = true;
+      inp.tabIndex = -1;
+      if (document.activeElement === inp) inp.blur();
+    });
+  }
+};
+
+window.__isUnlockedTextInputFocused = function() {
+  const ae = document.activeElement;
+  if (!ae) return false;
+  if (ae.isContentEditable) return true;
+  const tag = ae.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") {
+    if (ae.readOnly || ae.disabled) return false;
+    if (ae.closest(".spatial-note-card") && !ae.closest(".spatial-note-card.note-active")) return false;
+    return true;
+  }
+  return false;
+};
+
+window.applyCanvasLockUI = function() {
+  const locked = !!AppState.canvasLocked;
+  const btn = document.getElementById("btn-canvas-lock");
+  const iconSlot = document.getElementById("icon-canvas-lock-slot");
+  const lbl = document.getElementById("canvas-lock-label");
+  const vp = document.getElementById("canvas-viewport");
+  if (btn) btn.classList.toggle("locked", locked);
+  if (iconSlot && window.CanopyIcons) iconSlot.innerHTML = locked ? CanopyIcons.lockClosed : CanopyIcons.lockOpen;
+  if (lbl) lbl.textContent = locked ? "Locked" : "Lock";
+  if (vp) vp.classList.toggle("canvas-locked", locked);
+};
+
+window.toggleCanvasLock = function(forceVal) {
+  AppState.canvasLocked = typeof forceVal === "boolean" ? forceVal : !AppState.canvasLocked;
+  if (AppState.canvasLocked && AppState.panToolActive) {
+    AppState.panToolActive = false;
+    document.getElementById("btn-mode-pan")?.classList.remove("active");
+    document.getElementById("canvas-viewport")?.classList.remove("pan-ready");
+  }
+  window.applyCanvasLockUI();
+  window.scheduleSaveState();
+  if (typeof window.toast === "function") {
+    window.toast(AppState.canvasLocked
+      ? "Canvas Locked (⌘L) — trackpad scrolls hovered or selected folder"
+      : "Canvas Unlocked (⌘L) — free spatial pan & zoom");
+  }
+};
+
+window.updateNavButtons = function() {
+  const bBack = document.getElementById("btn-nav-back");
+  const bFwd = document.getElementById("btn-nav-fwd");
+  const bUp = document.getElementById("btn-nav-enclosing");
+  if (bBack) bBack.disabled = !AppState.navBackStack || AppState.navBackStack.length === 0;
+  if (bFwd) bFwd.disabled = !AppState.navForwardStack || AppState.navForwardStack.length === 0;
+  const active = AppState.cards.find(c => c.id === AppState.activeCardId);
+  if (bUp) bUp.disabled = !active || active.isVirtual || active.path === "/";
+};
+
+window.navigateBack = async function() {
+  if (!AppState.navBackStack.length) return;
+  const cur = AppState.cards.find(c => c.id === AppState.activeCardId);
+  const targetPath = AppState.navBackStack.pop();
+  if (cur && cur.path && cur.path !== targetPath) {
+    AppState.navForwardStack.push(cur.path);
+  }
+  AppState._suppressNavPush = true;
+  try {
+    await window.openOrFocusRootCard(targetPath);
+  } finally {
+    AppState._suppressNavPush = false;
+    window.updateNavButtons();
+  }
+};
+
+window.navigateForward = async function() {
+  if (!AppState.navForwardStack.length) return;
+  const cur = AppState.cards.find(c => c.id === AppState.activeCardId);
+  const targetPath = AppState.navForwardStack.pop();
+  if (cur && cur.path && cur.path !== targetPath) {
+    AppState.navBackStack.push(cur.path);
+  }
+  AppState._suppressNavPush = true;
+  try {
+    await window.openOrFocusRootCard(targetPath);
+  } finally {
+    AppState._suppressNavPush = false;
+    window.updateNavButtons();
+  }
+};
+
+window.navigateEnclosingFolder = async function() {
+  const active = AppState.cards.find(c => c.id === AppState.activeCardId);
+  if (!active || active.isVirtual || active.path === "/") return;
+  if (active.parentId) {
+    const pCard = AppState.cards.find(c => c.id === active.parentId);
+    if (pCard) {
+      window.setActiveCard(pCard.id);
+      if (!AppState.canvasLocked) window.ensureCardVisible(pCard);
+      return;
+    }
+  }
+  const parentPath = active.path.split("/").slice(0, -1).join("/") || "/";
+  let parentCard = AppState.cards.find(c => c.path === parentPath);
+  if (!parentCard) {
+    parentCard = await window.openOrFocusRootCard(parentPath);
+  }
+  if (parentCard && parentCard.id !== active.id) {
+    active.parentId = parentCard.id;
+    window.renderCardDOM(parentCard);
+    window.setActiveCard(parentCard.id);
+    window.scheduleWiresRedraw();
+    window.scheduleSaveState();
+  }
 };
 
 function nextRootColor(preferred) {
@@ -360,6 +510,7 @@ window.scheduleSaveState = function() {
       calculateSizes: !!AppState.calculateSizes,
       defaultGroupBy: AppState.defaultGroupBy,
       autoChain: AppState.autoChain,
+      canvasLocked: !!AppState.canvasLocked,
       showMinimap: AppState.showMinimap,
       showInspector: AppState.showInspector
     };
@@ -1027,7 +1178,17 @@ function groupEntries(entries, groupBy) {
 
 /* ==================== ACTIVE CARD & CLICKABLE BREADCRUMBS ==================== */
 window.setActiveCard = function(cardId) {
+  const prevCard = AppState.cards.find(c => c.id === AppState.activeCardId);
+  const nextCard = AppState.cards.find(c => c.id === cardId);
+  if (!AppState._suppressNavPush && prevCard && nextCard && prevCard.path && nextCard.path && prevCard.path !== nextCard.path) {
+    if (AppState.navBackStack[AppState.navBackStack.length - 1] !== prevCard.path) {
+      AppState.navBackStack.push(prevCard.path);
+      if (AppState.navBackStack.length > 40) AppState.navBackStack.shift();
+    }
+    AppState.navForwardStack = [];
+  }
   AppState.activeCardId = cardId;
+  window.updateNavButtons();
   for (const [id, el] of cardDOMMap.entries()) {
     el.classList.toggle("focused", id === cardId);
   }
@@ -1368,12 +1529,21 @@ window.renderCardDOM = function(card) {
 };
 
 function attachCardInteractions(el, card) {
+  el.addEventListener("mouseenter", () => {
+    AppState.hoveredCardId = card.id;
+  });
+  el.addEventListener("mouseleave", () => {
+    if (AppState.hoveredCardId === card.id) AppState.hoveredCardId = null;
+  });
+
   el.addEventListener("mousedown", (e) => {
+    window.deactivateAllNotes();
     setActiveCard(card.id);
 
     const hdr = e.target.closest(".card-header");
     if (hdr && !e.target.closest("button") && e.button === 0) {
       e.stopPropagation();
+      if (AppState.canvasLocked) return;
       const startX = e.clientX;
       const startY = e.clientY;
       const moveSubtree = e.shiftKey ? collectSubtreeCards(card.id) : [card];
@@ -1909,10 +2079,11 @@ window.renderNoteDOM = function(note) {
     <div class="note-hdr">
       <button type="button" class="note-kind-pill" title="Click to toggle Sticky Note vs Zone Header">${isZone ? "ZONE FRAME" : "STICKY NOTE"}</button>
       <div class="note-swatches">${swHTML}</div>
+      <span class="note-lock-badge">Click to edit</span>
       <button type="button" class="card-close-btn note-del-btn" title="Delete Note">×</button>
     </div>
-    <input type="text" class="note-title-input" value="${escapeHTML(note.title || "")}" placeholder="${isZone ? "ZONE TITLE (e.g. EP01 RUSHES)" : "Note title…"}" />
-    <textarea class="note-body-area" placeholder="${isZone ? "Optional zone caption or hand-off instructions…" : "Write production notes, shot checklists, or drive notes…"}">${escapeHTML(note.body || "")}</textarea>
+    <input type="text" class="note-title-input" readonly tabindex="-1" value="${escapeHTML(note.title || "")}" placeholder="${isZone ? "ZONE TITLE (e.g. EP01 RUSHES)" : "Note title…"}" />
+    <textarea class="note-body-area" readonly tabindex="-1" placeholder="${isZone ? "Optional zone caption or hand-off instructions…" : "Click to write production notes, shot checklists, or drive notes…"}">${escapeHTML(note.body || "")}</textarea>
     <div class="card-resizer" title="Drag to resize"></div>
   `;
 
@@ -1942,10 +2113,45 @@ window.renderNoteDOM = function(note) {
 
   const titleInp = el.querySelector(".note-title-input");
   const bodyInp = el.querySelector(".note-body-area");
+  const badgeEl = el.querySelector(".note-lock-badge");
+
+  const activateNoteForEditing = (targetInp) => {
+    window.deactivateAllNotes(note.id);
+    if (AppState.selectedPaths.size > 0) {
+      AppState.selectedPaths.clear();
+      window.refreshSelectionHighlights();
+    }
+    el.classList.add("note-active");
+    if (badgeEl) badgeEl.textContent = "Editing";
+    titleInp.readOnly = false;
+    bodyInp.readOnly = false;
+    titleInp.tabIndex = 0;
+    bodyInp.tabIndex = 0;
+    if (targetInp && document.activeElement !== targetInp) {
+      targetInp.focus({ preventScroll: true });
+    }
+  };
+
   [titleInp, bodyInp].forEach(inp => {
-    inp.addEventListener("mousedown", (e) => e.stopPropagation());
-    inp.addEventListener("keydown", (e) => e.stopPropagation());
+    inp.addEventListener("mousedown", (e) => {
+      e.stopPropagation();
+      if (!el.classList.contains("note-active")) {
+        activateNoteForEditing(inp);
+      }
+    });
+    inp.addEventListener("click", (e) => {
+      e.stopPropagation();
+      activateNoteForEditing(inp);
+    });
+    inp.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        window.deactivateAllNotes();
+      }
+    });
     inp.addEventListener("input", () => {
+      if (inp.readOnly) return;
       note.title = titleInp.value;
       note.body = bodyInp.value;
       scheduleSaveState();
@@ -1957,6 +2163,7 @@ window.renderNoteDOM = function(note) {
       const hdr = e.target.closest(".note-hdr");
       if (hdr && !e.target.closest("button") && e.button === 0) {
         e.stopPropagation();
+        if (AppState.canvasLocked) return;
         const startX = e.clientX, startY = e.clientY;
         const origX = note.x, origY = note.y;
         const onMove = (ev) => {
@@ -2138,6 +2345,10 @@ window.bootstrapCanopy = async function() {
   const iconMap = {
     "btn-collapse-sidebar": "sidebar",
     "btn-expand-sidebar": "sidebar",
+    "btn-nav-back": "chevLeft",
+    "btn-nav-fwd": "chevRight",
+    "btn-nav-enclosing": "folderUp",
+    "icon-canvas-lock-slot": "lockOpen",
     "btn-view-list": "list",
     "btn-view-grid": "grid",
     "btn-columns-menu": "columns",
@@ -2236,6 +2447,7 @@ window.bootstrapCanopy = async function() {
     AppState.calculateSizes = !!saved.calculateSizes;
     AppState.defaultGroupBy = saved.defaultGroupBy || "none";
     AppState.autoChain = saved.autoChain !== false;
+    AppState.canvasLocked = !!saved.canvasLocked;
     AppState.showMinimap = saved.showMinimap !== false;
     AppState.showInspector = !!saved.showInspector;
   } else {
@@ -2251,6 +2463,8 @@ window.bootstrapCanopy = async function() {
   document.getElementById("btn-toggle-minimap").classList.toggle("active", AppState.showMinimap);
   document.getElementById("btn-toggle-inspector").classList.toggle("active", AppState.showInspector);
   document.getElementById("inspector-drawer").classList.toggle("hidden", !AppState.showInspector);
+  window.applyCanvasLockUI();
+  window.updateNavButtons();
 
   window.applyThemeAndStyle();
   window.renderShelf();
