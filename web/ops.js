@@ -1906,7 +1906,7 @@ window.openThemeStudioModal = function() {
       <div style="padding:12px 13px;background:var(--bg-pill);border:1px solid var(--border-strong);border-radius:11px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.4.0")}</div>
+            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.4.1")}</div>
             <div id="ts-update-msg" style="font-size:11.2px;color:var(--text-secondary);margin-top:2px">
               ${esc(AppState.updateStatus?.message || `Connected to github.com/${AppState.updateStatus?.repo || "neomyth-ai/canopy"} — updates install & restart automatically inside Canopy.`)}
             </div>
@@ -2068,24 +2068,33 @@ window.openStorageCommandCenter = async function(initialTab = null, forceRefresh
   modal.classList.remove("hidden");
   const body = document.getElementById("storage-center-body");
 
-  if (forceRefresh || !lastStorageReport) {
-    body.innerHTML = `<div class="sc-loading">⚡ Canopy Local AI is analyzing your drives, cloud storage caches, duplicate fingerprints, and reclaimable clutter on-device…</div>`;
-    const res = await CanopyBridge.call("storageDashboard");
-    if (!res || res.error) {
-      body.innerHTML = `<div class="sc-loading">Could not generate storage report: ${esc(res?.error || "Unknown error")}</div>`;
-      return;
-    }
-    lastStorageReport = res;
-    storageCatSelections.clear();
-    (res.categories || []).forEach(cat => {
-      const sel = new Set();
-      (cat.items || []).forEach(it => {
-        if (it.preselected) sel.add(it.path);
+  try {
+    if (forceRefresh || !lastStorageReport) {
+      body.innerHTML = `<div class="sc-loading">⚡ Canopy Local AI is analyzing your drives, cloud storage caches, duplicate fingerprints, and reclaimable clutter on-device…</div>`;
+      const res = await Promise.race([
+        CanopyBridge.call("storageDashboard"),
+        new Promise(resolve => setTimeout(() => resolve({ error: "Storage scan timed out after 12s. Click Rescan to retry." }), 12000))
+      ]);
+      if (!res || res.error) {
+        body.innerHTML = `<div class="sc-loading"><div>Could not generate storage report: ${esc(res?.error || "Unknown error")}</div><div style="margin-top:10px"><button type="button" id="btn-sc-retry" class="primary-btn sm">↻ Retry Local AI Analysis</button></div></div>`;
+        document.getElementById("btn-sc-retry")?.addEventListener("click", () => window.openStorageCommandCenter(activeStorageTab, true));
+        return;
+      }
+      lastStorageReport = res;
+      storageCatSelections.clear();
+      (res.categories || []).forEach(cat => {
+        const sel = new Set();
+        (cat.items || []).forEach(it => {
+          if (it.preselected) sel.add(it.path);
+        });
+        storageCatSelections.set(cat.id, sel);
       });
-      storageCatSelections.set(cat.id, sel);
-    });
+    }
+    renderStorageCommandCenter();
+  } catch (err) {
+    body.innerHTML = `<div class="sc-loading"><div>Storage Command Center UI Error: ${esc(err?.message || String(err))}</div><div style="margin-top:10px"><button type="button" id="btn-sc-retry" class="primary-btn sm">↻ Retry Local AI Analysis</button></div></div>`;
+    document.getElementById("btn-sc-retry")?.addEventListener("click", () => window.openStorageCommandCenter(activeStorageTab, true));
   }
-  renderStorageCommandCenter();
 };
 
 function renderStorageCommandCenter() {
@@ -2107,7 +2116,8 @@ function renderStorageCommandCenter() {
   const renderDriveCard = (d) => {
     const iconSVG = CanopyIcons[d.icon] || CanopyIcons.drive;
     const isCloud = !!d.isCloud;
-    const isOffline = !d.isOnline;
+    const isOnline = d.isOnline !== false;
+    const isOffline = !isOnline;
     const kindLabel = isOffline ? "Offline Vault" : (isCloud ? "Cloud Storage" : (d.isEjectable ? "External Drive" : "Internal SSD"));
     const breakdown = d.breakdown || [];
     const specTotal = breakdown.reduce((a, b) => a + (Number(b.bytes) || 0), 0);
@@ -2134,7 +2144,7 @@ function renderStorageCommandCenter() {
 
     const numsHTML = isCloud
       ? `<div class="sc-drive-nums"><span>On Mac SSD: <strong>${window.formatBytes(d.cloudLocalBytes || 0, false)}</strong></span><span>In Cloud: <strong>${window.formatBytes(d.cloudTotalBytes || 0, false)}</strong></span></div>`
-      : (!isOnline
+      : (isOffline
           ? `<div class="sc-drive-nums"><span>Offline Indexed Catalog: <strong>${window.formatBytes(d.indexedBytes || 0, false)}</strong></span><span>Unplugged</span></div>`
           : `<div class="sc-drive-nums"><span><strong>${window.formatBytes(d.usedBytes || 0, false)}</strong> used of ${window.formatBytes(d.totalBytes || 0, false)}</span><span><strong>${window.formatBytes(d.freeBytes || 0, false)}</strong> free (${100 - (d.usedPercent || 0)}%)</span></div>`);
 
@@ -2146,12 +2156,19 @@ function renderStorageCommandCenter() {
         }</div>`
       : "";
 
+    const subtitleHTML = d.subtitle
+      ? `<div style="font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(d.subtitle)}</div>`
+      : "";
+
     return `
       <div class="sc-drive-card">
         <div class="sc-drive-top">
           <div class="sc-drive-ident">
             <span class="sc-drive-icon">${iconSVG}</span>
-            <span class="sc-drive-name" title="${esc(d.path)}">${esc(d.name)}</span>
+            <div style="min-width:0">
+              <div class="sc-drive-name" title="${esc(d.path)}">${esc(d.name)}</div>
+              ${subtitleHTML}
+            </div>
           </div>
           <span class="sc-drive-kind-pill">${kindLabel}</span>
         </div>
@@ -2161,7 +2178,7 @@ function renderStorageCommandCenter() {
         <div class="sc-drive-tip">${esc(d.plainTip || "")}</div>
         <div style="display:flex;gap:6px;margin-top:2px">
           <button type="button" class="secondary-btn sm sc-open-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}" style="flex:1">Open on Canvas</button>
-          ${d.isOnline && d.isEjectable ? `<button type="button" class="secondary-btn sm sc-eject-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">Eject</button>` : ""}
+          ${isOnline && d.isEjectable ? `<button type="button" class="secondary-btn sm sc-eject-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">Eject</button>` : ""}
         </div>
       </div>`;
   };
@@ -2392,10 +2409,15 @@ function renderStorageCommandCenter() {
   const runAIQuery = async (qStr) => {
     const cleanQ = (qStr || "").trim();
     if (!cleanQ) return;
+    const askBtn = document.getElementById("btn-sc-ask-ai");
+    if (askBtn) { askBtn.textContent = "Analyzing…"; askBtn.disabled = true; }
     const res = await CanopyBridge.call("storageAskAI", { query: cleanQ });
     if (res && res.ok) {
       lastLocalAIAnswer = res;
       renderStorageCommandCenter();
+    } else if (askBtn) {
+      askBtn.textContent = "Ask Local AI";
+      askBtn.disabled = false;
     }
   };
   const aiInp = document.getElementById("sc-ai-input");
@@ -4079,6 +4101,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 /* ==================== AUTOMATED V2.0 SELF-TEST & VISUAL SNAPSHOT ==================== */
 window.runCanopySelfTest = async function() {
+  window.scheduleSaveState = function() {};
   const log = [];
   const assert = (cond, msg) => log.push(`${cond ? "PASS" : "FAIL"}: ${msg}`);
 
@@ -4167,8 +4190,8 @@ window.runCanopySelfTest = async function() {
     // Verify In-App OTA Update Notification Pop-up Card triggers automatically without opening Settings!
     window.handleUpdateProgressEvent({
       state: "available",
-      currentVersion: "2.4.0",
-      latestVersion: "2.4.0",
+      currentVersion: "2.4.1",
+      latestVersion: "2.4.1",
       releaseNotes: "Spatial Sticky Notes, 90° Metro Wires & Zero-CPU Idle Engine",
       message: "Canopy v2.2.0 is ready to install."
     });
@@ -4234,6 +4257,33 @@ window.runCanopySelfTest = async function() {
     // Test macOS Desktop wallpaper import bridge
     const deskWp = await CanopyBridge.call("useDesktopWallpaper");
     assert(!!deskWp.ok || !!deskWp.error, `macOS Desktop wallpaper bridge responded cleanly (${deskWp.ok ? deskWp.name : deskWp.error})`);
+
+    // 6. Test Storage Command Center & Local On-Device AI Advisor across all 3 tabs + query!
+    AppState.theme = "aurora";
+    AppState.colorMode = "dark";
+    AppState.wallpaper.mode = "none";
+    window.applyThemeAndStyle();
+    await window.openStorageCommandCenter("overview", true);
+    await new Promise(r => setTimeout(r, 120));
+    const heroEl = document.querySelector("#storage-center-body .sc-hero-card");
+    const driveEls = document.querySelectorAll("#storage-center-body .sc-drive-card");
+    assert(!!heroEl && driveEls.length >= 1, `Storage Command Center rendered hero & ${driveEls.length} drive cards`);
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_storage_command_center.png` });
+
+    // Switch to Cleanup tab & Drives tab and verify zero errors
+    document.querySelector('[data-switch-sctab="cleanup"]')?.click();
+    await new Promise(r => setTimeout(r, 80));
+    assert(activeStorageTab === "cleanup" && !!document.querySelector("#storage-center-body .sc-hero-card"), "Storage Command Center Cleanup tab rendered cleanly");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_storage_cleanup_tab.png` });
+
+    document.querySelector('[data-switch-sctab="drives"]')?.click();
+    await new Promise(r => setTimeout(r, 80));
+    assert(activeStorageTab === "drives" && document.querySelectorAll("#storage-center-body .sc-drive-card").length >= 1, "Storage Command Center Drives tab rendered cleanly");
+
+    // Test Ask Local AI natural-language query
+    const aiRes = await CanopyBridge.call("storageAskAI", { query: "files over 100mb" });
+    assert(!!aiRes.ok && typeof aiRes.answer === "string", `Local AI query succeeded: ${aiRes.answer}`);
+    closeModals();
 
     // Clean up QA sandbox
     [...AppState.notes].forEach(n => window.removeSpatialNote(n.id));
@@ -4526,8 +4576,8 @@ window.runCanopyShowcaseCapture = async function(outDir) {
   window.openThemeStudioModal();
   window.handleUpdateProgressEvent({
     state: "available",
-    currentVersion: "2.4.0",
-    latestVersion: "2.4.0",
+    currentVersion: "2.4.1",
+    latestVersion: "2.4.1",
     releaseNotes: "1-click OTA GitHub release ready — downloads, swaps bundle & restarts automatically.",
     message: "Canopy v2.2.0 is ready to install."
   });

@@ -28,7 +28,7 @@ final class AutoUpdater: NSObject, URLSessionDownloadDelegate {
     var onEvent: (([String: Any]) -> Void)?
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.4.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.4.1"
     }
 
     func statusDict() -> [String: Any] {

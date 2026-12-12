@@ -44,15 +44,38 @@ enum StorageAI {
     }
 
     private static func formatByteCount(_ bytes: Int64) -> String {
-        let b = Double(max(0, bytes))
-        if b < 1024 { return "\(Int(b)) B" }
-        if b < 1024 * 1024 { return String(format: "%.1f KB", b / 1024.0) }
-        if b < 1024 * 1024 * 1024 { return String(format: "%.1f MB", b / (1024.0 * 1024.0)) }
-        if b < 1024 * 1024 * 1024 * 1024 { return String(format: "%.2f GB", b / (1024.0 * 1024.0 * 1024.0)) }
-        return String(format: "%.2f TB", b / (1024.0 * 1024.0 * 1024.0 * 1024.0))
+        if bytes <= 0 { return "0 B" }
+        let units = ["B", "KB", "MB", "GB", "TB"]
+        var n = Double(bytes)
+        var u = 0
+        while n >= 1000.0 && u < units.count - 1 {
+            n /= 1000.0
+            u += 1
+        }
+        if n >= 100.0 || u == 0 {
+            return "\(Int(n.rounded())) \(units[u])"
+        }
+        let s = String(format: "%.1f", n)
+        let clean = s.hasSuffix(".0") ? String(s.dropLast(2)) : s
+        return "\(clean) \(units[u])"
     }
 
-    private static func shallowDirSize(url: URL, maxFiles: Int = 2_500) -> (bytes: Int64, count: Int) {
+    /// Opens an isolated read-only SQLite handle so StorageAI never blocks or waits behind IndexDB.readQueue.
+    private static func withDedicatedReadDB(dbPath: String, _ body: (OpaquePointer) -> Void) {
+        var db: OpaquePointer?
+        let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
+        guard sqlite3_open_v2(dbPath, &db, flags, nil) == SQLITE_OK, let validDB = db else {
+            if let d = db { sqlite3_close(d) }
+            return
+        }
+        defer { sqlite3_close(validDB) }
+        sqlite3_busy_timeout(validDB, 1500)
+        sqlite3_exec(validDB, "PRAGMA query_only=ON; PRAGMA temp_store=FILE; PRAGMA cache_size=-3000; PRAGMA mmap_size=0;", nil, nil, nil)
+        body(validDB)
+    }
+
+    private static func shallowDirSize(url: URL, maxFiles: Int = 750, deadline: CFAbsoluteTime? = nil) -> (bytes: Int64, count: Int) {
+        if let dl = deadline, CFAbsoluteTimeGetCurrent() >= dl { return (0, 0) }
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(
             at: url,
@@ -66,6 +89,7 @@ enum StorageAI {
         for case let fileURL as URL in enumerator {
             count += 1
             if count > maxFiles { break }
+            if (count & 63) == 0, let dl = deadline, CFAbsoluteTimeGetCurrent() >= dl { break }
             if let rv = try? fileURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .totalFileAllocatedSizeKey]),
                !(rv.isDirectory ?? false) {
                 let alloc = Int64(rv.totalFileAllocatedSize ?? 0)
@@ -118,17 +142,67 @@ enum StorageAI {
         return hasher.finalize().compactMap { String(format: "%02x", $0) }.joined()
     }
 
-    /// Stage-2 full streaming SHA-256 verification (capped to <= 512 MB files for instant responsiveness)
-    private static func fullSHA256(path: String) -> String? {
+    /// Stage-2 SHA-256 verification: full streaming hash for <= 64 MB local files; 3-point (64 KB head + mid + tail) SHA-256 for > 64 MB local media
+    private static func verifyDuplicateHash(path: String, size: Int64) -> String? {
         guard let fh = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? fh.close() }
         var hasher = SHA256()
+        if size > 67_108_864 {
+            var szLE = size.littleEndian
+            withUnsafeBytes(of: &szLE) { hasher.update(bufferPointer: $0) }
+            let sample = 65_536
+            if let head = try? fh.read(upToCount: sample), !head.isEmpty {
+                hasher.update(data: head)
+            } else {
+                return nil
+            }
+            let midOffset = UInt64(max(0, (size / 2) - Int64(sample / 2)))
+            try? fh.seek(toOffset: midOffset)
+            if let mid = try? fh.read(upToCount: sample) {
+                hasher.update(data: mid)
+            }
+            let tailOffset = UInt64(max(0, size - Int64(sample)))
+            try? fh.seek(toOffset: tailOffset)
+            if let tail = try? fh.read(upToCount: sample) {
+                hasher.update(data: tail)
+            }
+            return hasher.finalize().compactMap { String(format: "%02x", $0) }.joined()
+        }
         while true {
             let chunk = autoreleasepool { (try? fh.read(upToCount: 1_048_576)) ?? Data() }
             if chunk.isEmpty { break }
             hasher.update(data: chunk)
         }
         return hasher.finalize().compactMap { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func cleanDrivePresentation(rawName: String, path: String, isCloud: Bool, isEjectable: Bool, isOnline: Bool, homePath: String) -> (title: String, subtitle: String) {
+        if isCloud {
+            let low = rawName.lowercased()
+            if low.hasPrefix("googledrive-") {
+                let acct = String(rawName.dropFirst("GoogleDrive-".count))
+                return ("Google Drive", acct)
+            }
+            if low.hasPrefix("onedrive-") {
+                let acct = String(rawName.dropFirst("OneDrive-".count))
+                return ("OneDrive", acct)
+            }
+            if low.hasPrefix("dropbox") {
+                return ("Dropbox", "Cloud Mount")
+            }
+            return (rawName, "Cloud Storage")
+        }
+        if !isOnline {
+            return (rawName, "Unplugged Offline Vault")
+        }
+        if path == "/" {
+            let hostsHome = homePath.hasPrefix("/Users/")
+            return (rawName, hostsHome ? "macOS & Home SSD" : "macOS System & Apps SSD")
+        }
+        if homePath == path || homePath.hasPrefix(path + "/") {
+            return (rawName, "Home & Workspace SSD")
+        }
+        return (rawName, isEjectable ? "External Storage Volume" : "Local Storage Volume")
     }
 
     // MARK: - Complete Dashboard Report Generator
@@ -142,7 +216,7 @@ enum StorageAI {
         var volCloudLocalBytes: [String: Int64] = [:]
         var volCloudTotalBytes: [String: Int64] = [:]
 
-        _ = indexDB.withReadDB { db in
+        withDedicatedReadDB(dbPath: indexDB.dbPath) { db in
             var stmt: OpaquePointer?
             let sql = """
             SELECT volume_uuid, kind, cloud_state, COUNT(*), COALESCE(SUM(size), 0)
@@ -205,9 +279,11 @@ enum StorageAI {
         ]
 
         for loc in rawLocations {
+            let locId = loc["id"] as? String ?? ""
             let path = loc["path"] as? String ?? ""
-            let name = loc["name"] as? String ?? "Drive"
-            if path.hasPrefix("__") || path.hasSuffix("/.Trash") || name == "Trash" { continue }
+            let rawName = loc["name"] as? String ?? "Drive"
+            // Skip Home-folder shortcut (`loc:home`) so it never duplicates its host physical SSD volume
+            if locId == "loc:home" || path.hasPrefix("__") || path.hasSuffix("/.Trash") || rawName == "Trash" { continue }
             let kind = loc["kind"] as? String ?? "drive"
             let icon = loc["icon"] as? String ?? "drive"
             let isOnline = (loc["isOnline"] as? Bool) ?? true
@@ -225,6 +301,8 @@ enum StorageAI {
             }
 
             let isCloud = kind == "cloud" || vUUID.hasPrefix("cloud:") || FSInspector.isCloudPath(path)
+            let pres = cleanDrivePresentation(rawName: rawName, path: path, isCloud: isCloud, isEjectable: isEjectable, isOnline: isOnline, homePath: home.path)
+            let name = pres.title
             if isOnline { onlineDriveCount += 1 } else { offlineVaultCount += 1 }
 
             let kMap = volKindMap[vUUID] ?? [:]
@@ -254,7 +332,7 @@ enum StorageAI {
                 if pct >= 85 {
                     lowSpaceDrives.append("\(name) (\(pct)% full)")
                 }
-                if isEjectable && free > (bestExternalTarget?.freeBytes ?? 50 * 1024 * 1024 * 1024) {
+                if isEjectable && free > (bestExternalTarget?.freeBytes ?? 50 * 1000 * 1000 * 1000) {
                     bestExternalTarget = (name, path, free)
                 }
             }
@@ -269,12 +347,16 @@ enum StorageAI {
                 plainTip = "Drive is unplugged — its folder tree & \(formatByteCount(indexedSum)) catalog remain searchable offline via ⌘K."
             } else if isCloud {
                 status = "cloud"
-                plainTip = cloudLocal > 50 * 1024 * 1024
+                plainTip = cloudLocal > 50 * 1000 * 1000
                     ? "\(formatByteCount(cloudLocal)) is cached on your Mac out of \(formatByteCount(max(cloudLocal, cloudTotal))) in the cloud."
                     : "Cloud files stay 0 B online-only until opened — saving your Mac's internal SSD."
             } else if pct >= 88 {
                 status = "critical"
-                plainTip = "Low free space (\(formatByteCount(free)) left). Free at least 10–15% so macOS swap & renders stay fast."
+                if path == "/" && !home.path.hasPrefix("/Users/") {
+                    plainTip = "macOS System & /Applications drive — only \(formatByteCount(free)) free. Keep 10–15% open for fast macOS swap & check large unused apps in /Applications."
+                } else {
+                    plainTip = "Low free space (\(formatByteCount(free)) left). Free at least 10–15% so macOS swap & renders stay fast."
+                }
             } else if pct >= 75 {
                 status = "warm"
                 plainTip = "Getting full (\(formatByteCount(free)) free). Consider archiving older completed projects or clearing caches."
@@ -285,6 +367,7 @@ enum StorageAI {
 
             drives.append([
                 "name": name,
+                "subtitle": pres.subtitle,
                 "path": path,
                 "icon": icon,
                 "kind": isCloud ? "cloud" : (!isOnline ? "offline" : (isEjectable ? "external" : "internal")),
@@ -305,10 +388,21 @@ enum StorageAI {
             ])
         }
 
+        // Order drives clearly: Internal SSDs -> External Volumes -> Cloud Storage -> Offline Vaults
+        let kindRank: [String: Int] = ["internal": 0, "external": 1, "cloud": 2, "offline": 3]
+        drives.sort { a, b in
+            let ra = kindRank[a["kind"] as? String ?? ""] ?? 4
+            let rb = kindRank[b["kind"] as? String ?? ""] ?? 4
+            if ra != rb { return ra < rb }
+            return (a["name"] as? String ?? "") < (b["name"] as? String ?? "")
+        }
+
         // 3. Scan 7 Plain-English Maintenance & Cleanup Categories
         var categories: [[String: Any]] = []
         var totalReclaimable: Int64 = 0
         var safeOneClickBytes: Int64 = 0
+
+        let dirScanDeadline = CFAbsoluteTimeGetCurrent() + 0.30
 
         // CATEGORY A: Trash Bins
         let trashURL = (try? fm.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false))
@@ -320,7 +414,7 @@ enum StorageAI {
                 let rv = try? u.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
                 let sz: Int64
                 if rv?.isDirectory == true {
-                    sz = shallowDirSize(url: u, maxFiles: 1_200).bytes
+                    sz = shallowDirSize(url: u, maxFiles: 700, deadline: dirScanDeadline).bytes
                 } else {
                     sz = Int64(rv?.fileSize ?? 0)
                 }
@@ -420,7 +514,7 @@ enum StorageAI {
                 if protectedCacheNames.contains(name) || name.hasPrefix("com.apple.") { continue }
                 let rv = try? cd.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
                 guard rv?.isDirectory == true else { continue }
-                let (sz, _) = shallowDirSize(url: cd, maxFiles: 1_400)
+                let (sz, _) = shallowDirSize(url: cd, maxFiles: 750, deadline: dirScanDeadline)
                 guard sz >= 8 * 1024 * 1024 else { continue } // Only show meaningful caches >= 8 MB
                 cacheBytes += sz
                 safeOneClickBytes += sz
@@ -459,7 +553,7 @@ enum StorageAI {
         if fm.fileExists(atPath: xcodeDerived.path),
            let ddSubs = try? fm.contentsOfDirectory(at: xcodeDerived, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) {
             for sub in ddSubs {
-                let (sz, _) = shallowDirSize(url: sub, maxFiles: 1_800)
+                let (sz, _) = shallowDirSize(url: sub, maxFiles: 800, deadline: dirScanDeadline)
                 guard sz >= 15 * 1024 * 1024 else { continue }
                 let mt = (try? sub.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? now
                 devBytes += sz
@@ -486,7 +580,7 @@ enum StorageAI {
                     let mt = (try? candidate.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? now
                     let ageDays = Int((now - mt) / 86_400)
                     guard ageDays >= 7 else { continue }
-                    let (sz, _) = shallowDirSize(url: candidate, maxFiles: 1_800)
+                    let (sz, _) = shallowDirSize(url: candidate, maxFiles: 800, deadline: dirScanDeadline)
                     guard sz >= 20 * 1024 * 1024 else { continue }
                     devBytes += sz
                     devItems.append([
@@ -518,18 +612,18 @@ enum StorageAI {
             ])
         }
 
-        // CATEGORY E: Exact SHA-256 Verified Duplicate Files (From SQLite Index!)
+        // CATEGORY E: Exact SHA-256 Verified Duplicate Files (Strictly local files — ZERO cloud file opens!)
         var duplicateCandidatesBySize: [(size: Int64, paths: [(path: String, mtime: Double)])] = []
-        _ = indexDB.withReadDB { db in
+        withDedicatedReadDB(dbPath: indexDB.dbPath) { db in
             var sizeStmt: OpaquePointer?
             let sizeSQL = """
             SELECT size
             FROM entries
-            WHERE is_dir = 0 AND cloud_state != 'cloud_stub' AND size >= 524288 AND size <= 536870912
+            WHERE is_dir = 0 AND cloud_state = 'local' AND size >= 524288 AND size <= 1073741824
             GROUP BY size
             HAVING COUNT(*) > 1
             ORDER BY size * (COUNT(*) - 1) DESC
-            LIMIT 55;
+            LIMIT 45;
             """
             var candidateSizes: [Int64] = []
             if sqlite3_prepare_v2(db, sizeSQL, -1, &sizeStmt, nil) == SQLITE_OK {
@@ -540,7 +634,7 @@ enum StorageAI {
             sqlite3_finalize(sizeStmt)
 
             var pathStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, "SELECT path, mtime FROM entries WHERE is_dir = 0 AND size = ? LIMIT 16;", -1, &pathStmt, nil) == SQLITE_OK {
+            if sqlite3_prepare_v2(db, "SELECT path, mtime FROM entries WHERE is_dir = 0 AND cloud_state = 'local' AND size = ? LIMIT 14;", -1, &pathStmt, nil) == SQLITE_OK {
                 for sz in candidateSizes {
                     sqlite3_reset(pathStmt)
                     sqlite3_clear_bindings(pathStmt)
@@ -549,7 +643,7 @@ enum StorageAI {
                     while sqlite3_step(pathStmt) == SQLITE_ROW {
                         if let cStr = sqlite3_column_text(pathStmt, 0) {
                             let p = String(cString: cStr)
-                            if !p.contains(".app/") && !p.contains("/.git/") && fm.fileExists(atPath: p) {
+                            if !FSInspector.isCloudPath(p) && !p.contains(".app/") && !p.contains("/.git/") && fm.fileExists(atPath: p) {
                                 group.append((p, sqlite3_column_double(pathStmt, 1)))
                             }
                         }
@@ -564,20 +658,23 @@ enum StorageAI {
 
         var dupItems: [[String: Any]] = []
         var dupBytes: Int64 = 0
-        var hashBudget = 140
-        for bucket in duplicateCandidatesBySize where hashBudget > 0 {
+        var hashBudget = 110
+        let dupDeadline = CFAbsoluteTimeGetCurrent() + 0.28
+        for bucket in duplicateCandidatesBySize where hashBudget > 0 && CFAbsoluteTimeGetCurrent() < dupDeadline {
             var byEdge: [String: [(path: String, mtime: Double)]] = [:]
             for item in bucket.paths {
-                guard hashBudget > 0 else { break }
+                guard hashBudget > 0 && CFAbsoluteTimeGetCurrent() < dupDeadline else { break }
                 hashBudget -= 1
                 if let eh = quickEdgeHash(path: item.path, size: bucket.size) {
                     byEdge[eh, default: []].append(item)
                 }
             }
             for (_, edgeMatches) in byEdge where edgeMatches.count > 1 {
+                guard CFAbsoluteTimeGetCurrent() < dupDeadline else { break }
                 var byFull: [String: [(path: String, mtime: Double)]] = [:]
                 for item in edgeMatches {
-                    if let fh = fullSHA256(path: item.path) {
+                    guard CFAbsoluteTimeGetCurrent() < dupDeadline else { break }
+                    if let fh = verifyDuplicateHash(path: item.path, size: bucket.size) {
                         byFull[fh, default: []].append(item)
                     }
                 }
@@ -624,26 +721,31 @@ enum StorageAI {
         // CATEGORY F: Locally Cached Cloud Files (Free Mac SSD Space Without Deleting From Cloud!)
         var cloudCacheItems: [[String: Any]] = []
         var cloudCacheBytes: Int64 = 0
-        _ = indexDB.withReadDB { db in
+        let cloudDeadline = CFAbsoluteTimeGetCurrent() + 0.16
+        withDedicatedReadDB(dbPath: indexDB.dbPath) { db in
             var stmt: OpaquePointer?
             let sql = """
             SELECT path, name, parent_path, size, mtime
             FROM entries
             WHERE is_dir = 0 AND cloud_state = 'cloud_downloaded' AND size >= 26214400
             ORDER BY size DESC
-            LIMIT 45;
+            LIMIT 32;
             """
             if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
                 while sqlite3_step(stmt) == SQLITE_ROW {
                     let p = sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
                     let n = sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? ""
                     let pp = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
+                    let indexedSz = sqlite3_column_int64(stmt, 3)
                     let mt = sqlite3_column_double(stmt, 4)
-                    let u = URL(fileURLWithPath: p)
-                    guard let rv = try? u.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .ubiquitousItemIsUploadedKey]),
-                          let alloc = rv.totalFileAllocatedSize, alloc >= 20 * 1024 * 1024,
-                          rv.ubiquitousItemIsUploaded != false else { continue }
-                    let alloc64 = Int64(alloc)
+                    var alloc64: Int64 = indexedSz
+                    if CFAbsoluteTimeGetCurrent() < cloudDeadline {
+                        let u = URL(fileURLWithPath: p)
+                        guard let rv = try? u.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .ubiquitousItemIsUploadedKey]),
+                              let alloc = rv.totalFileAllocatedSize, alloc >= 20 * 1000 * 1000,
+                              rv.ubiquitousItemIsUploaded != false else { continue }
+                        alloc64 = Int64(alloc)
+                    }
                     let provider = FSInspector.cloudProviderName(for: p)
                     cloudCacheBytes += alloc64
                     cloudCacheItems.append([
@@ -678,7 +780,7 @@ enum StorageAI {
         var largeItems: [[String: Any]] = []
         var largeTotalBytes: Int64 = 0
         var dormantOffloadBytes: Int64 = 0
-        _ = indexDB.withReadDB { db in
+        withDedicatedReadDB(dbPath: indexDB.dbPath) { db in
             var stmt: OpaquePointer?
             let sql = """
             SELECT path, name, parent_path, size, mtime
@@ -1027,7 +1129,7 @@ enum StorageAI {
         var sumBytes: Int64 = 0
         let fm = FileManager.default
 
-        _ = indexDB.withReadDB { db in
+        withDedicatedReadDB(dbPath: indexDB.dbPath) { db in
             var stmt: OpaquePointer?
             if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
                 while sqlite3_step(stmt) == SQLITE_ROW {

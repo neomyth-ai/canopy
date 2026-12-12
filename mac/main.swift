@@ -589,6 +589,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             ])
 
         case "saveState":
+            if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == "1" {
+                reply(["ok": true])
+                return
+            }
             if let state = args["state"],
                JSONSerialization.isValidJSONObject(state),
                let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted]) {

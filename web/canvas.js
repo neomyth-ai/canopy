@@ -122,7 +122,7 @@ window.AppState = {
   navForwardStack: [],
   _suppressNavPush: false,
   indexStatus: { isIndexing: false, currentTarget: "", totalEntries: 0 },
-  updateStatus: { currentVersion: "2.4.0", available: false, latestVersion: "2.4.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
+  updateStatus: { currentVersion: "2.4.1", available: false, latestVersion: "2.4.1", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
 
   cards: [],
   notes: [],
