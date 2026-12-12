@@ -4,11 +4,11 @@
   <p><strong>The Native macOS Spatial File Workspace &amp; Offline Drive Vault — created by <a href="https://github.com/neomyth-ai">NeoMyth.ai</a></strong></p>
 
   <p>
-    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.2.0/Canopy-2.2.0.dmg">
-      <img src="https://img.shields.io/badge/Download%20v2.2.0-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.2.0 macOS Universal DMG" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.3.0/Canopy-2.3.0.dmg">
+      <img src="https://img.shields.io/badge/Download%20v2.3.0-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.3.0 macOS Universal DMG" />
     </a>
-    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.2.0">
-      <img src="https://img.shields.io/badge/Release-v2.2.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.2.0" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.3.0">
+      <img src="https://img.shields.io/badge/Release-v2.3.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.3.0" />
     </a>
     <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4">
       <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Launch%20Film-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 1080p Launch Film with Sound" />
@@ -89,19 +89,18 @@ Canopy isn't locked into a single utilitarian skin. Open **Theme Studio** (or fl
 
 ---
 
-## What's New in `v2.2.0`
+## What's New in `v2.3.0`
 
-- **Canvas Lock Mode (`⌘L` + Spatial Dock Lock Button):** Lock canvas pan & zoom in 1 click so two-finger trackpad scrolling never shifts your board — instead, scrolling anywhere over a hovered folder scrolls that folder, and scrolling over empty canvas scrolls your currently selected folder.
-- **Zero-Drift Fixed HUD Stage Architecture:** Isolated the Floating Spatial Dock, Bird's-Eye Minimap, Inspector, Drop Basket, and Watermark onto a non-scrollable `overflow: clip` stage layer above `#canvas-viewport` so HUD controls never drift by even `1 px` over continuous multi-hour sessions.
-- **Click-to-Edit Sticky Note Protection & Bi-Directional Finder Clipboard:** Sticky Notes stay locked (`readOnly`) until explicitly clicked and auto-lock the moment you click outside — preventing file `Cut (⌘X)` / `Copy (⌘C)` / `Paste (⌘V)` / `Move Here (⌥⌘V)` from ever modifying note text, with full bi-directional macOS Finder `NSPasteboard` file copy/paste interoperability.
-- **Live Quick Look Arrow Navigation & Complete macOS Finder Parity:** Press `Space` for Quick Look and step seamlessly through files with `↑` / `↓` / `←` / `→` while the preview updates live — plus `Back (⌘[)` / `Forward (⌘])` / `Enclosing Folder (⌘↑)`, `Delete Immediately (⌥⌘⌫)`, `Show Original (⌃⌘R)`, native `Open With` installed app lists, `Share…` (AirDrop/Messages/Mail), File `Lock / Unlock`, Spotlight `Finder Comments`, `Type-Ahead Select`, and Image `Quick Actions` (*Rotate Left/Right*, *Convert PNG/JPEG*, *Create PDF*).
-- **Zero-Lag Live Filesystem Sync (`< 60 ms`):** Triple-engine real-time watcher (`FSEventStream` + kernel `VNode` watchers + self-healing POSIX content-signature reconciler) keeps open folders and Retina thumbnails instantaneously synced across local drives and `Google Drive` / `iCloud` `CloudStorage`.
+- **Byte-Accurate Copy/Move Progress HUD & Real-Time Cloud Sync Telemetry:** Live floating & status-bar progress indicators show percentage, byte throughput (`MB/s`), and current file during Copy and Cross-Volume Move operations — paired with real-time macOS `FileProvider` **Cloud Sync Status (`Google Drive`, `iCloud Drive`, `OneDrive`, `Dropbox`)** tracking active uploads/downloads (`0% → 100%` + per-file sync pulse → `Cloud Synced ✓`).
+- **Clean Finder-Style Path Pill & Full Ancestor Hierarchy Popover:** Replaced multi-pill breadcrumb squeezing with a single sculptural **`Parent / Current Folder ▾`** pill that opens the entire clickable folder ancestry menu (plus *Copy Path*, *Reveal in Finder*, and *Open in Terminal*).
+- **Responsive iPad Sidecar & Compact Display Polish:** Adaptive top toolbar, auto-compacting Spatial Dock labels & Minimap on `4:3` / compact monitors (`900px+`), deduplicated canvas watermark, and a strict single-line `28px` architectural telemetry footer with middle-truncated paths.
+- **Canvas Lock (`⌘L`), Zero-Drift HUD Stage, Sticky Note Click-Lock & Live Quick Look Nav (`v2.2.0`):** Freeze canvas movement to scroll hovered/selected folders effortlessly, step through Quick Look previews live with `↑`/`↓`/`←`/`→`, and enjoy full bi-directional macOS Finder clipboard & Quick Actions parity.
 
 ---
 
 ## Install on macOS (Apple Silicon & Intel)
 
-1. Download [**`Canopy-2.2.0.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.2.0/Canopy-2.2.0.dmg) from [**GitHub Release `v2.2.0`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.2.0).
+1. Download [**`Canopy-2.3.0.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.3.0/Canopy-2.3.0.dmg) from [**GitHub Release `v2.3.0`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.3.0).
 2. Open the DMG and drag **`Canopy.app`** into **`Applications`**.
 3. Launch **Canopy** from `/Applications` or Spotlight (`⌘ Space`).
    - *First launch (ad-hoc signed open-source binary):* Right-click **`Canopy.app` → Open** once (or click *Open Anyway* in *System Settings → Privacy & Security*).
@@ -146,7 +145,7 @@ Requires **macOS 13.0+** and **Xcode Command Line Tools** (`xcode-select --insta
 git clone https://github.com/neomyth-ai/canopy.git
 cd canopy
 
-# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.2.0.dmg, and OTA Canopy.app.zip
+# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.3.0.dmg, and OTA Canopy.app.zip
 ./build.sh
 
 # Launch locally

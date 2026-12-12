@@ -32,6 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var trailingFollowUpWork: DispatchWorkItem?
     private var watchTimer: Timer?
     private var isWindowVisibleOnScreen: Bool = true
+    private var cloudSyncPeakItems: Int = 0
+    private var cloudSyncPeakBytes: Int64 = 0
+    private var lastCloudSyncPayloadKey: String = ""
+    private var activeCloudSyncFolders: Set<String> = []
+    private var cloudFollowUpWork: DispatchWorkItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
@@ -80,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0.086, green: 0.090, blue: 0.102, alpha: 1.0)
-        window.minSize = NSSize(width: 1060, height: 660)
+        window.minSize = NSSize(width: 900, height: 580)
         window.title = "Canopy"
         window.delegate = self
 
@@ -445,6 +450,86 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
         if !changed.isEmpty {
             emitToJS("foldersMutated", payload: ["paths": changed])
+        }
+        evaluateCloudSyncLocked()
+    }
+
+    private func evaluateCloudSyncLocked() {
+        let snap = FSInspector.scanCloudSync(folderPaths: watchedFolderSet)
+        let activeCount = snap.uploading + snap.downloading
+
+        if !snap.hasCloud {
+            cloudSyncPeakItems = 0
+            cloudSyncPeakBytes = 0
+            activeCloudSyncFolders.removeAll()
+            let key = "none"
+            if lastCloudSyncPayloadKey != key {
+                lastCloudSyncPayloadKey = key
+                emitToJS("cloudSyncStatus", payload: ["state": "none"])
+            }
+            return
+        }
+
+        if activeCount > 0 {
+            cloudSyncPeakItems = max(cloudSyncPeakItems, activeCount)
+            cloudSyncPeakBytes = max(cloudSyncPeakBytes, snap.pendingBytes)
+            activeCloudSyncFolders.formUnion(snap.syncingFolders)
+
+            let completedItems = max(0, cloudSyncPeakItems - activeCount)
+            let itemPct = cloudSyncPeakItems > 0
+                ? Int(round((Double(completedItems) / Double(cloudSyncPeakItems)) * 100.0))
+                : 15
+            let bytePct = cloudSyncPeakBytes > 0
+                ? Int(round((Double(max(0, cloudSyncPeakBytes - snap.pendingBytes)) / Double(cloudSyncPeakBytes)) * 100.0))
+                : itemPct
+            let pct = min(96, max(12, max(itemPct, bytePct)))
+
+            let payload: [String: Any] = [
+                "state": "syncing",
+                "provider": snap.provider,
+                "uploading": snap.uploading,
+                "downloading": snap.downloading,
+                "activeCount": activeCount,
+                "peakCount": cloudSyncPeakItems,
+                "pendingBytes": snap.pendingBytes,
+                "sampleFile": snap.sampleFile,
+                "percent": pct
+            ]
+            let key = "syncing:\(snap.provider):\(snap.uploading):\(snap.downloading):\(pct):\(snap.sampleFile)"
+            if lastCloudSyncPayloadKey != key {
+                lastCloudSyncPayloadKey = key
+                emitToJS("cloudSyncStatus", payload: payload)
+            }
+
+            // Keep polling smoothly every 650ms while files are actively uploading/downloading to cloud
+            cloudFollowUpWork?.cancel()
+            let nextWork = DispatchWorkItem { [weak self] in
+                self?.evaluateCloudSyncLocked()
+            }
+            cloudFollowUpWork = nextWork
+            watchQueue.asyncAfter(deadline: .now() + 0.65, execute: nextWork)
+        } else {
+            let finishedFolders = Array(activeCloudSyncFolders)
+            let justFinishedWave = cloudSyncPeakItems > 0
+            cloudSyncPeakItems = 0
+            cloudSyncPeakBytes = 0
+            activeCloudSyncFolders.removeAll()
+            cloudFollowUpWork?.cancel()
+            cloudFollowUpWork = nil
+
+            if !finishedFolders.isEmpty {
+                emitToJS("foldersMutated", payload: ["paths": finishedFolders])
+            }
+            let key = "synced:\(snap.provider):\(justFinishedWave ? 1 : 0)"
+            if lastCloudSyncPayloadKey != key {
+                lastCloudSyncPayloadKey = key
+                emitToJS("cloudSyncStatus", payload: [
+                    "state": "synced",
+                    "provider": snap.provider,
+                    "justFinished": justFinishedWave,
+                    "percent": 100
+                ])
+            }
         }
     }
 

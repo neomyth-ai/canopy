@@ -43,7 +43,10 @@ window.CanopyIcons = {
   lockOpen: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3.2" y="7.4" width="9.6" height="6.4" rx="1.6"/><path d="M5.2 7.4V4.8a2.8 2.8 0 0 1 5.4-.9" stroke-linecap="round"/></svg>`,
   chevLeft: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><polyline points="10.2 3.4 5.6 8 10.2 12.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   chevRight: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><polyline points="5.8 3.4 10.4 8 5.8 12.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  chevDown: `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="2.5 4.3 6 7.8 9.5 4.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   folderUp: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 12.5V4.2M4.8 7.2L8 4l3.2 3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  cloudUp: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45"><path d="M4.3 12.2h7.4a2.6 2.6 0 0 0 .3-5.18A3.9 3.9 0 0 0 4.2 5.9a2.9 2.9 0 0 0 .1 6.3z"/><path d="M8 10.6V6.2M6.1 8L8 6.1 9.9 8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  cloudCheck: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45"><path d="M4.3 12.2h7.4a2.6 2.6 0 0 0 .3-5.18A3.9 3.9 0 0 0 4.2 5.9a2.9 2.9 0 0 0 .1 6.3z"/><polyline points="6 8.8 7.4 10.2 10.3 7.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 
   // ==================== DISTINCT SIDEBAR DRIVE & CLOUD ICONS ====================
   gdrive: `<svg viewBox="0 0 16 16" fill="none"><polygon points="5.6,2.2 10.4,2.2 14.6,9.5 9.8,9.5" fill="#fbbf24"/><polygon points="1.4,9.5 5.6,2.2 8.0,6.3 3.8,13.6" fill="#22c55e"/><polygon points="3.8,13.6 12.2,13.6 14.6,9.5 6.2,9.5" fill="#38bdf8"/></svg>`,

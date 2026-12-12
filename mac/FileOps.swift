@@ -270,7 +270,33 @@ enum FileOps {
         return trashed
     }
 
-    /// Resumable/chunked copy & folder-merge engine with live progress updates.
+    /// Fast pre-scan of byte totals across sources so Copy & Cross-Volume Move display smooth 0% -> 100% progress & MB/s speed.
+    private static func estimateTransferBytes(sources: [String]) -> Int64 {
+        let fm = FileManager.default
+        var total: Int64 = 0
+        var budget = 4_000
+        for p in sources where budget > 0 {
+            let u = URL(fileURLWithPath: p)
+            guard let rv = try? u.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .fileSizeKey]) else { continue }
+            if (rv.isDirectory ?? false) && !(rv.isPackage ?? false) {
+                if let enumerator = fm.enumerator(at: u, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey], options: [.skipsHiddenFiles]) {
+                    for case let child as URL in enumerator {
+                        budget -= 1
+                        if budget <= 0 { break }
+                        if let crv = try? child.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey]), !(crv.isDirectory ?? false) {
+                            total += Int64(crv.fileSize ?? 0)
+                        }
+                    }
+                }
+            } else {
+                total += Int64(rv.fileSize ?? 0)
+                budget -= 1
+            }
+        }
+        return total
+    }
+
+    /// Resumable/chunked copy & folder-merge engine with live byte-level progress updates.
     /// conflictPolicy: "keepBoth" (default) | "replace" | "skip" | "merge"
     static func transferItems(
         sources: [String],
@@ -284,21 +310,49 @@ enum FileOps {
         transferQueue.async {
             let fm = FileManager.default
             let destDir = URL(fileURLWithPath: destDirPath, isDirectory: true)
+            let destName = destDir.lastPathComponent.isEmpty ? destDir.path : destDir.lastPathComponent
             var results: [[String: Any]] = []
             let totalCount = sources.count
+            let destVolUUID = FSInspector.volumeUUID(for: destDir.path)
+            let totalBytes = max(1, estimateTransferBytes(sources: sources))
+            var copiedBytesSoFar: Int64 = 0
+            let startTime = CFAbsoluteTimeGetCurrent()
+            var lastEmitTime: CFAbsoluteTime = 0
+
+            let emitLiveProgress: (String, Int, Bool) -> Void = { currentName, itemIdx, force in
+                let now = CFAbsoluteTimeGetCurrent()
+                if !force && (now - lastEmitTime) < 0.055 { return }
+                lastEmitTime = now
+                let elapsed = max(0.05, now - startTime)
+                let mbps = (Double(copiedBytesSoFar) / (1024.0 * 1024.0)) / elapsed
+                let bytePct = Int(min(99, max(2, round((Double(copiedBytesSoFar) / Double(totalBytes)) * 100.0))))
+                let itemPct = Int(min(99, max(2, round((Double(max(0, itemIdx - 1)) / Double(max(1, totalCount))) * 100.0))))
+                let pct = totalBytes > 64 * 1024 ? bytePct : itemPct
+                onProgress([
+                    "active": true,
+                    "mode": mode,
+                    "current": currentName,
+                    "destName": destName,
+                    "index": itemIdx,
+                    "total": totalCount,
+                    "copiedBytes": copiedBytesSoFar,
+                    "totalBytes": totalBytes,
+                    "percent": pct,
+                    "speedMBps": round(mbps * 10.0) / 10.0
+                ])
+            }
 
             do {
                 var isDestDir: ObjCBool = false
                 guard fm.fileExists(atPath: destDir.path, isDirectory: &isDestDir), isDestDir.boolValue else {
                     throw NSError(domain: "Canopy", code: 404, userInfo: [
-                        NSLocalizedDescriptionKey: "Destination folder '\(destDir.lastPathComponent)' no longer exists."
+                        NSLocalizedDescriptionKey: "Destination folder '\(destName)' no longer exists."
                     ])
                 }
 
                 for (idx, srcPath) in sources.enumerated() {
                     let src = URL(fileURLWithPath: srcPath)
                     guard fm.fileExists(atPath: src.path) else { continue }
-                    // Prevent moving a folder into itself or its own descendant
                     if destDir.path == src.path || destDir.path.hasPrefix(src.path + "/") {
                         throw NSError(domain: "Canopy", code: 422, userInfo: [
                             NSLocalizedDescriptionKey: "Cannot \(mode) '\(src.lastPathComponent)' into itself."
@@ -308,25 +362,26 @@ enum FileOps {
                         continue
                     }
 
-                    onProgress([
-                        "active": true,
-                        "mode": mode,
-                        "current": src.lastPathComponent,
-                        "index": idx + 1,
-                        "total": totalCount
-                    ])
+                    let itemIndex = idx + 1
+                    let itemName = src.lastPathComponent
+                    emitLiveProgress(itemName, itemIndex, true)
 
-                    var target = destDir.appendingPathComponent(src.lastPathComponent)
+                    var target = destDir.appendingPathComponent(itemName)
                     var srcIsDir: ObjCBool = false
                     var dstIsDir: ObjCBool = false
                     _ = fm.fileExists(atPath: src.path, isDirectory: &srcIsDir)
                     let dstExists = fm.fileExists(atPath: target.path, isDirectory: &dstIsDir)
+                    let itemSize = Int64((try? src.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
 
                     if dstExists {
                         if conflictPolicy == "skip" {
+                            copiedBytesSoFar += max(0, itemSize)
                             continue
                         } else if conflictPolicy == "merge" && srcIsDir.boolValue && dstIsDir.boolValue {
-                            try mergeDirectory(from: src, into: target, move: mode == "move")
+                            try mergeDirectory(from: src, into: target, move: mode == "move") { delta in
+                                copiedBytesSoFar += delta
+                                emitLiveProgress(itemName, itemIndex, false)
+                            }
                             if let info = FSInspector.inspect(target) {
                                 results.append(info.toDict())
                             }
@@ -335,25 +390,45 @@ enum FileOps {
                         } else if conflictPolicy == "replace" {
                             try fm.trashItem(at: target, resultingItemURL: nil)
                         } else {
-                            target = uniqueDestinationURL(in: destDir, preferredName: src.lastPathComponent)
+                            target = uniqueDestinationURL(in: destDir, preferredName: itemName)
                         }
                     }
 
-                    if mode == "move" {
-                        // Same-volume move is atomic & instant; cross-volume move automatically copies + removes
+                    let srcVolUUID = FSInspector.volumeUUID(for: src.path)
+                    if mode == "move" && srcVolUUID == destVolUUID {
                         try fm.moveItem(at: src, to: target)
+                        copiedBytesSoFar += max(0, itemSize)
+                        emitLiveProgress(itemName, itemIndex, false)
+                        indexDB.removePaths([src.path])
+                    } else if mode == "move" {
+                        try copyItemResumable(from: src, to: target) { delta in
+                            copiedBytesSoFar += delta
+                            emitLiveProgress(itemName, itemIndex, false)
+                        }
+                        try fm.removeItem(at: src)
                         indexDB.removePaths([src.path])
                     } else {
-                        try copyItemResumable(from: src, to: target)
+                        try copyItemResumable(from: src, to: target) { delta in
+                            copiedBytesSoFar += delta
+                            emitLiveProgress(itemName, itemIndex, false)
+                        }
                     }
 
                     if let info = FSInspector.inspect(target) {
-                        indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: target.path), sync: sources.count <= 20)
+                        indexDB.upsertEntries([info], volumeUUID: destVolUUID, sync: sources.count <= 20)
                         results.append(info.toDict())
                     }
                 }
 
-                onProgress(["active": false, "mode": mode, "done": true, "count": results.count])
+                onProgress([
+                    "active": false,
+                    "mode": mode,
+                    "done": true,
+                    "count": results.count,
+                    "destName": destName,
+                    "totalBytes": totalBytes,
+                    "percent": 100
+                ])
                 completion(.success(results))
             } catch {
                 onProgress(["active": false, "error": error.localizedDescription])
@@ -362,16 +437,27 @@ enum FileOps {
         }
     }
 
-    /// Chunked stream copy for large regular files (resumes partial `.canopy-part` if interrupted)
-    private static func copyItemResumable(from src: URL, to dst: URL) throws {
+    /// Chunked stream copy for regular files & directories with byte-delta callbacks (resumes partial `.canopy-part` if interrupted)
+    private static func copyItemResumable(from src: URL, to dst: URL, onChunk: ((Int64) -> Void)? = nil) throws {
         let fm = FileManager.default
         let rv = try? src.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
         let isDir = (rv?.isDirectory ?? false) && !(rv?.isPackage ?? false)
+        let isPkg = rv?.isPackage ?? false
         let isLink = rv?.isSymbolicLink ?? false
         let size = Int64(rv?.fileSize ?? 0)
 
-        if isDir || (rv?.isPackage ?? false) || isLink || size < 16 * 1024 * 1024 {
+        if isDir && !isPkg && !isLink {
+            try fm.createDirectory(at: dst, withIntermediateDirectories: true)
+            let children = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .fileSizeKey], options: [])
+            for child in children {
+                try copyItemResumable(from: child, to: dst.appendingPathComponent(child.lastPathComponent), onChunk: onChunk)
+            }
+            return
+        }
+
+        if isPkg || isLink || size < 1024 * 1024 {
             try fm.copyItem(at: src, to: dst)
+            if size > 0 { onChunk?(size) }
             return
         }
 
@@ -381,6 +467,7 @@ enum FileOps {
            let partSize = (try? fm.attributesOfItem(atPath: partURL.path)[.size] as? UInt64),
            partSize < UInt64(size) {
             offset = partSize
+            if offset > 0 { onChunk?(Int64(offset)) }
         } else {
             fm.createFile(atPath: partURL.path, contents: nil)
         }
@@ -396,11 +483,12 @@ enum FileOps {
             try writer.seekToEnd()
         }
 
-        let chunkSize = 4 * 1024 * 1024
+        let chunkSize = 1024 * 1024
         while true {
             let chunk = try reader.read(upToCount: chunkSize) ?? Data()
             if chunk.isEmpty { break }
             try writer.write(contentsOf: chunk)
+            onChunk?(Int64(chunk.count))
         }
         try writer.synchronize()
         if fm.fileExists(atPath: dst.path) {
@@ -412,9 +500,11 @@ enum FileOps {
         }
     }
 
-    private static func mergeDirectory(from src: URL, into dst: URL, move: Bool) throws {
+    private static func mergeDirectory(from src: URL, into dst: URL, move: Bool, onChunk: ((Int64) -> Void)? = nil) throws {
         let fm = FileManager.default
-        let items = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: [])
+        let srcVol = FSInspector.volumeUUID(for: src.path)
+        let dstVol = FSInspector.volumeUUID(for: dst.path)
+        let items = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .fileSizeKey], options: [])
         for item in items {
             let target = dst.appendingPathComponent(item.lastPathComponent)
             var itemDir: ObjCBool = false
@@ -422,13 +512,18 @@ enum FileOps {
             _ = fm.fileExists(atPath: item.path, isDirectory: &itemDir)
             let exists = fm.fileExists(atPath: target.path, isDirectory: &targetDir)
             if exists && itemDir.boolValue && targetDir.boolValue {
-                try mergeDirectory(from: item, into: target, move: move)
+                try mergeDirectory(from: item, into: target, move: move, onChunk: onChunk)
             } else {
                 let finalTarget = exists ? uniqueDestinationURL(in: dst, preferredName: item.lastPathComponent) : target
-                if move {
+                if move && srcVol == dstVol {
+                    let sz = Int64((try? item.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
                     try fm.moveItem(at: item, to: finalTarget)
+                    if sz > 0 { onChunk?(sz) }
+                } else if move {
+                    try copyItemResumable(from: item, to: finalTarget, onChunk: onChunk)
+                    try fm.removeItem(at: item)
                 } else {
-                    try copyItemResumable(from: item, to: finalTarget)
+                    try copyItemResumable(from: item, to: finalTarget, onChunk: onChunk)
                 }
             }
         }

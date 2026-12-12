@@ -1906,7 +1906,7 @@ window.openThemeStudioModal = function() {
       <div style="padding:12px 13px;background:var(--bg-pill);border:1px solid var(--border-strong);border-radius:11px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.2.0")}</div>
+            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.3.0")}</div>
             <div id="ts-update-msg" style="font-size:11.2px;color:var(--text-secondary);margin-top:2px">
               ${esc(AppState.updateStatus?.message || `Connected to github.com/${AppState.updateStatus?.repo || "neomyth-ai/canopy"} — updates install & restart automatically inside Canopy.`)}
             </div>
@@ -2201,7 +2201,219 @@ async function executeGlobalSearch(q, showCommandsWhenEmpty = false) {
   });
 }
 
-/* ==================== STATUS BAR & SWIFT LIVE EVENTS ==================== */
+/* ==================== STATUS BAR, PATH HIERARCHY MENU & SWIFT LIVE EVENTS ==================== */
+window.openActivePathHierarchyMenu = function(x, y, card) {
+  if (!card || !card.path) return;
+  if (card.isVirtual) {
+    openContextMenu(x, y, `<div class="ctx-item" data-act="ref"><span>Refresh ${esc(card.name)}</span></div>`, (m) => {
+      m.querySelector("[data-act='ref']")?.addEventListener("click", () => { hideContextMenu(); window.loadCardDirectory(card); });
+    });
+    return;
+  }
+
+  const ancestors = [];
+  let cur = card.path;
+  const guard = new Set();
+  while (cur && !guard.has(cur)) {
+    guard.add(cur);
+    let label = cur === "/" ? "Macintosh HD" : (cur.split("/").pop() || cur);
+    const low = label.toLowerCase();
+    if (cur.includes("/Library/CloudStorage/") && cur.split("/Library/CloudStorage/")[1]?.indexOf("/") === -1) {
+      if (low.startsWith("googledrive")) label = "Google Drive";
+      else if (low.startsWith("onedrive")) label = "OneDrive";
+      else if (low.startsWith("dropbox")) label = "Dropbox";
+      else label = "Cloud Drive";
+    } else if (cur.endsWith("/Library/Mobile Documents/com~apple~CloudDocs")) {
+      label = "iCloud Drive";
+    }
+    const openMatch = AppState.cards.find(c => c.path === cur);
+    ancestors.push({ path: cur, label, openCardId: openMatch ? openMatch.id : null, isCurrent: cur === card.path });
+    // Stop cleanly at volume mount root or CloudStorage provider root or Home directory root
+    if (cur === "/" || /^\/Volumes\/[^/]+$/.test(cur)) break;
+    if (cur.includes("/Library/CloudStorage/") && cur.split("/Library/CloudStorage/")[1]?.indexOf("/") === -1) break;
+    if (cur.endsWith("/Library/Mobile Documents/com~apple~CloudDocs")) break;
+    const next = cur.split("/").slice(0, -1).join("/") || "/";
+    if (next === cur) break;
+    cur = next;
+  }
+
+  const itemsHTML = ancestors.map(a => `
+    <div class="ctx-item" data-anc-path="${esc(a.path)}" data-anc-cid="${esc(a.openCardId || "")}">
+      <span style="display:inline-flex;align-items:center;gap:7px;font-weight:${a.isCurrent ? "720" : "520"}">
+        <span style="width:13px;height:13px;display:inline-flex;color:${a.isCurrent ? "var(--accent-primary)" : "var(--text-secondary)"}">${CanopyIcons.folderFill}</span>
+        <span>${esc(a.label)}</span>
+      </span>
+      <span class="ctx-kbd">${a.isCurrent ? "Current" : (a.openCardId ? "On Canvas" : "Open")}</span>
+    </div>
+  `).join("");
+
+  const html = `
+    <div style="padding:4px 10px 3px;font-size:10px;font-weight:750;letter-spacing:0.05em;text-transform:uppercase;color:var(--text-muted)">Folder Path Hierarchy</div>
+    ${itemsHTML}
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-pact="copy"><span>Copy Folder Path</span><span class="ctx-kbd">⌥⌘C</span></div>
+    <div class="ctx-item" data-pact="reveal"><span>Reveal in Finder</span><span class="ctx-kbd">⌥⌘R</span></div>
+    <div class="ctx-item" data-pact="term"><span>Open in Terminal</span><span class="ctx-kbd">⌥⌘T</span></div>
+  `;
+
+  openContextMenu(x, y, html, (menu) => {
+    menu.querySelectorAll("[data-anc-path]").forEach(el => {
+      el.addEventListener("click", async () => {
+        hideContextMenu();
+        const targetPath = el.dataset.ancPath;
+        const cid = el.dataset.ancCid;
+        if (cid) {
+          const existing = AppState.cards.find(c => c.id === cid);
+          if (existing) {
+            window.setActiveCard(existing.id);
+            if (!AppState.canvasLocked) window.ensureCardVisible(existing);
+            return;
+          }
+        }
+        await window.openOrFocusRootCard(targetPath);
+      });
+    });
+    menu.querySelectorAll("[data-pact]").forEach(el => {
+      el.addEventListener("click", () => {
+        hideContextMenu();
+        const act = el.dataset.pact;
+        if (act === "copy") {
+          CanopyBridge.call("copyToClipboard", { text: card.path });
+          toast("Copied folder path");
+        } else if (act === "reveal") {
+          CanopyBridge.call("reveal", { paths: [card.path] });
+        } else if (act === "term") {
+          CanopyBridge.call("openTerminal", { path: card.path });
+        }
+      });
+    });
+  });
+};
+
+let transferHideTimer = null;
+let cloudHudHideTimer = null;
+
+window.handleTransferProgressEvent = function(payload) {
+  const pill = document.getElementById("transfer-progress");
+  const pillTxt = document.getElementById("transfer-pill-text");
+  const pillFill = document.getElementById("transfer-pill-fill");
+
+  const hud = document.getElementById("transfer-hud-card");
+  const hudTitle = document.getElementById("transfer-hud-title");
+  const hudPct = document.getElementById("transfer-hud-pct");
+  const hudSub = document.getElementById("transfer-hud-sub");
+  const hudFill = document.getElementById("transfer-hud-fill");
+
+  clearTimeout(transferHideTimer);
+
+  if (payload && payload.active) {
+    const verb = payload.mode === "move" ? "Moving" : "Copying";
+    const pct = Math.max(2, Math.min(99, Number(payload.percent) || 10));
+    const idx = payload.index || 1;
+    const tot = payload.total || 1;
+    const speedStr = payload.speedMBps && payload.speedMBps >= 0.5 ? ` · ${payload.speedMBps} MB/s` : "";
+    const byteStr = (payload.totalBytes && payload.totalBytes > 64 * 1024)
+      ? `${window.formatBytes(payload.copiedBytes || 0, false)} / ${window.formatBytes(payload.totalBytes, false)}${speedStr}`
+      : `Item ${idx} of ${tot}`;
+
+    if (pill) pill.classList.remove("hidden");
+    if (pillTxt) pillTxt.textContent = `${verb} ${idx}/${tot} (${pct}%)`;
+    if (pillFill) pillFill.style.width = `${pct}%`;
+
+    if (hud) hud.classList.remove("hidden");
+    if (hudTitle) hudTitle.textContent = `${verb} ${tot > 1 ? `${idx} of ${tot} items` : (payload.current || "file")}…`;
+    if (hudPct) hudPct.textContent = `${pct}%`;
+    if (hudSub) hudSub.textContent = `${payload.current || ""}${payload.destName ? ` → ${payload.destName}` : ""} · ${byteStr}`;
+    if (hudFill) hudFill.style.width = `${pct}%`;
+  } else if (payload && payload.done) {
+    const pastVerb = payload.mode === "move" ? "Moved" : "Copied";
+    const cnt = payload.count || 1;
+    const doneLabel = `✓ ${pastVerb} ${cnt} item${cnt === 1 ? "" : "s"}${payload.destName ? ` to ${payload.destName}` : ""}`;
+
+    if (pill) pill.classList.remove("hidden");
+    if (pillTxt) pillTxt.textContent = doneLabel;
+    if (pillFill) pillFill.style.width = "100%";
+
+    if (hud) hud.classList.remove("hidden");
+    if (hudTitle) hudTitle.textContent = doneLabel;
+    if (hudPct) hudPct.textContent = "100%";
+    if (hudSub) hudSub.textContent = payload.totalBytes > 1024 ? `${window.formatBytes(payload.totalBytes, false)} complete` : "Transfer complete";
+    if (hudFill) hudFill.style.width = "100%";
+
+    transferHideTimer = setTimeout(() => {
+      if (pill) pill.classList.add("hidden");
+      if (hud) hud.classList.add("hidden");
+    }, 1700);
+  } else {
+    if (pill) pill.classList.add("hidden");
+    if (hud) hud.classList.add("hidden");
+  }
+};
+
+window.handleCloudSyncEvent = function(payload) {
+  const pill = document.getElementById("cloud-sync-pill");
+  const iconEl = document.getElementById("cloud-pill-icon");
+  const txtEl = document.getElementById("cloud-pill-text");
+  const barWrap = document.getElementById("cloud-pill-bar");
+  const barFill = document.getElementById("cloud-pill-fill");
+
+  const hud = document.getElementById("cloud-hud-card");
+  const hudTitle = document.getElementById("cloud-hud-title");
+  const hudPct = document.getElementById("cloud-hud-pct");
+  const hudSub = document.getElementById("cloud-hud-sub");
+  const hudFill = document.getElementById("cloud-hud-fill");
+
+  if (!pill || !payload) return;
+  clearTimeout(cloudHudHideTimer);
+
+  if (payload.state === "none") {
+    pill.classList.add("hidden");
+    if (hud) hud.classList.add("hidden");
+    return;
+  }
+
+  const provider = payload.provider || "Cloud";
+
+  if (payload.state === "syncing") {
+    const count = payload.activeCount || ((payload.uploading || 0) + (payload.downloading || 0)) || 1;
+    const pct = Math.max(10, Math.min(97, Number(payload.percent) || 25));
+    const actionWord = (payload.downloading > 0 && !payload.uploading) ? "Downloading" : "Syncing";
+
+    pill.classList.remove("hidden", "synced");
+    pill.classList.add("syncing");
+    if (iconEl) iconEl.innerHTML = CanopyIcons.cloudUp;
+    if (txtEl) txtEl.textContent = `${actionWord} ${count} to ${provider} (${pct}%)`;
+    if (barWrap) barWrap.classList.remove("hidden");
+    if (barFill) barFill.style.width = `${pct}%`;
+
+    if (hud) hud.classList.remove("hidden");
+    if (hudTitle) hudTitle.textContent = `${actionWord} ${count} file${count === 1 ? "" : "s"} · ${provider}`;
+    if (hudPct) hudPct.textContent = `${pct}%`;
+    const byteNote = payload.pendingBytes > 1024 ? ` · ${window.formatBytes(payload.pendingBytes, false)} remaining` : "";
+    if (hudSub) hudSub.textContent = `${payload.sampleFile || "Uploading changes…"}${byteNote}`;
+    if (hudFill) hudFill.style.width = `${pct}%`;
+  } else if (payload.state === "synced") {
+    pill.classList.remove("hidden", "syncing");
+    pill.classList.add("synced");
+    if (iconEl) iconEl.innerHTML = CanopyIcons.cloudCheck;
+    if (txtEl) txtEl.textContent = `${provider} Synced`;
+    if (barWrap) barWrap.classList.add("hidden");
+
+    if (payload.justFinished && hud) {
+      hud.classList.remove("hidden");
+      if (hudTitle) hudTitle.textContent = `✓ ${provider} Synced`;
+      if (hudPct) hudPct.textContent = "100%";
+      if (hudSub) hudSub.textContent = "All cloud files are up to date";
+      if (hudFill) hudFill.style.width = "100%";
+      cloudHudHideTimer = setTimeout(() => {
+        hud.classList.add("hidden");
+      }, 1800);
+    } else if (hud) {
+      hud.classList.add("hidden");
+    }
+  }
+};
+
 window.updateIndexStatusBar = function(st) {
   AppState.indexStatus = st || AppState.indexStatus;
   const dot = document.getElementById("index-status-dot");
@@ -2209,10 +2421,10 @@ window.updateIndexStatusBar = function(st) {
   const cnt = document.getElementById("index-entry-count");
   if (st.isIndexing) {
     dot.className = "status-dot busy";
-    txt.textContent = st.currentTarget ? `Indexing ${st.currentTarget}…` : "Indexing drives…";
+    txt.textContent = st.currentTarget ? `Indexing ${st.currentTarget}…` : "Indexing…";
   } else {
     dot.className = "status-dot ok";
-    txt.textContent = "Index up to date";
+    txt.textContent = "Vault Ready";
   }
   const s = String(Math.max(0, Number(st.totalEntries) || 0));
   const fmt = s.length <= 3 ? s : `${s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",")},${s.slice(-3)}`;
@@ -2348,13 +2560,9 @@ window.__canopyEvent = function(event, payload) {
       if (touched) window.renderCardDOM(card);
     }
   } else if (event === "transferProgress") {
-    const pill = document.getElementById("transfer-progress");
-    if (payload.active) {
-      pill.classList.remove("hidden");
-      pill.textContent = `${payload.mode === "move" ? "Moving" : "Copying"} (${payload.index}/${payload.total}): ${payload.current}`;
-    } else {
-      pill.classList.add("hidden");
-    }
+    window.handleTransferProgressEvent(payload);
+  } else if (event === "cloudSyncStatus") {
+    window.handleCloudSyncEvent(payload);
   } else if (event === "appActivityChanged") {
     document.body.classList.toggle("app-inactive", payload && payload.active === false);
   } else if (event === "menuCommand") {
@@ -2699,6 +2907,13 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-nav-fwd")?.addEventListener("click", () => window.navigateForward());
   document.getElementById("btn-nav-enclosing")?.addEventListener("click", () => window.navigateEnclosingFolder());
   document.getElementById("btn-canvas-lock")?.addEventListener("click", () => window.toggleCanvasLock());
+  document.getElementById("selection-summary")?.addEventListener("click", () => {
+    const p = document.getElementById("selection-summary")?.dataset?.copyPath;
+    if (p) {
+      CanopyBridge.call("copyToClipboard", { text: p });
+      toast("Copied POSIX path to clipboard");
+    }
+  });
 
   document.getElementById("btn-mode-pan").addEventListener("click", () => {
     if (AppState.canvasLocked) {
@@ -3459,8 +3674,8 @@ window.runCanopySelfTest = async function() {
     // Verify In-App OTA Update Notification Pop-up Card triggers automatically without opening Settings!
     window.handleUpdateProgressEvent({
       state: "available",
-      currentVersion: "2.2.0",
-      latestVersion: "2.2.0",
+      currentVersion: "2.3.0",
+      latestVersion: "2.3.0",
       releaseNotes: "Spatial Sticky Notes, 90° Metro Wires & Zero-CPU Idle Engine",
       message: "Canopy v2.2.0 is ready to install."
     });
@@ -3818,8 +4033,8 @@ window.runCanopyShowcaseCapture = async function(outDir) {
   window.openThemeStudioModal();
   window.handleUpdateProgressEvent({
     state: "available",
-    currentVersion: "2.2.0",
-    latestVersion: "2.2.0",
+    currentVersion: "2.3.0",
+    latestVersion: "2.3.0",
     releaseNotes: "1-click OTA GitHub release ready — downloads, swaps bundle & restarts automatically.",
     message: "Canopy v2.2.0 is ready to install."
   });

@@ -90,6 +90,9 @@ enum FSInspector {
         .contentTypeKey,
         .tagNamesKey,
         .isUbiquitousItemKey,
+        .ubiquitousItemIsUploadedKey,
+        .ubiquitousItemIsUploadingKey,
+        .ubiquitousItemIsDownloadingKey,
         .ubiquitousItemDownloadingStatusKey,
         .volumeUUIDStringKey,
         .volumeNameKey,
@@ -137,6 +140,74 @@ enum FSInspector {
 
     static func isCloudPath(_ path: String) -> Bool {
         return path.contains("/Library/CloudStorage/") || path.contains("/Library/Mobile Documents/")
+    }
+
+    static func cloudProviderName(for path: String) -> String {
+        if path.contains("/Library/Mobile Documents/") { return "iCloud Drive" }
+        if let r = path.range(of: "/Library/CloudStorage/") {
+            let sub = String(path[r.upperBound...]).lowercased()
+            if sub.hasPrefix("googledrive") { return "Google Drive" }
+            if sub.hasPrefix("onedrive") { return "OneDrive" }
+            if sub.hasPrefix("dropbox") { return "Dropbox" }
+            if sub.hasPrefix("box") { return "Box" }
+            return "Cloud Drive"
+        }
+        return "Cloud"
+    }
+
+    static func scanCloudSync(folderPaths: Set<String>) -> (
+        hasCloud: Bool,
+        provider: String,
+        uploading: Int,
+        downloading: Int,
+        pendingBytes: Int64,
+        sampleFile: String,
+        syncingFolders: Set<String>
+    ) {
+        let cloudDirs = folderPaths.filter { !$0.hasPrefix("__") && isCloudPath($0) }
+        guard !cloudDirs.isEmpty else {
+            return (false, "", 0, 0, 0, "", [])
+        }
+        let fm = FileManager.default
+        let syncKeys: [URLResourceKey] = [
+            .isDirectoryKey,
+            .isPackageKey,
+            .fileSizeKey,
+            .isUbiquitousItemKey,
+            .ubiquitousItemIsUploadedKey,
+            .ubiquitousItemIsUploadingKey,
+            .ubiquitousItemIsDownloadingKey
+        ]
+        var provider = ""
+        var uploading = 0
+        var downloading = 0
+        var pendingBytes: Int64 = 0
+        var sampleFile = ""
+        var syncingFolders: Set<String> = []
+
+        for dir in cloudDirs {
+            if provider.isEmpty { provider = cloudProviderName(for: dir) }
+            let dirURL = URL(fileURLWithPath: dir, isDirectory: true)
+            guard let items = try? fm.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: syncKeys, options: [.skipsHiddenFiles]) else {
+                continue
+            }
+            for u in items.prefix(600) {
+                guard let rv = try? u.resourceValues(forKeys: Set(syncKeys)) else { continue }
+                let isDir = (rv.isDirectory ?? false) && !(rv.isPackage ?? false)
+                if isDir { continue }
+                let isUbiq = rv.isUbiquitousItem ?? false
+                let isUp = rv.ubiquitousItemIsUploading == true || (isUbiq && rv.ubiquitousItemIsUploaded == false)
+                let isDown = rv.ubiquitousItemIsDownloading == true
+                if isUp || isDown {
+                    if isUp { uploading += 1 }
+                    if isDown { downloading += 1 }
+                    pendingBytes += Int64(rv.fileSize ?? 0)
+                    if sampleFile.isEmpty { sampleFile = u.lastPathComponent }
+                    syncingFolders.insert(dir)
+                }
+            }
+        }
+        return (true, provider.isEmpty ? "Cloud" : provider, uploading, downloading, pendingBytes, sampleFile, syncingFolders)
     }
 
     /// Returns false ONLY when the underlying external volume or cloud provider mount root itself is unplugged/unmounted.
@@ -189,7 +260,11 @@ enum FSInspector {
 
         var cloudState = "local"
         if isCloudPath(path) || (rv.isUbiquitousItem ?? false) {
-            if let dlStatus = rv.ubiquitousItemDownloadingStatus, dlStatus == .notDownloaded {
+            if rv.ubiquitousItemIsDownloading == true {
+                cloudState = "cloud_downloading"
+            } else if rv.ubiquitousItemIsUploading == true || ((rv.isUbiquitousItem ?? false) && rv.ubiquitousItemIsUploaded == false && !isDir) {
+                cloudState = "cloud_uploading"
+            } else if let dlStatus = rv.ubiquitousItemDownloadingStatus, dlStatus == .notDownloaded {
                 cloudState = "cloud_stub"
             } else if !isDir && size > 0 && alloc == 0 {
                 cloudState = "cloud_stub"
@@ -243,7 +318,11 @@ enum FSInspector {
 
         var cloudState = "local"
         if isCloudPath(path) || (rv.isUbiquitousItem ?? false) {
-            if let dlStatus = rv.ubiquitousItemDownloadingStatus, dlStatus == .notDownloaded {
+            if rv.ubiquitousItemIsDownloading == true {
+                cloudState = "cloud_downloading"
+            } else if rv.ubiquitousItemIsUploading == true || ((rv.isUbiquitousItem ?? false) && rv.ubiquitousItemIsUploaded == false && !isDir) {
+                cloudState = "cloud_uploading"
+            } else if let dlStatus = rv.ubiquitousItemDownloadingStatus, dlStatus == .notDownloaded {
                 cloudState = "cloud_stub"
             } else if !isDir && size > 0 && alloc == 0 {
                 cloudState = "cloud_stub"

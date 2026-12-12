@@ -122,7 +122,7 @@ window.AppState = {
   navForwardStack: [],
   _suppressNavPush: false,
   indexStatus: { isIndexing: false, currentTarget: "", totalEntries: 0 },
-  updateStatus: { currentVersion: "2.2.0", available: false, latestVersion: "2.2.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
+  updateStatus: { currentVersion: "2.3.0", available: false, latestVersion: "2.3.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
 
   cards: [],
   notes: [],
@@ -1195,31 +1195,37 @@ window.setActiveCard = function(cardId) {
   const card = AppState.cards.find(c => c.id === cardId);
   const bar = document.getElementById("breadcrumb-bar");
   if (card && bar) {
-    const chain = [];
-    let cur = card;
     const byId = new Map(AppState.cards.map(c => [c.id, c]));
-    const guard = new Set();
-    while (cur && !guard.has(cur.id)) {
-      guard.add(cur.id);
-      chain.unshift(cur);
-      cur = cur.parentId ? byId.get(cur.parentId) : null;
+    const accent = resolveCardColor(card, byId);
+    let parentLabel = "";
+    if (card.parentId && byId.has(card.parentId)) {
+      parentLabel = byId.get(card.parentId).name || "";
+    } else if (!card.isVirtual && card.path && card.path !== "/") {
+      const segs = card.path.split("/").filter(Boolean);
+      if (segs.length >= 2) parentLabel = segs[segs.length - 2];
     }
-    let displayChain = chain;
-    if (chain.length > 3) {
-      displayChain = [chain[0], { id: chain[chain.length - 3].id, name: "…", path: chain[chain.length - 3].path }, chain[chain.length - 2], chain[chain.length - 1]];
-    }
-    bar.innerHTML = displayChain.map((c, idx) => `
-      ${idx > 0 ? `<span class="crumb-sep">▸</span>` : ""}
-      <button class="crumb-btn${c.id === card.id ? " active" : ""}" style="${c.id === card.id ? "flex-shrink:0;max-width:170px" : ""}" data-cid="${c.id}" title="${escapeHTML(c.path)}">${escapeHTML(c.name)}</button>
-    `).join("");
-    bar.querySelectorAll(".crumb-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const cid = btn.dataset.cid;
-        window.setActiveCard(cid);
-        const target = AppState.cards.find(x => x.id === cid);
-        if (target) window.ensureCardVisible(target);
+    bar.innerHTML = `
+      <button type="button" class="active-path-pill" id="btn-active-path-pill"
+              style="--path-accent:${accent}"
+              title="${escapeHTML(card.path)} — Click to view full folder hierarchy">
+        <span class="active-path-icon">${CanopyIcons.folderFill}</span>
+        ${parentLabel ? `<span class="active-path-parent">${escapeHTML(parentLabel)}</span><span class="active-path-slash">/</span>` : ""}
+        <span class="active-path-current">${escapeHTML(card.name)}</span>
+        <span class="active-path-chev">${CanopyIcons.chevDown || "▾"}</span>
+      </button>
+    `;
+    const pillBtn = document.getElementById("btn-active-path-pill");
+    if (pillBtn) {
+      pillBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const r = pillBtn.getBoundingClientRect();
+        if (typeof window.openActivePathHierarchyMenu === "function") {
+          window.openActivePathHierarchyMenu(r.left, r.bottom + 6, card);
+        }
       });
-    });
+    }
+  } else if (bar) {
+    bar.innerHTML = `<span id="active-root-title" class="tb-title">Canopy</span>`;
   }
   scheduleWiresRedraw();
 };
@@ -1355,9 +1361,14 @@ window.renderCardDOM = function(card) {
       const col = TAG_COLORS[t] || "#94a3b8";
       return `<span class="entry-tag-dot" style="background:${col}" title="${escapeHTML(t)}"></span>`;
     }).join("");
-    const cloudBadge = e.cloudState === "cloud_stub"
-      ? `<span class="cloud-ind" title="Cloud-only (0 B local)">${CanopyIcons.cloudStub}</span>`
-      : "";
+    let cloudBadge = "";
+    if (e.cloudState === "cloud_uploading") {
+      cloudBadge = `<span class="cloud-ind syncing-pulse" title="Syncing to Cloud…">${CanopyIcons.cloudUp}</span>`;
+    } else if (e.cloudState === "cloud_downloading") {
+      cloudBadge = `<span class="cloud-ind syncing-pulse" title="Downloading from Cloud…">${CanopyIcons.cloudStub}</span>`;
+    } else if (e.cloudState === "cloud_stub") {
+      cloudBadge = `<span class="cloud-ind" title="Cloud-only (0 B local)">${CanopyIcons.cloudStub}</span>`;
+    }
 
     let extraColsHTML = "";
     if (cols.modified) extraColsHTML += `<span class="entry-col-val col-meta">${formatShortDate(e.mtime)}</span>`;
@@ -2317,21 +2328,65 @@ window.switchWorkspace = async function(wsId) {
   scheduleSaveState();
 };
 
+window.formatCompactPath = function(rawPath) {
+  if (!rawPath) return "";
+  let p = String(rawPath);
+  // Turn long CloudStorage mount prefix into clean human provider root
+  const csIdx = p.indexOf("/Library/CloudStorage/");
+  if (csIdx >= 0) {
+    const rest = p.slice(csIdx + "/Library/CloudStorage/".length);
+    const slash = rest.indexOf("/");
+    const mount = slash >= 0 ? rest.slice(0, slash) : rest;
+    const tail = slash >= 0 ? rest.slice(slash + 1) : "";
+    let provider = "Cloud Drive";
+    const low = mount.toLowerCase();
+    if (low.startsWith("googledrive")) provider = "Google Drive";
+    else if (low.startsWith("onedrive")) provider = "OneDrive";
+    else if (low.startsWith("dropbox")) provider = "Dropbox";
+    else if (low.startsWith("box")) provider = "Box";
+    const segs = tail.split("/").filter(Boolean);
+    if (segs.length <= 3) return [provider, ...segs].join(" ▸ ");
+    return `${provider} ▸ … ▸ ${segs.slice(-3).join(" ▸ ")}`;
+  }
+  if (p.includes("/Library/Mobile Documents/com~apple~CloudDocs")) {
+    const rest = p.split("/Library/Mobile Documents/com~apple~CloudDocs")[1] || "";
+    const segs = rest.split("/").filter(Boolean);
+    if (segs.length <= 3) return ["iCloud Drive", ...segs].join(" ▸ ");
+    return `iCloud Drive ▸ … ▸ ${segs.slice(-3).join(" ▸ ")}`;
+  }
+  const home = AppState.sidebar && AppState.sidebar.homePath;
+  if (home && p.startsWith(home + "/")) {
+    const segs = p.slice(home.length + 1).split("/").filter(Boolean);
+    if (segs.length <= 4) return ["~", ...segs].join(" ▸ ");
+    return `~ ▸ … ▸ ${segs.slice(-3).join(" ▸ ")}`;
+  }
+  const segs = p.split("/").filter(Boolean);
+  if (segs.length <= 4) return "/" + segs.join(" / ");
+  return `/${segs[0]} ▸ … ▸ ${segs.slice(-3).join(" ▸ ")}`;
+};
+
 window.refreshSelectionHighlights = function() {
   document.querySelectorAll("[data-entry-path]").forEach(el => {
     el.classList.toggle("selected", AppState.selectedPaths.has(el.dataset.entryPath));
   });
   const count = AppState.selectedPaths.size;
   const summary = document.getElementById("selection-summary");
+  if (!summary) return;
   if (count === 0) {
-    summary.textContent = "Space: Quick Look · Drag: Move to Folders, Finder & Apps · Option+Drag: Copy · ⌥⌘N: Sticky Note";
+    summary.textContent = "Space: Quick Look · ⌘L: Lock Canvas · Drag: Move to Finder & Apps · ⌥Drag: Copy";
+    summary.title = "Canopy Quick Shortcuts";
+    delete summary.dataset.copyPath;
   } else if (count === 1) {
     const only = [...AppState.selectedPaths][0];
-    summary.textContent = only;
+    summary.textContent = window.formatCompactPath(only);
+    summary.title = `${only}\n(Click to copy full POSIX path)`;
+    summary.dataset.copyPath = only;
     CanopyBridge.call("quickLook", { paths: [only], toggle: false });
     if (AppState.showInspector) window.loadInspectorForPath(only);
   } else {
-    summary.textContent = `${count} items selected — Right-click for Batch Rename, Compress ZIP, or New Folder with Selection`;
+    summary.textContent = `${count} items selected · Right-click for Batch Rename, Compress ZIP, or Quick Actions`;
+    summary.title = `${count} items selected`;
+    delete summary.dataset.copyPath;
     CanopyBridge.call("quickLook", { paths: [...AppState.selectedPaths], toggle: false });
   }
 };

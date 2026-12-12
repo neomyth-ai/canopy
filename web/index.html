@@ -99,7 +99,7 @@
         <div class="tb-center-omni">
           <div class="search-box omni-search-box" id="omni-search-shell">
             <span id="search-icon-slot" class="search-icon"></span>
-            <input id="global-search" type="text" placeholder="Search online & offline drives, or run a command…" autocomplete="off" spellcheck="false" />
+            <input id="global-search" type="text" placeholder="Search files, drives, or run command…" autocomplete="off" spellcheck="false" />
             <button id="btn-clear-search" class="search-clear hidden" title="Clear">×</button>
             <span class="omni-kbd-hint" id="omni-kbd-hint" title="Open Command & Search Palette (⌘K)">⌘K</span>
           </div>
@@ -230,6 +230,31 @@
             </div>
           </aside>
 
+          <!-- LIVE FILE TRANSFER & CLOUD SYNC PROGRESS HUD CARDS -->
+          <div id="activity-hud-stack" class="activity-hud-stack">
+            <div id="transfer-hud-card" class="activity-hud-card hidden" role="status" aria-live="polite">
+              <div class="act-hud-top">
+                <span id="transfer-hud-title" class="act-hud-title">Copying files…</span>
+                <span id="transfer-hud-pct" class="act-hud-pct">0%</span>
+              </div>
+              <div id="transfer-hud-sub" class="act-hud-sub">Preparing transfer…</div>
+              <div class="act-prog-track">
+                <div id="transfer-hud-fill" class="act-prog-fill" style="width:0%"></div>
+              </div>
+            </div>
+
+            <div id="cloud-hud-card" class="activity-hud-card cloud-card hidden" role="status" aria-live="polite">
+              <div class="act-hud-top">
+                <span id="cloud-hud-title" class="act-hud-title">Syncing to Cloud…</span>
+                <span id="cloud-hud-pct" class="act-hud-pct">0%</span>
+              </div>
+              <div id="cloud-hud-sub" class="act-hud-sub">Uploading changes…</div>
+              <div class="act-prog-track">
+                <div id="cloud-hud-fill" class="act-prog-fill cloud-fill" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+
           <!-- BOTTOM-LEFT ARCHITECTURAL "CREATED BY NEOMYTH.AI" WATERMARK -->
           <div id="neomyth-watermark" class="neomyth-canvas-watermark" role="link" tabindex="0" title="Visit github.com/neomyth-ai">
             <span class="nm-wm-prefix">CREATED BY</span>
@@ -308,18 +333,28 @@
         </div>
       </div>
 
-      <!-- SLIM TELEMETRY FOOTER -->
+      <!-- SLIM SINGLE-LINE TELEMETRY & CLOUD/TRANSFER PROGRESS FOOTER -->
       <footer id="statusbar">
         <div class="sb-status-left">
-          <span id="selection-summary">⌘K: Commands &amp; Offline Vault Search · Space: Quick Look · ⌥⌘N: Sticky Note · Drag: Move to Finder / Apps (⌥Drag: Copy)</span>
-          <span id="transfer-progress" class="transfer-pill hidden"></span>
+          <span id="transfer-progress" class="status-activity-pill transfer-pill hidden">
+            <span id="transfer-pill-text">Moving…</span>
+            <span class="mini-prog-track"><span id="transfer-pill-fill" class="mini-prog-fill" style="width:0%"></span></span>
+          </span>
+          <span id="cloud-sync-pill" class="status-activity-pill cloud-sync-pill hidden">
+            <span id="cloud-pill-icon" class="cloud-pill-icon"></span>
+            <span id="cloud-pill-text">Cloud Synced</span>
+            <span id="cloud-pill-bar" class="mini-prog-track hidden"><span id="cloud-pill-fill" class="mini-prog-fill cloud-fill" style="width:0%"></span></span>
+          </span>
+          <span id="selection-summary" title="Click to copy selected path">Space: Quick Look · ⌘L: Lock Canvas · Drag: Move to Finder / Apps (⌥Drag: Copy)</span>
         </div>
         <div class="sb-status-right">
           <span id="active-theme-pill" class="theme-pill" title="Click to open Theme Studio">Canopy Aurora</span>
           <span class="unlocked-pill">NeoMyth Studio Edition</span>
-          <span id="index-status-dot" class="status-dot ok"></span>
-          <span id="index-status-text">Vault Ready</span>
-          <span id="index-entry-count" class="entry-count">0 indexed</span>
+          <span class="index-telemetry-group">
+            <span id="index-status-dot" class="status-dot ok"></span>
+            <span id="index-status-text">Vault Ready</span>
+            <span id="index-entry-count" class="entry-count">0 indexed</span>
+          </span>
         </div>
       </footer>
     </main>
