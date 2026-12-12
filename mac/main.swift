@@ -1001,9 +1001,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
         case "storageAskAI":
             let query = args["query"] as? String ?? ""
+            let driveScope = args["driveScope"] as? String
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else { return }
-                reply(StorageAI.askLocalAI(query: query, indexDB: self.indexDB))
+                reply(StorageAI.askLocalAI(query: query, driveScope: driveScope, indexDB: self.indexDB))
             }
 
         case "openPrivacySettings":
@@ -1351,7 +1352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         // 7. Tools
         let toolsItem = NSMenuItem(); main.addItem(toolsItem)
         let toolsMenu = NSMenu(title: "Tools")
-        toolsMenu.addItem(makeJSItem("Storage Command Center & Local AI Advisor…", cmd: "openStorageCenter", key: "I", mods: [.command, .shift]))
+        toolsMenu.addItem(makeJSItem("Canopy Studio — Storage & Cloud Command Center", cmd: "openStorageCenter", key: "I", mods: [.command, .shift]))
         toolsMenu.addItem(.separator())
         toolsMenu.addItem(makeJSItem("Toggle Drop Basket", cmd: "toggleShelf", key: "B", mods: [.command, .shift]))
         toolsMenu.addItem(makeJSItem("Add Selected to Drop Basket", cmd: "addSelectedToShelf", key: "b"))

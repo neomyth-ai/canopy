@@ -117,12 +117,15 @@ window.AppState = {
   showMinimap: true,
   showInspector: false,
   showShelf: false,
+  activePage: "canvas",   // "canvas" | "studio"
+  studioDriveScope: "all",
+  liveActivity: { kind: "idle", headline: "Canopy is standing guard quietly", detail: "Watching your open folders for live changes · 0% idle CPU · Nothing is downloaded or deleted automatically." },
   hoveredCardId: null,
   navBackStack: [],
   navForwardStack: [],
   _suppressNavPush: false,
   indexStatus: { isIndexing: false, currentTarget: "", totalEntries: 0 },
-  updateStatus: { currentVersion: "2.4.1", available: false, latestVersion: "2.4.1", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
+  updateStatus: { currentVersion: "2.5.0", available: false, latestVersion: "2.5.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
 
   cards: [],
   notes: [],
@@ -1038,6 +1041,11 @@ window.renderSidebar = function() {
           return;
         }
         triggerSidebarClickBounce(row);
+        if (AppState.activePage === "studio" && containerId === "sb-locations" && window.focusStudioOnLocation) {
+          window.focusStudioOnLocation(item);
+          return;
+        }
+        if (window.switchToCanvasPage) window.switchToCanvasPage();
         window.openOrFocusRootCard(item.path, item.name);
       });
       box.appendChild(row);
@@ -1728,6 +1736,9 @@ function findNonOverlappingSlot(prefX, prefY, w, h) {
 }
 
 window.openOrFocusRootCard = async function(path, label, preferredColor) {
+  if (AppState.activePage === "studio" && window.switchToCanvasPage) {
+    window.switchToCanvasPage();
+  }
   const existing = AppState.cards.find(c => c.path === path);
   if (existing) {
     setActiveCard(existing.id);
@@ -2258,6 +2269,9 @@ window.removeSpatialNote = function(noteId) {
 };
 
 window.switchWorkspace = async function(wsId) {
+  if (AppState.activePage === "studio" && window.switchToCanvasPage) {
+    window.switchToCanvasPage();
+  }
   if (AppState.activeWorkspaceId && AppState.activeWorkspaceId !== wsId) {
     serializeActiveWorkspace();
   }
@@ -2404,8 +2418,9 @@ window.bootstrapCanopy = async function() {
     "btn-nav-fwd": "chevRight",
     "btn-nav-enclosing": "folderUp",
     "icon-canvas-lock-slot": "lockOpen",
-    "btn-storage-center": "commandCenter",
-    "sc-hdr-icon": "commandCenter",
+    "icon-top-studio": "commandCenter",
+    "icon-pillar-canvas": "workspace",
+    "icon-pillar-studio": "commandCenter",
     "btn-view-list": "list",
     "btn-view-grid": "grid",
     "btn-columns-menu": "columns",

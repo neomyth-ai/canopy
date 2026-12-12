@@ -4,11 +4,11 @@
   <p><strong>The Native macOS Spatial File Workspace &amp; Offline Drive Vault — created by <a href="https://github.com/neomyth-ai">NeoMyth.ai</a></strong></p>
 
   <p>
-    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.4.1/Canopy-2.4.1.dmg">
-      <img src="https://img.shields.io/badge/Download%20v2.4.1-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.4.1 macOS Universal DMG" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.5.0/Canopy-2.5.0.dmg">
+      <img src="https://img.shields.io/badge/Download%20v2.5.0-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.5.0 macOS Universal DMG" />
     </a>
-    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.4.1">
-      <img src="https://img.shields.io/badge/Release-v2.4.1%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.4.1" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.5.0">
+      <img src="https://img.shields.io/badge/Release-v2.5.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.5.0" />
     </a>
     <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4">
       <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Launch%20Film-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 1080p Launch Film with Sound" />
@@ -89,12 +89,13 @@ Canopy isn't locked into a single utilitarian skin. Open **Theme Studio** (or fl
 
 ---
 
-## What's New in `v2.4.1`
+## What's New in `v2.5.0` — Canopy Studio Pillar Release
 
-- **Storage Command Center & 100% On-Device Local AI Maintenance Advisor (`⇧⌘I`):**
-  - **Visual Ecosystem & Media Report:** Instant health score (`0–100`), plain-English storage diagnosis, and per-drive capacity & media-type breakdowns (*Videos · Images · Audio · Docs · Installers · Other*) across Internal SSDs, External Drives, Cloud Mounts (*On Mac SSD* vs *In Cloud* clarity!), and Unplugged Offline Vaults.
-  - **1-Click Safe Care & Smart Cleanup Categories:** Safely clears unemptied Trash, auto-rebuilt third-party app caches, and `.dmg`/`.pkg` installers for apps already installed in `/Applications` — plus interactive granular review for **Exact SHA-256 Verified Duplicates** (always keeping your primary original safe), **Inactive Build Artifacts** (`node_modules`, `DerivedData`), **Local Cloud Cache Eviction** (frees Mac SSD space without deleting from cloud), and **100 MB+ Space Hogs**.
-  - **Ask Canopy Local AI (Plain-English Storage Assistant):** Query your storage in natural English (*"videos over 500mb"*, *"old files in downloads older than 30 days"*, *"unused zip archives"*) — analyzed 100% locally on your Mac with zero cloud uploads.
+- **Full-Page `Canopy Studio` Workspace (`⇧⌘I` / Sidebar Pillar Switcher):**
+  - **Two Flagship Workspace Pillars:** Switch seamlessly between the **2D Spatial Canvas** and **Canopy Studio** — a dedicated full-page visual command center for all your Internal SSDs, External Drives, Offline Vaults, and Cloud Storage Accounts.
+  - **Calm, Anxiety-Free Live Transparency Bar:** Real-time plain-English status strip at the top of Canopy Studio translates every background action (*standing guard quietly*, *cataloging metadata only*, *cloud syncing*, *byte-verified transfers*) into simple human language with permanent guarantees (**`0 B Cloud Auto-Download` · `100% On-Device AI` · `Zero Silent Deletions`**).
+  - **Drive-Wise & Cloud-Account-Clear Architecture:** Dedicated 3-tier visual cards separate **Cloud Storage Accounts** (showing exact account identity plus dual-track **`Cached on Your Mac SSD`** vs **`0 B Online-Only in Cloud`** meters), **Internal Mac SSDs** (with `/Applications` installed-app analytics), and **External / Offline Vaults** — plus a 1-click **Viewing Scope Bar** to filter the entire Studio to any single drive or cloud account.
+  - **Interactive Visual Space Map (Bento Treemap) & Cloud/Drive Explorer:** Proportional treemap blocks, ranked top folders, SVG radial health & media donut charts, **1-Click Safe Care**, 8 guided drive-badged cleanup categories (including unused heavy Mac apps & SHA-256 duplicates), and a drive-aware **`Ask Local AI`** concierge.
 - **Byte-Accurate Copy/Move Progress HUD & Real-Time Cloud Sync Telemetry (`v2.3.0`):** Live floating & status-bar progress indicators (`MB/s` throughput) + real-time macOS `FileProvider` **Cloud Sync Status (`Google Drive`, `iCloud Drive`, `OneDrive`, `Dropbox`)**.
 - **Clean Finder-Style Path Pill, iPad Sidecar Responsive Polish, Canvas Lock (`⌘L`) & Live Quick Look Nav (`↑`/`↓`).**
 
@@ -102,7 +103,7 @@ Canopy isn't locked into a single utilitarian skin. Open **Theme Studio** (or fl
 
 ## Install on macOS (Apple Silicon & Intel)
 
-1. Download [**`Canopy-2.4.1.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.4.1/Canopy-2.4.1.dmg) from [**GitHub Release `v2.4.1`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.4.1).
+1. Download [**`Canopy-2.5.0.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.5.0/Canopy-2.5.0.dmg) from [**GitHub Release `v2.5.0`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.5.0).
 2. Open the DMG and drag **`Canopy.app`** into **`Applications`**.
 3. Launch **Canopy** from `/Applications` or Spotlight (`⌘ Space`).
    - *First launch (ad-hoc signed open-source binary):* Right-click **`Canopy.app` → Open** once (or click *Open Anyway* in *System Settings → Privacy & Security*).
@@ -147,7 +148,7 @@ Requires **macOS 13.0+** and **Xcode Command Line Tools** (`xcode-select --insta
 git clone https://github.com/neomyth-ai/canopy.git
 cd canopy
 
-# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.4.1.dmg, and OTA Canopy.app.zip
+# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.5.0.dmg, and OTA Canopy.app.zip
 ./build.sh
 
 # Launch locally

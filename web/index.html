@@ -22,6 +22,18 @@
         <button id="btn-collapse-sidebar" class="icon-btn subtle" title="Toggle Sidebar (⌃⌘S)" aria-label="Toggle Sidebar"></button>
       </div>
 
+      <!-- TWO PILLAR WORKSPACE MODES: SPATIAL CANVAS vs CANOPY STUDIO -->
+      <div id="sidebar-pillar-nav" class="sidebar-pillar-nav" role="tablist" aria-label="Canopy Mode">
+        <button id="btn-pillar-canvas" type="button" class="pillar-nav-btn active" role="tab" aria-selected="true" title="Spatial File Canvas">
+          <span id="icon-pillar-canvas" class="pillar-nav-icon"></span>
+          <span>Canvas</span>
+        </button>
+        <button id="btn-pillar-studio" type="button" class="pillar-nav-btn" role="tab" aria-selected="false" title="Canopy Studio — Visual Drive, Cloud & Local AI Command Center (⇧⌘I)">
+          <span id="icon-pillar-studio" class="pillar-nav-icon"></span>
+          <span>Canopy Studio</span>
+        </button>
+      </div>
+
       <div class="sidebar-scroll">
         <!-- Canvases (formerly Workspaces) -->
         <section class="sb-section" data-section="workspaces">
@@ -59,7 +71,7 @@
             <span class="sb-chev">▾</span>
           </div>
           <div class="sb-body" id="sb-locations"></div>
-          <button id="btn-sb-storage-center" class="sb-action-btn sb-ai-btn" title="Open File System Dashboard & Local AI Maintenance (⇧⌘I)">⚡ Storage AI & Cleanup</button>
+          <button id="btn-sb-storage-center" class="sb-action-btn sb-ai-btn" title="Open Canopy Studio — Visual Storage, Cloud & Local AI Command Center (⇧⌘I)">⚡ Open Canopy Studio</button>
         </section>
 
         <!-- Color Tags -->
@@ -122,9 +134,12 @@
             <button id="btn-theme-studio" class="pill-btn" title="Theme Studio — Glassmorphism, Neo-Brutalism, Bento & Wallpaper" aria-label="Themes"></button>
           </div>
 
-          <!-- Storage AI Command Center, Drop Basket, Compare, Share, Inspector & More -->
+          <!-- Canopy Studio Pillar Switch, Drop Basket, Compare, Share, Inspector & More -->
           <div class="pill-group" role="group" aria-label="Studio Drawers">
-            <button id="btn-storage-center" class="pill-btn" title="Storage Command Center & Local AI Cleanup (⇧⌘I)" aria-label="Storage Command Center"></button>
+            <button id="btn-storage-center" class="pill-btn studio-top-btn" title="Switch to Canopy Studio — Visual Storage, Cloud & Local AI Command Center (⇧⌘I)" aria-label="Canopy Studio">
+              <span id="icon-top-studio" class="btn-svg-wrap"></span>
+              <span class="studio-top-label">Studio</span>
+            </button>
             <button id="btn-toggle-shelf" class="pill-btn shelf-toggle-btn" title="Toggle Drop Basket / Shelf — Multi-Drive Staging (⇧⌘B)" aria-label="Toggle Drop Basket">
               <span id="icon-shelf-slot" class="btn-svg-wrap"></span>
               <span id="shelf-count-badge" class="badge hidden">0</span>
@@ -335,6 +350,32 @@
         </div>
       </div>
 
+      <!-- PILLAR 2: CANOPY STUDIO — FULL-PAGE VISUAL STORAGE, CLOUD & LOCAL AI COMMAND CENTER -->
+      <section id="studio-page" class="studio-page hidden" aria-label="Canopy Studio Command Center">
+        <!-- Calm, Anxiety-Free Live Transparency Strip ("What Canopy Is Doing Right Now") -->
+        <div id="studio-calm-bar" class="studio-calm-bar">
+          <div class="studio-calm-left">
+            <span id="studio-calm-dot" class="studio-calm-dot idle"></span>
+            <div class="studio-calm-copy">
+              <span id="studio-live-headline" class="studio-live-headline">Canopy is standing guard quietly</span>
+              <span id="studio-live-detail" class="studio-live-detail">Watching your open folders for live changes · 0% idle CPU · Nothing is downloaded or deleted automatically.</span>
+            </div>
+          </div>
+          <div class="studio-calm-right">
+            <span class="studio-trust-chip" title="Indexing and Studio scans read file metadata only — online-only cloud files are never downloaded automatically.">0 B Cloud Auto-Download</span>
+            <span class="studio-trust-chip" title="Every analysis runs 100% locally on your Mac. File names and analytics never leave your computer.">100% On-Device AI</span>
+            <span class="studio-trust-chip" title="Canopy never deletes or modifies a file unless you explicitly review and confirm it.">Zero Silent Deletions</span>
+            <button id="btn-studio-rescan" type="button" class="secondary-btn sm" title="Re-analyze all drives, cloud caches & duplicates">↻ Refresh</button>
+            <button id="btn-studio-back-canvas" type="button" class="primary-btn sm" title="Return to 2D Spatial Canvas (Esc)">← Spatial Canvas</button>
+          </div>
+        </div>
+
+        <!-- Main Full-Page Scrollable Studio Surface -->
+        <div id="studio-scroll" class="studio-scroll">
+          <div id="studio-body" class="studio-body"></div>
+        </div>
+      </section>
+
       <!-- SLIM SINGLE-LINE TELEMETRY & CLOUD/TRANSFER PROGRESS FOOTER -->
       <footer id="statusbar">
         <div class="sb-status-left">
@@ -484,26 +525,6 @@
         <button class="icon-btn subtle modal-close">×</button>
       </div>
       <div id="info-modal-body" class="modal-body"></div>
-    </div>
-
-    <!-- 5. STORAGE COMMAND CENTER & LOCAL ON-DEVICE AI MAINTENANCE DASHBOARD -->
-    <div id="storage-center-modal" class="modal-card xl-modal hidden">
-      <div class="modal-header sc-modal-header">
-        <div class="sc-hdr-left">
-          <span id="sc-hdr-icon" class="sc-hdr-icon"></span>
-          <div>
-            <h3>Storage Command Center</h3>
-            <span class="sc-privacy-pill">100% Local On-Device AI · Zero Cloud Upload</span>
-          </div>
-        </div>
-        <div class="sc-hdr-right">
-          <button id="btn-sc-rescan" class="secondary-btn sm" title="Re-analyze drives, caches & duplicates">↻ Rescan</button>
-          <button class="icon-btn subtle modal-close">×</button>
-        </div>
-      </div>
-      <div id="storage-center-body" class="modal-body sc-modal-body">
-        <div class="sc-loading">Analyzing connected drives, cloud storage caches, and reclaimable clutter locally…</div>
-      </div>
     </div>
   </div>
 

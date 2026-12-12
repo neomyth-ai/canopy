@@ -4,7 +4,7 @@ set -e
 setopt null_glob
 cd "$(dirname "$0")"
 
-VER=${VER:-2.4.1}
+VER=${VER:-2.5.0}
 APP="build/Canopy.app"
 DMG_OUT="build/Canopy-${VER}.dmg"
 ZIP_OUT="build/Canopy.app.zip"
