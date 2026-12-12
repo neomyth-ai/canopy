@@ -118,6 +118,7 @@ window.AppState = {
   showInspector: false,
   showShelf: false,
   activePage: "canvas",   // "canvas" | "studio"
+  isTestBuild: false,
   studioDriveScope: "all",
   liveActivity: { kind: "idle", headline: "Canopy is standing guard quietly", detail: "Watching your open folders for live changes · 0% idle CPU · Nothing is downloaded or deleted automatically." },
   hoveredCardId: null,
@@ -2460,9 +2461,27 @@ window.bootstrapCanopy = async function() {
   }
 
   const boot = await CanopyBridge.call("bootstrap");
+  AppState.isTestBuild = !!boot.isTestBuild;
   AppState.sidebar = boot.sidebar || AppState.sidebar;
   if (boot.indexStatus) window.updateIndexStatusBar(boot.indexStatus);
   if (boot.updateStatus) AppState.updateStatus = { ...AppState.updateStatus, ...boot.updateStatus };
+  if (AppState.isTestBuild) {
+    const lockup = document.querySelector(".brand-lockup");
+    if (lockup && !lockup.querySelector(".brand-test-badge")) {
+      const badge = document.createElement("span");
+      badge.className = "brand-test-badge";
+      badge.title = "Local Studio Test Build — Isolated workspaces-test.json · GitHub pinned at v2.4.0";
+      badge.textContent = "TEST";
+      lockup.appendChild(badge);
+    }
+    const editionPill = document.querySelector(".unlocked-pill");
+    if (editionPill) {
+      const ver = (AppState.updateStatus && AppState.updateStatus.currentVersion) || "2.6.0-test";
+      editionPill.textContent = `Local Studio Test · v${String(ver).replace(/^v/i, "")}`;
+      editionPill.classList.add("is-test-build");
+      editionPill.title = "Local test build on studio-test branch — GitHub stays live at v2.4.0";
+    }
+  }
 
   const saved = boot.savedState;
   if (saved && Array.isArray(saved.workspaces)) {

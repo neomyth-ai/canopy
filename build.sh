@@ -5,13 +5,32 @@ setopt null_glob
 cd "$(dirname "$0")"
 
 VER=${VER:-2.6.0}
-APP="build/Canopy.app"
-DMG_OUT="build/Canopy-${VER}.dmg"
-ZIP_OUT="build/Canopy.app.zip"
+TEST_BUILD=${TEST_BUILD:-0}
+if [ "$TEST_BUILD" = "1" ]; then
+  APP_DISPLAY_NAME="Canopy Test"
+  BUNDLE_ID="app.canopy.browser.test"
+  VER_LABEL="${VER}-test"
+  APP="build/Canopy Test.app"
+  DMG_OUT="build/Canopy-Test-${VER}.dmg"
+  ZIP_OUT="build/Canopy-Test.app.zip"
+  TEST_PLIST_KEY="  <key>CanopyIsTestBuild</key><true/>"
+else
+  APP_DISPLAY_NAME="Canopy"
+  BUNDLE_ID="app.canopy.browser"
+  VER_LABEL="${VER}"
+  APP="build/Canopy.app"
+  DMG_OUT="build/Canopy-${VER}.dmg"
+  ZIP_OUT="build/Canopy.app.zip"
+  TEST_PLIST_KEY=""
+fi
 STAGE="/tmp/canopy_build_stage_$$"
 
 rm -rf "$APP" "$ZIP_OUT" build/dmg build/AppIcon.iconset "$STAGE"
-rm -f build/Canopy-*.dmg
+if [ "$TEST_BUILD" = "1" ]; then
+  rm -f build/Canopy-Test-*.dmg
+else
+  rm -f build/Canopy-[0-9]*.dmg
+fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build "$STAGE/AppIcon.iconset" "$STAGE/dmg"
 trap 'rm -rf "$STAGE"' EXIT
 
@@ -57,16 +76,17 @@ cat > "$APP/Contents/Info.plist" <<PL
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Canopy</string>
-  <key>CFBundleDisplayName</key><string>Canopy</string>
-  <key>CFBundleIdentifier</key><string>app.canopy.browser</string>
+  <key>CFBundleName</key><string>${APP_DISPLAY_NAME}</string>
+  <key>CFBundleDisplayName</key><string>${APP_DISPLAY_NAME}</string>
+  <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
   <key>CFBundleExecutable</key><string>Canopy</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${VER}</string>
+  <key>CFBundleShortVersionString</key><string>${VER_LABEL}</string>
   <key>CFBundleVersion</key><string>${VER}</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
+${TEST_PLIST_KEY}
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSDesktopFolderUsageDescription</key><string>Canopy displays and organizes your Desktop folders on the spatial canvas.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Canopy displays and organizes your Documents folders on the spatial canvas.</string>
@@ -86,6 +106,6 @@ ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP_OUT"
 cp -R "$APP" "$STAGE/dmg/"
 ln -s /Applications "$STAGE/dmg/Applications"
 cp "READ ME FIRST.txt" "$STAGE/dmg/"
-hdiutil create -volname "Canopy" -srcfolder "$STAGE/dmg" -ov -format UDZO "$DMG_OUT" >/dev/null
+hdiutil create -volname "$APP_DISPLAY_NAME" -srcfolder "$STAGE/dmg" -ov -format UDZO "$DMG_OUT" >/dev/null
 
 echo "Built $APP, $DMG_OUT, and $ZIP_OUT"

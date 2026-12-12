@@ -46,9 +46,23 @@ final class AutoUpdater: NSObject, URLSessionDownloadDelegate {
 
     // MARK: - Check GitHub Releases API
 
+    var isTestBuild: Bool {
+        (Bundle.main.infoDictionary?["CanopyIsTestBuild"] as? Bool) == true
+    }
+
     func checkForUpdates(silent: Bool) {
         lastCheckTimestamp = Date().timeIntervalSince1970
         let cur = currentVersion
+        if isTestBuild {
+            if !silent {
+                emit(
+                    state: "up_to_date",
+                    progress: 1,
+                    message: "Running Local Canopy Test (\(cur)) — GitHub OTA paused while v2.4.0 stays live."
+                )
+            }
+            return
+        }
         if !silent {
             emit(
                 state: "checking",

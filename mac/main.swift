@@ -9,12 +9,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     let indexDB = IndexDB()
     let updater = AutoUpdater()
     let thumbHandler = CanopyThumbSchemeHandler()
+    let isTestBuild: Bool = (Bundle.main.infoDictionary?["CanopyIsTestBuild"] as? Bool) == true
     lazy var webDir: URL = Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true)
     lazy var stateFileURL: URL = {
         let fm = FileManager.default
         let dir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("Canopy", isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if isTestBuild {
+            let testFile = dir.appendingPathComponent("workspaces-test.json")
+            let prodFile = dir.appendingPathComponent("workspaces.json")
+            if !fm.fileExists(atPath: testFile.path), fm.fileExists(atPath: prodFile.path) {
+                try? fm.copyItem(at: prodFile, to: testFile)
+            }
+            return testFile
+        }
         return dir.appendingPathComponent("workspaces.json")
     }()
 
@@ -86,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0.086, green: 0.090, blue: 0.102, alpha: 1.0)
         window.minSize = NSSize(width: 900, height: 580)
-        window.title = "Canopy"
+        window.title = isTestBuild ? "Canopy Test (Local Studio Lab)" : "Canopy"
         window.delegate = self
 
         let rootView = NSView(frame: NSRect(x: 0, y: 0, width: 1520, height: 940))
@@ -133,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         updater.onEvent = { [weak self] ev in
             self?.emitToJS("updateProgress", payload: ev)
         }
-        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil {
+        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil && !isTestBuild {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { [weak self] in
                 self?.updater.checkForUpdates(silent: true)
             }
@@ -177,7 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         checkWatchedFolders(isImmediate: true)
         refreshWatchTimerSchedule()
         // Automatically check GitHub Releases if > 4 hours since last check (0 background timers!)
-        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil,
+        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil && !isTestBuild,
            Date().timeIntervalSince1970 - updater.lastCheckTimestamp > 4 * 3600 {
             updater.checkForUpdates(silent: true)
         }
@@ -582,6 +591,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
             reply([
                 "ok": true,
+                "isTestBuild": isTestBuild,
                 "sidebar": sidebar,
                 "savedState": savedState,
                 "indexStatus": indexDB.statusDict(),
