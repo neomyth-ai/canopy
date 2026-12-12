@@ -47,6 +47,7 @@ window.CanopyIcons = {
   folderUp: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 12.5V4.2M4.8 7.2L8 4l3.2 3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   cloudUp: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45"><path d="M4.3 12.2h7.4a2.6 2.6 0 0 0 .3-5.18A3.9 3.9 0 0 0 4.2 5.9a2.9 2.9 0 0 0 .1 6.3z"/><path d="M8 10.6V6.2M6.1 8L8 6.1 9.9 8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   cloudCheck: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45"><path d="M4.3 12.2h7.4a2.6 2.6 0 0 0 .3-5.18A3.9 3.9 0 0 0 4.2 5.9a2.9 2.9 0 0 0 .1 6.3z"/><polyline points="6 8.8 7.4 10.2 10.3 7.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  commandCenter: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.42"><path d="M2.4 11.4a5.8 5.8 0 1 1 11.2 0" stroke-linecap="round"/><path d="M8 8.4l2.7-2.6" stroke-linecap="round"/><circle cx="8" cy="8.6" r="1.25" fill="currentColor"/><line x1="3.4" y1="13.2" x2="12.6" y2="13.2" stroke-linecap="round"/></svg>`,
 
   // ==================== DISTINCT SIDEBAR DRIVE & CLOUD ICONS ====================
   gdrive: `<svg viewBox="0 0 16 16" fill="none"><polygon points="5.6,2.2 10.4,2.2 14.6,9.5 9.8,9.5" fill="#fbbf24"/><polygon points="1.4,9.5 5.6,2.2 8.0,6.3 3.8,13.6" fill="#22c55e"/><polygon points="3.8,13.6 12.2,13.6 14.6,9.5 6.2,9.5" fill="#38bdf8"/></svg>`,

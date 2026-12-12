@@ -123,6 +123,7 @@ final class IndexDB {
             execSQL("CREATE INDEX IF NOT EXISTS idx_entries_parent ON entries(parent_path);")
             execSQL("CREATE INDEX IF NOT EXISTS idx_entries_vol ON entries(volume_uuid);")
             execSQL("CREATE INDEX IF NOT EXISTS idx_entries_mtime ON entries(mtime DESC);")
+            execSQL("CREATE INDEX IF NOT EXISTS idx_entries_size ON entries(is_dir, size DESC);")
 
             // External-content FTS5 linked by O(1) integer rowid `id` — zero duplicate text storage & zero O(N) scan deletes!
             execSQL("""
@@ -200,6 +201,13 @@ final class IndexDB {
             "currentTarget": currentTarget,
             "totalEntries": totalEntries
         ]
+    }
+
+    func withReadDB<T>(_ body: (OpaquePointer) -> T) -> T? {
+        return readQueue.sync {
+            guard let db = readDB else { return nil }
+            return body(db)
+        }
     }
 
     private func lastCrawledTime(for targetKey: String) -> Double {

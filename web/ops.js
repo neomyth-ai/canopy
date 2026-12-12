@@ -1392,8 +1392,8 @@ window.showWorkspaceContextMenu = function(x, y, ws) {
 
 /* ==================== WORKSPACE CREATOR / EDITOR MODAL (ITEM #7) ==================== */
 function hideAllModalCards() {
-  ["compare-modal", "workspace-modal", "folder-view-modal", "info-modal"].forEach(id => {
-    document.getElementById(id).classList.add("hidden");
+  ["compare-modal", "workspace-modal", "folder-view-modal", "info-modal", "storage-center-modal"].forEach(id => {
+    document.getElementById(id)?.classList.add("hidden");
   });
 }
 
@@ -1906,7 +1906,7 @@ window.openThemeStudioModal = function() {
       <div style="padding:12px 13px;background:var(--bg-pill);border:1px solid var(--border-strong);border-radius:11px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.3.0")}</div>
+            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.4.0")}</div>
             <div id="ts-update-msg" style="font-size:11.2px;color:var(--text-secondary);margin-top:2px">
               ${esc(AppState.updateStatus?.message || `Connected to github.com/${AppState.updateStatus?.repo || "neomyth-ai/canopy"} — updates install & restart automatically inside Canopy.`)}
             </div>
@@ -2052,6 +2052,487 @@ function closeModals() {
   hideAllModalCards();
 }
 
+/* ==================== STORAGE COMMAND CENTER & LOCAL ON-DEVICE AI ADVISOR ==================== */
+let lastStorageReport = null;
+let activeStorageTab = "overview";
+let expandedStorageCats = new Set(["trash", "installers", "caches"]);
+let storageCatSelections = new Map(); // catId -> Set<path>
+let lastLocalAIAnswer = null;
+
+window.openStorageCommandCenter = async function(initialTab = null, forceRefresh = true) {
+  window.deactivateAllNotes();
+  if (initialTab) activeStorageTab = initialTab;
+  hideAllModalCards();
+  document.getElementById("modal-backdrop").classList.remove("hidden");
+  const modal = document.getElementById("storage-center-modal");
+  modal.classList.remove("hidden");
+  const body = document.getElementById("storage-center-body");
+
+  if (forceRefresh || !lastStorageReport) {
+    body.innerHTML = `<div class="sc-loading">⚡ Canopy Local AI is analyzing your drives, cloud storage caches, duplicate fingerprints, and reclaimable clutter on-device…</div>`;
+    const res = await CanopyBridge.call("storageDashboard");
+    if (!res || res.error) {
+      body.innerHTML = `<div class="sc-loading">Could not generate storage report: ${esc(res?.error || "Unknown error")}</div>`;
+      return;
+    }
+    lastStorageReport = res;
+    storageCatSelections.clear();
+    (res.categories || []).forEach(cat => {
+      const sel = new Set();
+      (cat.items || []).forEach(it => {
+        if (it.preselected) sel.add(it.path);
+      });
+      storageCatSelections.set(cat.id, sel);
+    });
+  }
+  renderStorageCommandCenter();
+};
+
+function renderStorageCommandCenter() {
+  const body = document.getElementById("storage-center-body");
+  const rep = lastStorageReport;
+  if (!body || !rep) return;
+
+  const sum = rep.summary || {};
+  const drives = rep.drives || [];
+  const cats = rep.categories || [];
+  const insights = rep.insights || [];
+  const score = Number(sum.healthScore) || 90;
+  const gaugeCol = score >= 80 ? "#10b981" : (score >= 60 ? "#f59e0b" : "#ef4444");
+  const circ = 2 * Math.PI * 27;
+  const dashOffset = circ - (circ * Math.min(100, Math.max(5, score))) / 100;
+  const safeBytes = Number(sum.safeOneClickBytes) || 0;
+  const reclaimBytes = Number(sum.totalReclaimableBytes) || 0;
+
+  const renderDriveCard = (d) => {
+    const iconSVG = CanopyIcons[d.icon] || CanopyIcons.drive;
+    const isCloud = !!d.isCloud;
+    const isOffline = !d.isOnline;
+    const kindLabel = isOffline ? "Offline Vault" : (isCloud ? "Cloud Storage" : (d.isEjectable ? "External Drive" : "Internal SSD"));
+    const breakdown = d.breakdown || [];
+    const specTotal = breakdown.reduce((a, b) => a + (Number(b.bytes) || 0), 0);
+
+    let barHTML = "";
+    if (!isCloud && d.totalBytes > 0) {
+      if (breakdown.length > 0 && specTotal > 0) {
+        const usedRatio = Math.min(100, Math.max(3, d.usedPercent || 0));
+        barHTML = `<div class="sc-cap-bar" title="${d.usedPercent}% full">${
+          breakdown.map(b => {
+            const w = ((b.bytes / specTotal) * usedRatio).toFixed(2);
+            return `<span class="sc-cap-seg" style="width:${w}%;background:${b.color}"></span>`;
+          }).join("")
+        }</div>`;
+      } else {
+        const barCol = d.status === "critical" ? "#ef4444" : (d.status === "warm" ? "#f59e0b" : "#10b981");
+        barHTML = `<div class="sc-cap-bar"><span class="sc-cap-seg" style="width:${d.usedPercent}%;background:${barCol}"></span></div>`;
+      }
+    } else if (breakdown.length > 0 && specTotal > 0) {
+      barHTML = `<div class="sc-cap-bar">${
+        breakdown.map(b => `<span class="sc-cap-seg" style="width:${((b.bytes / specTotal) * 100).toFixed(1)}%;background:${b.color}"></span>`).join("")
+      }</div>`;
+    }
+
+    const numsHTML = isCloud
+      ? `<div class="sc-drive-nums"><span>On Mac SSD: <strong>${window.formatBytes(d.cloudLocalBytes || 0, false)}</strong></span><span>In Cloud: <strong>${window.formatBytes(d.cloudTotalBytes || 0, false)}</strong></span></div>`
+      : (!isOnline
+          ? `<div class="sc-drive-nums"><span>Offline Indexed Catalog: <strong>${window.formatBytes(d.indexedBytes || 0, false)}</strong></span><span>Unplugged</span></div>`
+          : `<div class="sc-drive-nums"><span><strong>${window.formatBytes(d.usedBytes || 0, false)}</strong> used of ${window.formatBytes(d.totalBytes || 0, false)}</span><span><strong>${window.formatBytes(d.freeBytes || 0, false)}</strong> free (${100 - (d.usedPercent || 0)}%)</span></div>`);
+
+    const legendHTML = breakdown.length > 0
+      ? `<div class="sc-media-legend">${
+          breakdown.slice(0, 4).map(b =>
+            `<span><i class="sc-legend-dot" style="background:${b.color}"></i>${esc(b.label)}: <strong>${window.formatBytes(b.bytes, false)}</strong></span>`
+          ).join("")
+        }</div>`
+      : "";
+
+    return `
+      <div class="sc-drive-card">
+        <div class="sc-drive-top">
+          <div class="sc-drive-ident">
+            <span class="sc-drive-icon">${iconSVG}</span>
+            <span class="sc-drive-name" title="${esc(d.path)}">${esc(d.name)}</span>
+          </div>
+          <span class="sc-drive-kind-pill">${kindLabel}</span>
+        </div>
+        ${barHTML}
+        ${numsHTML}
+        ${legendHTML}
+        <div class="sc-drive-tip">${esc(d.plainTip || "")}</div>
+        <div style="display:flex;gap:6px;margin-top:2px">
+          <button type="button" class="secondary-btn sm sc-open-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}" style="flex:1">Open on Canvas</button>
+          ${d.isOnline && d.isEjectable ? `<button type="button" class="secondary-btn sm sc-eject-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">Eject</button>` : ""}
+        </div>
+      </div>`;
+  };
+
+  const renderFileRows = (items, catId, selectable) => {
+    const selSet = catId ? (storageCatSelections.get(catId) || new Set()) : null;
+    return items.map((it, idx) => `
+      <div class="sc-file-row">
+        ${selectable ? `<input type="checkbox" class="sc-item-chk" data-cat="${esc(catId)}" data-path="${esc(it.path)}" data-size="${Number(it.size) || 0}" ${selSet && selSet.has(it.path) ? "checked" : ""} />` : `<span style="font-size:10.5px;color:var(--text-muted);width:18px">${idx + 1}.</span>`}
+        <div class="sc-file-main">
+          <div class="sc-file-name" title="${esc(it.path)}">${esc(it.name)}</div>
+          <div class="sc-file-reason" title="${esc(it.reason || it.parentPath || "")}">${esc(it.reason || window.formatCompactPath(it.parentPath || it.path))}</div>
+        </div>
+        <span class="sc-file-size">${window.formatBytes(it.size || 0, false)}</span>
+        <button type="button" class="sc-mini-act" data-fql="${esc(it.path)}" title="Preview with Quick Look">👁</button>
+        <button type="button" class="sc-mini-act" data-fcanvas="${esc(it.path)}" data-fparent="${esc(it.parentPath || "")}" title="Reveal on Spatial Canvas">↗ Canvas</button>
+        <button type="button" class="sc-mini-act" data-fbasket="${esc(it.path)}" title="Stage in Drop Basket (e.g. to move to External Drive)">📦</button>
+        ${!selectable ? `<button type="button" class="sc-mini-act" data-ftrash="${esc(it.path)}" title="Move to Trash">🗑</button>` : ""}
+      </div>
+    `).join("");
+  };
+
+  const renderCategoryCard = (cat) => {
+    const isExp = expandedStorageCats.has(cat.id);
+    const selSet = storageCatSelections.get(cat.id) || new Set();
+    let selBytes = 0;
+    (cat.items || []).forEach(it => { if (selSet.has(it.path)) selBytes += (Number(it.size) || 0); });
+    const actionBtnLabel = cat.actionMode === "emptyTrash"
+      ? `Empty Selected (${window.formatBytes(selBytes, false)})`
+      : cat.actionMode === "cleanCache"
+        ? `Clear Selected Caches (${window.formatBytes(selBytes, false)})`
+        : cat.actionMode === "evictCloud"
+          ? `Free Local Mac Space (${window.formatBytes(selBytes, false)})`
+          : `Move Selected to Trash (${window.formatBytes(selBytes, false)})`;
+
+    return `
+      <div class="sc-cat-card">
+        <div class="sc-cat-hdr" data-toggle-cat="${esc(cat.id)}">
+          <div class="sc-cat-info">
+            <div class="sc-cat-title-row">
+              <span>${cat.icon || "🧹"}</span>
+              <span class="sc-cat-title">${esc(cat.title)}</span>
+              <span class="sc-safety-badge${cat.safetyLevel === "review" ? " review" : ""}">${esc(cat.badge)}</span>
+              <span style="font-size:11px;color:var(--text-muted)">${cat.itemCount} item${cat.itemCount === 1 ? "" : "s"}</span>
+            </div>
+            <div class="sc-cat-desc">${esc(cat.explanation)}</div>
+          </div>
+          <div class="sc-cat-right">
+            <span class="sc-cat-bytes">${window.formatBytes(cat.totalBytes || 0, false)}</span>
+            <span class="secondary-btn sm">${isExp ? "Hide ▴" : "Review ▾"}</span>
+          </div>
+        </div>
+        ${isExp ? `
+          <div class="sc-cat-items-drawer">
+            <div class="sc-drawer-toolbar">
+              <div style="display:flex;gap:6px;align-items:center">
+                <button type="button" class="secondary-btn sm" data-sel-all="${esc(cat.id)}">Select All</button>
+                <button type="button" class="secondary-btn sm" data-sel-none="${esc(cat.id)}">Clear Selection</button>
+                <span style="font-size:11.5px;color:var(--text-secondary)">Selected: <strong>${selSet.size}</strong> (${window.formatBytes(selBytes, false)})</span>
+              </div>
+              <button type="button" class="primary-btn sm" data-exec-cat="${esc(cat.id)}" ${selSet.size === 0 ? "disabled style='opacity:0.45;pointer-events:none'" : ""}>${actionBtnLabel}</button>
+            </div>
+            <div class="sc-items-scroll">
+              ${renderFileRows(cat.items || [], cat.id, true)}
+            </div>
+          </div>
+        ` : ""}
+      </div>`;
+  };
+
+  let tabContentHTML = "";
+  if (activeStorageTab === "overview") {
+    tabContentHTML = `
+      <div>
+        <div style="font-size:11px;font-weight:760;letter-spacing:0.05em;text-transform:uppercase;color:var(--text-muted);margin-bottom:7px">Local AI Storage Recommendations</div>
+        <div class="sc-insights-grid">
+          ${insights.map(ins => `
+            <div class="sc-insight-card ${esc(ins.priority || "")}">
+              <div>
+                <div class="sc-insight-title">${ins.icon || "✨"} ${esc(ins.title)}</div>
+                <div class="sc-insight-detail">${esc(ins.detail)}</div>
+              </div>
+              ${ins.action ? `<div><button type="button" class="secondary-btn sm" data-ins-act="${esc(ins.action)}">${esc(ins.actionLabel || "Open")}</button></div>` : ""}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:7px">
+          <span style="font-size:11px;font-weight:760;letter-spacing:0.05em;text-transform:uppercase;color:var(--text-muted)">Connected Drives, Cloud Mounts & Offline Vaults (${drives.length})</span>
+          ${cats.length > 0 ? `<button type="button" class="secondary-btn sm" data-switch-sctab="cleanup">View All ${cats.length} Cleanup Categories →</button>` : ""}
+        </div>
+        <div class="sc-drives-grid">${drives.map(renderDriveCard).join("")}</div>
+      </div>
+    `;
+  } else if (activeStorageTab === "cleanup") {
+    tabContentHTML = cats.length > 0
+      ? `<div class="sc-cat-list">${cats.map(renderCategoryCard).join("")}</div>`
+      : `<div class="sc-loading">🎉 Zero unnecessary clutter found — your Trash, Downloads installers, app caches, and duplicate scan are squeaky clean!</div>`;
+  } else {
+    tabContentHTML = `<div class="sc-drives-grid">${drives.map(renderDriveCard).join("")}</div>`;
+  }
+
+  const aiAnswerHTML = lastLocalAIAnswer ? `
+    <div class="sc-ai-answer-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+        <span style="font-size:12px;font-weight:660;color:var(--text-primary)">🤖 ${esc(lastLocalAIAnswer.answer)}</span>
+        <button type="button" class="sc-mini-act" id="btn-clear-ai-ans">Close</button>
+      </div>
+      ${(lastLocalAIAnswer.items && lastLocalAIAnswer.items.length > 0) ? `
+        <div class="sc-items-scroll" style="max-height:195px">
+          ${renderFileRows(lastLocalAIAnswer.items, null, false)}
+        </div>
+      ` : ""}
+    </div>
+  ` : "";
+
+  body.innerHTML = `
+    <!-- HERO HEALTH & 1-CLICK SAFE CARE -->
+    <div class="sc-hero-card">
+      <div class="sc-gauge-wrap">
+        <svg width="68" height="68" viewBox="0 0 68 68">
+          <circle cx="34" cy="34" r="27" fill="none" stroke="rgba(128,128,128,0.2)" stroke-width="6.5" />
+          <circle cx="34" cy="34" r="27" fill="none" stroke="${gaugeCol}" stroke-width="6.5"
+                  stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}"
+                  transform="rotate(-90 34 34)" />
+        </svg>
+        <span class="sc-gauge-num">${score}</span>
+      </div>
+      <div class="sc-hero-main">
+        <div class="sc-grade-row">
+          <span class="sc-grade-badge" style="color:${gaugeCol};border-color:${gaugeCol};background:color-mix(in srgb, ${gaugeCol} 16%, transparent)">Health: ${esc(sum.healthGrade || "Healthy")}</span>
+          <span style="font-size:11px;color:var(--text-muted)">${sum.onlineDriveCount || 0} active drives${sum.offlineVaultCount ? ` · ${sum.offlineVaultCount} offline vault` : ""}</span>
+        </div>
+        <div class="sc-hero-headline">${esc(sum.headline || "")}</div>
+        <div class="sc-stats-row">
+          <span class="sc-stat-pill">Physical Used: <strong>${window.formatBytes(sum.totalUsedBytes || 0, false)}</strong> / ${window.formatBytes(sum.totalCapacityBytes || 0, false)}</span>
+          <span class="sc-stat-pill">Free Space: <strong>${window.formatBytes(sum.totalFreeBytes || 0, false)}</strong></span>
+          <span class="sc-stat-pill">Potential Reclaim: <strong>${window.formatBytes(reclaimBytes, false)}</strong></span>
+        </div>
+      </div>
+      <div class="sc-hero-cta">
+        <button type="button" id="btn-sc-oneclick" class="primary-btn" ${safeBytes <= 0 ? "disabled style='opacity:0.5;pointer-events:none'" : ""}>
+          ✨ 1-Click Safe Clean${safeBytes > 0 ? ` (${window.formatBytes(safeBytes, false)})` : ""}
+        </button>
+        <span class="sc-cta-note">Clears only Trash, safe auto-rebuilt caches & installed .dmg files. Personal files are never touched.</span>
+      </div>
+    </div>
+
+    <!-- ASK CANOPY LOCAL ON-DEVICE AI -->
+    <div class="sc-ai-query-card">
+      <div class="sc-ai-input-row">
+        <input id="sc-ai-input" type="text" class="text-input" value="${esc(lastLocalAIAnswer?.query || "")}" placeholder="Ask Canopy Local AI in plain English (e.g. “videos over 500mb”, “unused files older than 60 days”, “installers in downloads”)…" />
+        <button type="button" id="btn-sc-ask-ai" class="primary-btn sm" style="padding:7px 13px">Ask Local AI</button>
+      </div>
+      <div class="sc-ai-chips">
+        <button type="button" class="sc-ai-chip" data-aiq="files over 100mb">🦖 Files Over 100 MB</button>
+        <button type="button" class="sc-ai-chip" data-aiq="videos over 250mb">🎬 Large Videos (250 MB+)</button>
+        <button type="button" class="sc-ai-chip" data-aiq="old files in downloads older than 30 days">📦 Old Downloads (30d+)</button>
+        <button type="button" class="sc-ai-chip" data-aiq="zip archives over 50mb">🗜️ Large ZIP Archives</button>
+        <button type="button" class="sc-ai-chip" data-aiq="unused files older than 90 days over 50mb">🕰️ Forgotten Files (90d+)</button>
+        <button type="button" class="sc-ai-chip" data-aiq="cloud files over 50mb">☁️ Largest Cloud Files</button>
+      </div>
+      ${aiAnswerHTML}
+    </div>
+
+    <!-- NAVIGATION TABS -->
+    <div class="sc-tabs-bar">
+      <button type="button" class="sc-tab-btn${activeStorageTab === "overview" ? " active" : ""}" data-switch-sctab="overview">Overview & AI Advisor</button>
+      <button type="button" class="sc-tab-btn${activeStorageTab === "cleanup" ? " active" : ""}" data-switch-sctab="cleanup">Smart Cleanup & Reclaim (${cats.length})</button>
+      <button type="button" class="sc-tab-btn${activeStorageTab === "drives" ? " active" : ""}" data-switch-sctab="drives">All Drives & Media Report (${drives.length})</button>
+    </div>
+
+    ${tabContentHTML}
+  `;
+
+  // Wire Tab Switching
+  body.querySelectorAll("[data-switch-sctab]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeStorageTab = btn.dataset.switchSctab;
+      renderStorageCommandCenter();
+    });
+  });
+
+  // Wire Insight Action Buttons
+  body.querySelectorAll("[data-ins-act]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const act = btn.dataset.insAct || "";
+      if (act === "smartClean") {
+        document.getElementById("btn-sc-oneclick")?.click();
+      } else if (act.startsWith("category:")) {
+        const cid = act.slice("category:".length);
+        expandedStorageCats.add(cid);
+        activeStorageTab = "cleanup";
+        renderStorageCommandCenter();
+      }
+    });
+  });
+
+  // Wire 1-Click Safe Clean
+  document.getElementById("btn-sc-oneclick")?.addEventListener("click", async () => {
+    const safePlan = [];
+    let planBytes = 0;
+    for (const c of cats) {
+      if (!["trash", "caches", "installers"].includes(c.id)) continue;
+      const safeItems = (c.items || []).filter(x => x.preselected);
+      if (safeItems.length > 0) {
+        const b = safeItems.reduce((acc, x) => acc + (Number(x.size) || 0), 0);
+        planBytes += b;
+        safePlan.push({ cat: c, paths: safeItems.map(x => x.path), bytes: b });
+      }
+    }
+    if (!safePlan.length) return;
+    const summaryLines = safePlan.map(p => `• ${p.cat.title}: ${p.paths.length} item(s) (${window.formatBytes(p.bytes, false)})`).join("\n");
+    if (!confirm(`Run Canopy 1-Click Safe Care (${window.formatBytes(planBytes, false)})?\n\n${summaryLines}\n\nYour personal documents, photos, and project files are never touched.`)) return;
+
+    let totalFreed = 0;
+    for (const step of safePlan) {
+      const r = await CanopyBridge.call("storageCleanup", { actionMode: step.cat.actionMode, paths: step.paths });
+      totalFreed += Number(r.freedBytes) || 0;
+    }
+    toast(`✨ Reclaimed ${window.formatBytes(totalFreed || planBytes, false)} safely!`);
+    Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
+    await window.openStorageCommandCenter(activeStorageTab, true);
+  });
+
+  // Wire Local AI Query Bar & Preset Chips
+  const runAIQuery = async (qStr) => {
+    const cleanQ = (qStr || "").trim();
+    if (!cleanQ) return;
+    const res = await CanopyBridge.call("storageAskAI", { query: cleanQ });
+    if (res && res.ok) {
+      lastLocalAIAnswer = res;
+      renderStorageCommandCenter();
+    }
+  };
+  const aiInp = document.getElementById("sc-ai-input");
+  if (aiInp) {
+    aiInp.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if (ev.key === "Enter") { ev.preventDefault(); runAIQuery(aiInp.value); }
+    });
+  }
+  document.getElementById("btn-sc-ask-ai")?.addEventListener("click", () => runAIQuery(aiInp ? aiInp.value : ""));
+  body.querySelectorAll("[data-aiq]").forEach(chip => {
+    chip.addEventListener("click", () => runAIQuery(chip.dataset.aiq));
+  });
+  document.getElementById("btn-clear-ai-ans")?.addEventListener("click", () => {
+    lastLocalAIAnswer = null;
+    renderStorageCommandCenter();
+  });
+
+  // Wire Drive Open & Eject
+  body.querySelectorAll(".sc-open-drive").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      closeModals();
+      await window.openOrFocusRootCard(btn.dataset.dpath, btn.dataset.dname);
+    });
+  });
+  body.querySelectorAll(".sc-eject-drive").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const r = await CanopyBridge.call("eject", { path: btn.dataset.dpath });
+      if (r.error) toast(`Could not eject: ${r.error}`, true);
+      else {
+        toast(`Ejected ${btn.dataset.dname}`);
+        await window.openStorageCommandCenter(activeStorageTab, true);
+      }
+    });
+  });
+
+  // Wire Category Accordion & Item Checkboxes
+  body.querySelectorAll("[data-toggle-cat]").forEach(hdr => {
+    hdr.addEventListener("click", () => {
+      const cid = hdr.dataset.toggleCat;
+      if (expandedStorageCats.has(cid)) expandedStorageCats.delete(cid);
+      else expandedStorageCats.add(cid);
+      renderStorageCommandCenter();
+    });
+  });
+  body.querySelectorAll(".sc-item-chk").forEach(chk => {
+    chk.addEventListener("change", () => {
+      const cid = chk.dataset.cat;
+      const p = chk.dataset.path;
+      if (!storageCatSelections.has(cid)) storageCatSelections.set(cid, new Set());
+      const set = storageCatSelections.get(cid);
+      if (chk.checked) set.add(p); else set.delete(p);
+      renderStorageCommandCenter();
+    });
+  });
+  body.querySelectorAll("[data-sel-all]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const cid = btn.dataset.selAll;
+      const cat = cats.find(x => x.id === cid);
+      if (cat) {
+        storageCatSelections.set(cid, new Set((cat.items || []).map(x => x.path)));
+        renderStorageCommandCenter();
+      }
+    });
+  });
+  body.querySelectorAll("[data-sel-none]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      storageCatSelections.set(btn.dataset.selNone, new Set());
+      renderStorageCommandCenter();
+    });
+  });
+  body.querySelectorAll("[data-exec-cat]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const cid = btn.dataset.execCat;
+      const cat = cats.find(x => x.id === cid);
+      const sel = [...(storageCatSelections.get(cid) || [])];
+      if (!cat || !sel.length) return;
+      const verbDesc = cat.actionMode === "emptyTrash"
+        ? "permanently empty"
+        : cat.actionMode === "cleanCache"
+          ? "clear temporary cache files inside"
+          : cat.actionMode === "evictCloud"
+            ? "free local Mac space (keeping cloud copies safe) for"
+            : "move to Trash";
+      if (!confirm(`Confirm: ${verbDesc} ${sel.length} selected item(s) in “${cat.title}”?`)) return;
+      const r = await CanopyBridge.call("storageCleanup", { actionMode: cat.actionMode, paths: sel });
+      if (r.message) toast(r.message, !r.ok);
+      Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
+      await window.openStorageCommandCenter("cleanup", true);
+    });
+  });
+
+  // Wire Per-File Quick Look, Reveal on Canvas, Stage in Drop Basket, & Single Trash
+  body.querySelectorAll("[data-fql]").forEach(btn => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      CanopyBridge.call("quickLook", { paths: [btn.dataset.fql], toggle: true });
+    });
+  });
+  body.querySelectorAll("[data-fcanvas]").forEach(btn => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const filePath = btn.dataset.fcanvas;
+      const parentPath = btn.dataset.fparent || filePath.split("/").slice(0, -1).join("/") || "/";
+      closeModals();
+      const parentCard = await window.openOrFocusRootCard(parentPath);
+      AppState.selectedPaths.clear();
+      AppState.selectedPaths.add(filePath);
+      AppState.lastClickedPath = filePath;
+      window.refreshSelectionHighlights();
+      const cardEl = document.querySelector(`.folder-card[data-card-id="${CSS.escape(parentCard.id)}"]`);
+      const row = window.findEntryElement(cardEl, filePath);
+      if (row) window.scrollEntryIntoCardView(cardEl, row, true);
+    });
+  });
+  body.querySelectorAll("[data-fbasket]").forEach(btn => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      window.addPathsToShelf([btn.dataset.fbasket]);
+    });
+  });
+  body.querySelectorAll("[data-ftrash]").forEach(btn => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const p = btn.dataset.ftrash;
+      if (!confirm(`Move “${p.split("/").pop()}” to Trash?`)) return;
+      const r = await CanopyBridge.call("storageCleanup", { actionMode: "trash", paths: [p] });
+      if (r.message) toast(r.message);
+      if (lastLocalAIAnswer && Array.isArray(lastLocalAIAnswer.items)) {
+        lastLocalAIAnswer.items = lastLocalAIAnswer.items.filter(x => x.path !== p);
+      }
+      Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
+      renderStorageCommandCenter();
+    });
+  });
+}
+
 function toggleHiddenFiles() {
   AppState.showHidden = !AppState.showHidden;
   Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
@@ -2065,6 +2546,7 @@ let omniActiveIndex = 0;
 let currentOmniActions = [];
 
 const OMNI_COMMANDS = [
+  { id: "storage_ai", title: "Open Storage Command Center & Local AI Cleanup", sub: "Drive Health Report, Duplicate Finder & 1-Click Safe Care · ⇧⌘I", run: () => window.openStorageCommandCenter("overview", true) },
   { id: "lock", title: "Lock / Unlock Canvas Movement", sub: "Scroll Hovered or Selected Folder Without Moving Canvas · ⌘L", run: () => window.toggleCanvasLock() },
   { id: "note", title: "Add Spatial Sticky Note to Canvas", sub: "Canvas Annotation · ⌥⌘N", run: () => window.addSpatialNote({ style: "note" }) },
   { id: "zone", title: "Add Spatial Zone Frame Header", sub: "Canvas Section Divider", run: () => window.addSpatialNote({ style: "zone", title: "PRODUCTION ZONE" }) },
@@ -2749,7 +3231,10 @@ async function handleMenuCommand(cmd) {
     case "toggleShelf": document.getElementById("btn-toggle-shelf").click(); break;
     case "addSelectedToShelf": addPathsToShelf([...AppState.selectedPaths]); break;
     case "openCompare": openCompareModal(active ? active.path : null); break;
+    case "openStorageCenter":
     case "openDrivesModal":
+      window.openStorageCommandCenter("overview", true);
+      break;
     case "openHelp": openThemeStudioModal(); break;
     case "reindex": CanopyBridge.call("reindex"); toast("Rebuilding SQLite drive index…"); break;
     case "privacySettings": CanopyBridge.call("openPrivacySettings"); break;
@@ -2930,6 +3415,9 @@ document.addEventListener("DOMContentLoaded", () => {
     window.scheduleSaveState();
   });
 
+  document.getElementById("btn-storage-center")?.addEventListener("click", () => window.openStorageCommandCenter("overview", true));
+  document.getElementById("btn-sb-storage-center")?.addEventListener("click", () => window.openStorageCommandCenter("overview", true));
+  document.getElementById("btn-sc-rescan")?.addEventListener("click", () => window.openStorageCommandCenter(activeStorageTab, true));
   document.getElementById("btn-toggle-shelf").addEventListener("click", () => {
     AppState.showShelf = !AppState.showShelf;
     document.getElementById("shelf-drawer").classList.toggle("hidden", !AppState.showShelf);
@@ -3385,6 +3873,11 @@ document.addEventListener("DOMContentLoaded", () => {
       window.openOmniPalette();
       return;
     }
+    if (e.metaKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
+      e.preventDefault();
+      window.openStorageCommandCenter("overview", true);
+      return;
+    }
     if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
       e.preventDefault();
       window.toggleCanvasLock();
@@ -3674,8 +4167,8 @@ window.runCanopySelfTest = async function() {
     // Verify In-App OTA Update Notification Pop-up Card triggers automatically without opening Settings!
     window.handleUpdateProgressEvent({
       state: "available",
-      currentVersion: "2.3.0",
-      latestVersion: "2.3.0",
+      currentVersion: "2.4.0",
+      latestVersion: "2.4.0",
       releaseNotes: "Spatial Sticky Notes, 90° Metro Wires & Zero-CPU Idle Engine",
       message: "Canopy v2.2.0 is ready to install."
     });
@@ -4033,8 +4526,8 @@ window.runCanopyShowcaseCapture = async function(outDir) {
   window.openThemeStudioModal();
   window.handleUpdateProgressEvent({
     state: "available",
-    currentVersion: "2.3.0",
-    latestVersion: "2.3.0",
+    currentVersion: "2.4.0",
+    latestVersion: "2.4.0",
     releaseNotes: "1-click OTA GitHub release ready — downloads, swaps bundle & restarts automatically.",
     message: "Canopy v2.2.0 is ready to install."
   });

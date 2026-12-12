@@ -122,7 +122,7 @@ window.AppState = {
   navForwardStack: [],
   _suppressNavPush: false,
   indexStatus: { isIndexing: false, currentTarget: "", totalEntries: 0 },
-  updateStatus: { currentVersion: "2.3.0", available: false, latestVersion: "2.3.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
+  updateStatus: { currentVersion: "2.4.0", available: false, latestVersion: "2.4.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
 
   cards: [],
   notes: [],
@@ -2404,6 +2404,8 @@ window.bootstrapCanopy = async function() {
     "btn-nav-fwd": "chevRight",
     "btn-nav-enclosing": "folderUp",
     "icon-canvas-lock-slot": "lockOpen",
+    "btn-storage-center": "commandCenter",
+    "sc-hdr-icon": "commandCenter",
     "btn-view-list": "list",
     "btn-view-grid": "grid",
     "btn-columns-menu": "columns",

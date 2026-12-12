@@ -52,13 +52,14 @@
           <div class="sb-body" id="sb-favorites"></div>
         </section>
 
-        <!-- Drives & Cloud (with Live Capacity Gauges & Offline Vault Pills) -->
+        <!-- Drives & Cloud (with Live Capacity Gauges, Offline Vault Pills & Storage AI Command Center) -->
         <section class="sb-section" data-section="locations">
           <div class="sb-header">
             <span>Drives & Cloud</span>
             <span class="sb-chev">▾</span>
           </div>
           <div class="sb-body" id="sb-locations"></div>
+          <button id="btn-sb-storage-center" class="sb-action-btn sb-ai-btn" title="Open File System Dashboard & Local AI Maintenance (⇧⌘I)">⚡ Storage AI & Cleanup</button>
         </section>
 
         <!-- Color Tags -->
@@ -121,8 +122,9 @@
             <button id="btn-theme-studio" class="pill-btn" title="Theme Studio — Glassmorphism, Neo-Brutalism, Bento & Wallpaper" aria-label="Themes"></button>
           </div>
 
-          <!-- Drop Basket (Shelf), Compare, Share, Inspector & More -->
+          <!-- Storage AI Command Center, Drop Basket, Compare, Share, Inspector & More -->
           <div class="pill-group" role="group" aria-label="Studio Drawers">
+            <button id="btn-storage-center" class="pill-btn" title="Storage Command Center & Local AI Cleanup (⇧⌘I)" aria-label="Storage Command Center"></button>
             <button id="btn-toggle-shelf" class="pill-btn shelf-toggle-btn" title="Toggle Drop Basket / Shelf — Multi-Drive Staging (⇧⌘B)" aria-label="Toggle Drop Basket">
               <span id="icon-shelf-slot" class="btn-svg-wrap"></span>
               <span id="shelf-count-badge" class="badge hidden">0</span>
@@ -482,6 +484,26 @@
         <button class="icon-btn subtle modal-close">×</button>
       </div>
       <div id="info-modal-body" class="modal-body"></div>
+    </div>
+
+    <!-- 5. STORAGE COMMAND CENTER & LOCAL ON-DEVICE AI MAINTENANCE DASHBOARD -->
+    <div id="storage-center-modal" class="modal-card xl-modal hidden">
+      <div class="modal-header sc-modal-header">
+        <div class="sc-hdr-left">
+          <span id="sc-hdr-icon" class="sc-hdr-icon"></span>
+          <div>
+            <h3>Storage Command Center</h3>
+            <span class="sc-privacy-pill">100% Local On-Device AI · Zero Cloud Upload</span>
+          </div>
+        </div>
+        <div class="sc-hdr-right">
+          <button id="btn-sc-rescan" class="secondary-btn sm" title="Re-analyze drives, caches & duplicates">↻ Rescan</button>
+          <button class="icon-btn subtle modal-close">×</button>
+        </div>
+      </div>
+      <div id="storage-center-body" class="modal-body sc-modal-body">
+        <div class="sc-loading">Analyzing connected drives, cloud storage caches, and reclaimable clutter locally…</div>
+      </div>
     </div>
   </div>
 

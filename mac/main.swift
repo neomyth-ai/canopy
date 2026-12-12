@@ -981,6 +981,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 }
             }
 
+        case "storageDashboard":
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                reply(StorageAI.generateReport(indexDB: self.indexDB))
+            }
+
+        case "storageCleanup":
+            let actionMode = args["actionMode"] as? String ?? "trash"
+            let paths = args["paths"] as? [String] ?? []
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                reply(StorageAI.executeCleanup(actionMode: actionMode, paths: paths, indexDB: self.indexDB))
+            }
+
+        case "storageAskAI":
+            let query = args["query"] as? String ?? ""
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                reply(StorageAI.askLocalAI(query: query, indexDB: self.indexDB))
+            }
+
         case "openPrivacySettings":
             if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
                 NSWorkspace.shared.open(u)
@@ -1326,8 +1347,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         // 7. Tools
         let toolsItem = NSMenuItem(); main.addItem(toolsItem)
         let toolsMenu = NSMenu(title: "Tools")
-        toolsMenu.addItem(makeJSItem("Toggle The Shelf", cmd: "toggleShelf", key: "B", mods: [.command, .shift]))
-        toolsMenu.addItem(makeJSItem("Add Selected to Shelf", cmd: "addSelectedToShelf", key: "b"))
+        toolsMenu.addItem(makeJSItem("Storage Command Center & Local AI Advisor…", cmd: "openStorageCenter", key: "I", mods: [.command, .shift]))
+        toolsMenu.addItem(.separator())
+        toolsMenu.addItem(makeJSItem("Toggle Drop Basket", cmd: "toggleShelf", key: "B", mods: [.command, .shift]))
+        toolsMenu.addItem(makeJSItem("Add Selected to Drop Basket", cmd: "addSelectedToShelf", key: "b"))
         toolsMenu.addItem(.separator())
         toolsMenu.addItem(makeJSItem("Compare Two Folders / Find Duplicates…", cmd: "openCompare", key: "K", mods: [.command, .shift]))
         toolsMenu.addItem(makeJSItem("Offline & External Drives Manager…", cmd: "openDrivesModal"))

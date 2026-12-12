@@ -4,11 +4,11 @@
   <p><strong>The Native macOS Spatial File Workspace &amp; Offline Drive Vault — created by <a href="https://github.com/neomyth-ai">NeoMyth.ai</a></strong></p>
 
   <p>
-    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.3.0/Canopy-2.3.0.dmg">
-      <img src="https://img.shields.io/badge/Download%20v2.3.0-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.3.0 macOS Universal DMG" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.4.0/Canopy-2.4.0.dmg">
+      <img src="https://img.shields.io/badge/Download%20v2.4.0-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.4.0 macOS Universal DMG" />
     </a>
-    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.3.0">
-      <img src="https://img.shields.io/badge/Release-v2.3.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.3.0" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.4.0">
+      <img src="https://img.shields.io/badge/Release-v2.4.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.4.0" />
     </a>
     <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4">
       <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Launch%20Film-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 1080p Launch Film with Sound" />
@@ -89,18 +89,20 @@ Canopy isn't locked into a single utilitarian skin. Open **Theme Studio** (or fl
 
 ---
 
-## What's New in `v2.3.0`
+## What's New in `v2.4.0`
 
-- **Byte-Accurate Copy/Move Progress HUD & Real-Time Cloud Sync Telemetry:** Live floating & status-bar progress indicators show percentage, byte throughput (`MB/s`), and current file during Copy and Cross-Volume Move operations — paired with real-time macOS `FileProvider` **Cloud Sync Status (`Google Drive`, `iCloud Drive`, `OneDrive`, `Dropbox`)** tracking active uploads/downloads (`0% → 100%` + per-file sync pulse → `Cloud Synced ✓`).
-- **Clean Finder-Style Path Pill & Full Ancestor Hierarchy Popover:** Replaced multi-pill breadcrumb squeezing with a single sculptural **`Parent / Current Folder ▾`** pill that opens the entire clickable folder ancestry menu (plus *Copy Path*, *Reveal in Finder*, and *Open in Terminal*).
-- **Responsive iPad Sidecar & Compact Display Polish:** Adaptive top toolbar, auto-compacting Spatial Dock labels & Minimap on `4:3` / compact monitors (`900px+`), deduplicated canvas watermark, and a strict single-line `28px` architectural telemetry footer with middle-truncated paths.
-- **Canvas Lock (`⌘L`), Zero-Drift HUD Stage, Sticky Note Click-Lock & Live Quick Look Nav (`v2.2.0`):** Freeze canvas movement to scroll hovered/selected folders effortlessly, step through Quick Look previews live with `↑`/`↓`/`←`/`→`, and enjoy full bi-directional macOS Finder clipboard & Quick Actions parity.
+- **Storage Command Center & 100% On-Device Local AI Maintenance Advisor (`⇧⌘I`):**
+  - **Visual Ecosystem & Media Report:** Instant health score (`0–100`), plain-English storage diagnosis, and per-drive capacity & media-type breakdowns (*Videos · Images · Audio · Docs · Installers · Other*) across Internal SSDs, External Drives, Cloud Mounts (*On Mac SSD* vs *In Cloud* clarity!), and Unplugged Offline Vaults.
+  - **1-Click Safe Care & Smart Cleanup Categories:** Safely clears unemptied Trash, auto-rebuilt third-party app caches, and `.dmg`/`.pkg` installers for apps already installed in `/Applications` — plus interactive granular review for **Exact SHA-256 Verified Duplicates** (always keeping your primary original safe), **Inactive Build Artifacts** (`node_modules`, `DerivedData`), **Local Cloud Cache Eviction** (frees Mac SSD space without deleting from cloud), and **100 MB+ Space Hogs**.
+  - **Ask Canopy Local AI (Plain-English Storage Assistant):** Query your storage in natural English (*"videos over 500mb"*, *"old files in downloads older than 30 days"*, *"unused zip archives"*) — analyzed 100% locally on your Mac with zero cloud uploads.
+- **Byte-Accurate Copy/Move Progress HUD & Real-Time Cloud Sync Telemetry (`v2.3.0`):** Live floating & status-bar progress indicators (`MB/s` throughput) + real-time macOS `FileProvider` **Cloud Sync Status (`Google Drive`, `iCloud Drive`, `OneDrive`, `Dropbox`)**.
+- **Clean Finder-Style Path Pill, iPad Sidecar Responsive Polish, Canvas Lock (`⌘L`) & Live Quick Look Nav (`↑`/`↓`).**
 
 ---
 
 ## Install on macOS (Apple Silicon & Intel)
 
-1. Download [**`Canopy-2.3.0.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.3.0/Canopy-2.3.0.dmg) from [**GitHub Release `v2.3.0`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.3.0).
+1. Download [**`Canopy-2.4.0.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.4.0/Canopy-2.4.0.dmg) from [**GitHub Release `v2.4.0`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.4.0).
 2. Open the DMG and drag **`Canopy.app`** into **`Applications`**.
 3. Launch **Canopy** from `/Applications` or Spotlight (`⌘ Space`).
    - *First launch (ad-hoc signed open-source binary):* Right-click **`Canopy.app` → Open** once (or click *Open Anyway* in *System Settings → Privacy & Security*).
@@ -145,7 +147,7 @@ Requires **macOS 13.0+** and **Xcode Command Line Tools** (`xcode-select --insta
 git clone https://github.com/neomyth-ai/canopy.git
 cd canopy
 
-# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.3.0.dmg, and OTA Canopy.app.zip
+# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.4.0.dmg, and OTA Canopy.app.zip
 ./build.sh
 
 # Launch locally
@@ -159,6 +161,7 @@ open build/Canopy.app
 | Shortcut | Action |
 |---|---|
 | `⌘K` | Open **Command & Offline Vault Search Palette** |
+| `⇧⌘I` | Open **Storage Command Center & Local AI Maintenance Advisor** |
 | `⌘L` | **Lock / Unlock Canvas Movement** (scroll hovered or selected folder without moving canvas) |
 | `Space` / `⌘Y` | Toggle native macOS **Quick Look** (`↑` / `↓` / `←` / `→` switches preview live) |
 | `⌘[` / `⌘]` / `⌘↑` | Finder **Back** / **Forward** / **Enclosing Parent Folder** |
