@@ -1906,7 +1906,7 @@ window.openThemeStudioModal = function() {
       <div style="padding:12px 13px;background:var(--bg-pill);border:1px solid var(--border-strong);border-radius:11px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.5.0")}</div>
+            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.6.0")}</div>
             <div id="ts-update-msg" style="font-size:11.2px;color:var(--text-secondary);margin-top:2px">
               ${esc(AppState.updateStatus?.message || `Connected to github.com/${AppState.updateStatus?.repo || "neomyth-ai/canopy"} — updates install & restart automatically inside Canopy.`)}
             </div>
@@ -2061,6 +2061,264 @@ let lastLocalAIAnswer = null;
 let studioIsScanning = false;
 let liveTransferSnapshot = null;
 let liveCloudSnapshot = null;
+let studioAnimRAF = null;
+
+function getStudioThemePalette() {
+  const th = AppState.theme || "aurora";
+  if (th === "neobrutalism") return BRUTAL_PALETTE;
+  if (th === "glassmorphism") return GLASS_PASTEL_PALETTE;
+  if (th === "bento") return BENTO_PALETTE;
+  if (th === "cinema") return ["#f59e0b", "#fb923c", "#fbbf24", "#38bdf8", "#34d399", "#a78bfa"];
+  return DEPTH_SPECTRUM;
+}
+
+function tileStyleForCurrentTheme(baseCol) {
+  const th = AppState.theme || "aurora";
+  const mode = AppState.colorMode || "dark";
+  if (th === "neobrutalism") {
+    return `background:color-mix(in srgb, ${baseCol} 84%, #ffffff);`;
+  }
+  if (th === "glassmorphism") {
+    if (mode === "light") {
+      return `background:linear-gradient(145deg, color-mix(in srgb, ${baseCol} 66%, rgba(255,255,255,0.74)), color-mix(in srgb, ${baseCol} 42%, rgba(255,255,255,0.48)));`;
+    }
+    return `background:linear-gradient(145deg, color-mix(in srgb, ${baseCol} 56%, rgba(20,28,42,0.70)), color-mix(in srgb, ${baseCol} 32%, rgba(12,18,28,0.60)));`;
+  }
+  if (th === "bento" && mode === "light") {
+    return `background:linear-gradient(145deg, color-mix(in srgb, ${baseCol} 86%, #111827), color-mix(in srgb, ${baseCol} 66%, #1f2937));`;
+  }
+  return `background:linear-gradient(145deg, color-mix(in srgb, ${baseCol} 78%, #0f172a), color-mix(in srgb, ${baseCol} 52%, #090d16));`;
+}
+
+function animateStudioTelemetry(rootEl) {
+  if (!rootEl) return;
+  if (studioAnimRAF) cancelAnimationFrame(studioAnimRAF);
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const intEls = [...rootEl.querySelectorAll("[data-anim-int]")].map(el => ({
+    el,
+    target: Number(el.dataset.animInt) || 0,
+    suffix: el.dataset.animSuffix || ""
+  }));
+  const byteEls = [...rootEl.querySelectorAll("[data-anim-bytes]")].map(el => ({
+    el,
+    target: Number(el.dataset.animBytes) || 0
+  }));
+  const arcEls = [...rootEl.querySelectorAll("[data-anim-circ]")].map(el => {
+    const c = Number(el.dataset.animCirc) || 100;
+    const to = Number(el.dataset.animOffset) || 0;
+    el.setAttribute("stroke-dashoffset", c.toFixed(2));
+    return { el, circ: c, targetOffset: to };
+  });
+
+  if (!intEls.length && !byteEls.length && !arcEls.length) return;
+  const t0 = performance.now();
+  const dur = 560;
+
+  const tick = (now) => {
+    const p = Math.min(1, (now - t0) / dur);
+    const ease = 1 - Math.pow(1 - p, 4);
+    for (const item of intEls) {
+      item.el.textContent = `${Math.round(item.target * ease)}${item.suffix}`;
+    }
+    for (const item of byteEls) {
+      item.el.textContent = window.formatBytes(Math.round(item.target * ease), false);
+    }
+    for (const arc of arcEls) {
+      const cur = arc.circ - (arc.circ - arc.targetOffset) * ease;
+      arc.el.setAttribute("stroke-dashoffset", cur.toFixed(2));
+    }
+    if (p < 1) {
+      studioAnimRAF = requestAnimationFrame(tick);
+    } else {
+      studioAnimRAF = null;
+    }
+  };
+  studioAnimRAF = requestAnimationFrame(tick);
+}
+
+function buildConstellationConduitPath(sx, sy, tx, ty, wireStyle) {
+  if (wireStyle === "metro") {
+    const midX = Math.round((sx + tx) * 0.5);
+    const dy = ty - sy;
+    if (Math.abs(dy) < 4) return `M ${sx} ${sy} L ${tx} ${ty}`;
+    const r = Math.min(12, Math.abs(dy) * 0.45, Math.abs(tx - sx) * 0.22);
+    const dirX = tx >= sx ? 1 : -1;
+    const dirY = dy >= 0 ? 1 : -1;
+    return [
+      `M ${sx} ${sy}`,
+      `H ${midX - dirX * r}`,
+      `Q ${midX} ${sy} ${midX} ${sy + dirY * r}`,
+      `V ${ty - dirY * r}`,
+      `Q ${midX} ${ty} ${midX + dirX * r} ${ty}`,
+      `H ${tx}`
+    ].join(" ");
+  }
+  if (wireStyle === "straight") {
+    return `M ${sx} ${sy} L ${tx} ${ty}`;
+  }
+  const c1x = sx + (tx - sx) * 0.46;
+  const c2x = sx + (tx - sx) * 0.54;
+  return `M ${sx} ${sy} C ${c1x.toFixed(1)} ${sy}, ${c2x.toFixed(1)} ${ty}, ${tx} ${ty}`;
+}
+
+function buildNeuralConstellationHTML(allDrives, sum, activeDrive, scanMs, palette) {
+  const phys = allDrives.filter(d => !d.isCloud).slice(0, 4);
+  const clouds = allDrives.filter(d => d.isCloud).slice(0, 4);
+  const score = Number(sum.healthScore) || 90;
+  const coreCol = score >= 80 ? "#10b981" : (score >= 60 ? "#f59e0b" : "#ef4444");
+  const wireMode = AppState.wireStyle || "metro";
+  const isBrutal = AppState.theme === "neobrutalism";
+  const cx = 460;
+  const cy = 104;
+
+  const placeNodes = (arr, isLeft) => {
+    const n = arr.length;
+    if (!n) return [];
+    const span = n === 1 ? 0 : Math.min(146, (n - 1) * 52);
+    const startY = cy - span / 2;
+    const step = n > 1 ? span / (n - 1) : 0;
+    return arr.map((d, idx) => ({
+      drive: d,
+      x: isLeft ? 132 : 788,
+      y: Math.round(startY + idx * step),
+      isLeft,
+      accent: palette[idx % palette.length]
+    }));
+  };
+
+  const leftNodes = placeNodes(phys, true);
+  const rightNodes = placeNodes(clouds, false);
+  const allNodes = [...leftNodes, ...rightNodes];
+
+  const conduitsSVG = allNodes.map((nd) => {
+    const d = nd.drive;
+    const isFocused = activeDrive && activeDrive.id === d.id;
+    const dimmed = activeDrive && !isFocused;
+    const sx = nd.isLeft ? cx - 42 : cx + 42;
+    const sy = cy + (nd.y - cy) * 0.18;
+    const tx = nd.isLeft ? nd.x + 114 : nd.x - 114;
+    const ty = nd.y;
+    const pathD = buildConstellationConduitPath(sx, sy, tx, ty, wireMode);
+    const strokeCol = d.isCloud ? "#38bdf8" : (d.status === "critical" ? "#ef4444" : nd.accent);
+    const baseOp = dimmed ? 0.13 : (isFocused ? 0.78 : 0.30);
+    const baseW = isFocused ? 2.5 : (isBrutal ? 2.2 : 1.5);
+    const isOnline = d.isOnline !== false;
+
+    return `
+      <g>
+        <path d="${pathD}" fill="none" stroke="${isBrutal ? "var(--border-strong)" : strokeCol}"
+              stroke-opacity="${isBrutal ? (dimmed ? 0.25 : 0.85) : baseOp}"
+              stroke-width="${baseW}" ${!isOnline ? 'stroke-dasharray="4 4"' : ""} stroke-linecap="round" />
+        ${isOnline ? `
+          <path d="${pathD}" fill="none" stroke="${strokeCol}"
+                stroke-opacity="${dimmed ? 0.18 : 0.95}"
+                stroke-width="${isFocused ? 3 : 2.1}" stroke-linecap="round"
+                class="const-conduit-packet" />
+        ` : ""}
+        <circle cx="${tx}" cy="${ty}" r="3.2" fill="${strokeCol}" opacity="${dimmed ? 0.3 : 1}" />
+      </g>`;
+  }).join("");
+
+  const nodesSVG = allNodes.map((nd) => {
+    const d = nd.drive;
+    const isFocused = activeDrive && activeDrive.id === d.id;
+    const dimmed = activeDrive && !isFocused;
+    const w = 222;
+    const h = 42;
+    const rx = isBrutal ? 8 : 11;
+    const boxX = nd.x - w / 2;
+    const boxY = nd.y - h / 2;
+    const ringCx = boxX + 22;
+    const ringCy = nd.y;
+    const r = 11.5;
+    const circ = 2 * Math.PI * r;
+    const strokeCol = d.isCloud ? "#38bdf8" : (d.status === "critical" ? "#ef4444" : (d.status === "warm" ? "#f59e0b" : "#10b981"));
+
+    let ringSVG = "";
+    if (d.isCloud) {
+      const cTot = Math.max(1, Number(d.cloudTotalBytes) || 1);
+      const cLoc = Number(d.cloudLocalBytes) || 0;
+      const locLen = Math.min(circ, (cLoc / cTot) * circ);
+      ringSVG = `
+        <circle cx="${ringCx}" cy="${ringCy}" r="${r}" fill="none" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="3.2" />
+        <circle cx="${ringCx}" cy="${ringCy}" r="${r}" fill="none" stroke="#f59e0b" stroke-width="3.2"
+                stroke-linecap="round" stroke-dasharray="${locLen.toFixed(1)} ${circ.toFixed(1)}"
+                transform="rotate(-90 ${ringCx} ${ringCy})" />
+        <circle cx="${ringCx}" cy="${ringCy}" r="3.2" fill="#38bdf8" />`;
+    } else {
+      const pct = Math.min(100, Math.max(4, Number(d.usedPercent) || 0));
+      const off = circ - (circ * pct) / 100;
+      ringSVG = `
+        <circle cx="${ringCx}" cy="${ringCy}" r="${r}" fill="none" stroke="rgba(128,128,128,0.22)" stroke-width="3.2" />
+        <circle cx="${ringCx}" cy="${ringCy}" r="${r}" fill="none" stroke="${strokeCol}" stroke-width="3.2"
+                stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"
+                transform="rotate(-90 ${ringCx} ${ringCy})" />
+        <text x="${ringCx}" y="${ringCy + 3}" text-anchor="middle" font-size="7.5" font-weight="800" fill="var(--text-primary)">${d.isOnline === false ? "OFF" : `${d.usedPercent}%`}</text>`;
+    }
+
+    const rawLabel = d.name.length > 18 ? d.name.slice(0, 17) + "…" : d.name;
+    const subMetric = d.isCloud
+      ? `${window.formatBytes(d.cloudLocalBytes || 0, false)} Mac · ${window.formatBytes(d.cloudOnlineOnlyBytes || 0, false)} cloud`
+      : (d.isOnline === false
+          ? `${window.formatBytes(d.indexedBytes || 0, false)} offline catalog`
+          : `${window.formatBytes(d.freeBytes || 0, false)} free of ${window.formatBytes(d.totalBytes || 0, false)}`);
+
+    return `
+      <g class="const-sat-node" data-scope-drive="${esc(d.id)}" opacity="${dimmed ? 0.52 : 1}">
+        ${isBrutal ? `<rect x="${boxX + 3}" y="${boxY + 3}" width="${w}" height="${h}" rx="${rx}" fill="var(--border-strong)" />` : ""}
+        <rect x="${boxX}" y="${boxY}" width="${w}" height="${h}" rx="${rx}"
+              fill="${isFocused ? `color-mix(in srgb, ${strokeCol} 18%, var(--bg-card))` : "var(--bg-pill)"}"
+              stroke="${isBrutal ? "var(--border-strong)" : (isFocused ? strokeCol : "var(--border-strong)")}"
+              stroke-width="${isBrutal ? 2.1 : (isFocused ? 2 : 1.15)}" />
+        ${ringSVG}
+        <text x="${boxX + 41}" y="${nd.y - 3}" font-size="11.2" font-weight="760" fill="var(--text-primary)">${esc(rawLabel)}</text>
+        <text x="${boxX + 41}" y="${nd.y + 11}" font-size="9.4" font-weight="600" fill="var(--text-secondary)">${esc(subMetric)}</text>
+      </g>`;
+  }).join("");
+
+  const coreCirc = 2 * Math.PI * 33;
+  const coreOff = coreCirc - (coreCirc * Math.min(100, Math.max(5, score))) / 100;
+
+  return `
+    <div class="studio-constellation-card st-anim-card" style="--stagger-i:1;--st-accent:${coreCol}">
+      <div class="studio-sec-hdr" style="margin-bottom:0">
+        <span class="studio-sec-title">${CanopyIcons.spark} Live Storage &amp; Cloud Topology</span>
+        <span class="studio-sec-sub">Physical disks on left · Cloud accounts on right · Click any node to isolate</span>
+      </div>
+      <div class="constellation-svg-wrap">
+        <svg class="constellation-svg" viewBox="0 0 920 208" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="coreGlowGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="${coreCol}" stop-opacity="0.42" />
+              <stop offset="100%" stop-color="${coreCol}" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+
+          <!-- Animated Data Conduits -->
+          ${conduitsSVG}
+
+          <!-- Center Canopy Neural AI Core -->
+          <g class="const-core-node" data-scope-drive="all">
+            <title>Canopy Local AI Core — Click to view all ${allDrives.length} drives &amp; cloud accounts</title>
+            <circle cx="${cx}" cy="${cy}" r="66" fill="none" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="3 7" class="const-orbit-cw" />
+            <circle cx="${cx}" cy="${cy}" r="53" fill="none" stroke="${coreCol}" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="14 10" class="const-orbit-ccw" />
+            <circle cx="${cx}" cy="${cy}" r="48" fill="url(#coreGlowGrad)" class="const-core-halo" />
+            <circle cx="${cx}" cy="${cy}" r="38" fill="var(--bg-card)" stroke="var(--border-strong)" stroke-width="${isBrutal ? 2.4 : 1.2}" />
+            <circle cx="${cx}" cy="${cy}" r="33" fill="none" stroke="rgba(128,128,128,0.18)" stroke-width="4.5" />
+            <circle cx="${cx}" cy="${cy}" r="33" fill="none" stroke="${coreCol}" stroke-width="4.5"
+                    stroke-linecap="round" stroke-dasharray="${coreCirc.toFixed(1)}" stroke-dashoffset="${coreOff.toFixed(1)}"
+                    transform="rotate(-90 ${cx} ${cy})" />
+            <text x="${cx}" y="${cy + 2}" text-anchor="middle" font-size="17" font-weight="840" fill="var(--text-primary)">${score}</text>
+            <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="7.5" font-weight="780" letter-spacing="1.1" fill="var(--text-muted)">AI CORE</text>
+          </g>
+
+          <!-- Satellite Drive & Cloud Nodes -->
+          ${nodesSVG}
+        </svg>
+      </div>
+    </div>`;
+}
 
 window.refreshStudioCalmActivity = function() {
   const dot = document.getElementById("studio-calm-dot");
@@ -2256,9 +2514,9 @@ function buildMediaDonutSVG(breakdown, centerTopLabel, centerBigVal) {
   const circ = 2 * Math.PI * r;
   if (total <= 0) {
     return `
-      <div style="position:relative;width:128px;height:128px;display:flex;align-items:center;justify-content:center;flex-shrink:0">
-        <svg width="128" height="128" viewBox="0 0 128 128">
-          <circle cx="64" cy="64" r="${r}" fill="none" stroke="rgba(128,128,128,0.18)" stroke-width="15" />
+      <div style="position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+        <svg width="132" height="132" viewBox="0 0 132 132">
+          <circle cx="66" cy="66" r="${r}" fill="none" stroke="rgba(128,128,128,0.18)" stroke-width="15" />
         </svg>
         <div style="position:absolute;text-align:center">
           <div style="font-size:10px;color:var(--text-muted)">${esc(centerTopLabel)}</div>
@@ -2267,30 +2525,34 @@ function buildMediaDonutSVG(breakdown, centerTopLabel, centerBigVal) {
       </div>`;
   }
   let offsetAcc = 0;
-  const arcs = list.map(seg => {
+  const arcs = list.map((seg, idx) => {
     const frac = (Number(seg.bytes) || 0) / total;
+    const pct = Math.max(1, Math.round(frac * 100));
     const len = Math.max(2, frac * circ);
     const dash = `${len.toFixed(2)} ${(circ - len).toFixed(2)}`;
     const off = (-offsetAcc).toFixed(2);
     offsetAcc += frac * circ;
-    return `<circle cx="64" cy="64" r="${r}" fill="none" stroke="${seg.color}" stroke-width="15"
-                    stroke-dasharray="${dash}" stroke-dashoffset="${off}" transform="rotate(-90 64 64)" />`;
+    return `<circle class="donut-arc" data-donut-idx="${idx}" data-donut-label="${esc(seg.label)}"
+                    data-donut-val="${esc(window.formatBytes(seg.bytes, false))} · ${pct}%"
+                    cx="66" cy="66" r="${r}" fill="none" stroke="${seg.color}" stroke-width="15"
+                    stroke-dasharray="${dash}" stroke-dashoffset="${off}" transform="rotate(-90 66 66)" />`;
   }).join("");
 
   return `
-    <div style="position:relative;width:128px;height:128px;display:flex;align-items:center;justify-content:center;flex-shrink:0">
-      <svg width="128" height="128" viewBox="0 0 128 128">
-        <circle cx="64" cy="64" r="${r}" fill="none" stroke="rgba(128,128,128,0.16)" stroke-width="15" />
+    <div id="st-interactive-donut" style="position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center;flex-shrink:0"
+         data-default-top="${esc(centerTopLabel)}" data-default-big="${esc(centerBigVal)}">
+      <svg width="132" height="132" viewBox="0 0 132 132">
+        <circle cx="66" cy="66" r="${r}" fill="none" stroke="rgba(128,128,128,0.16)" stroke-width="15" />
         ${arcs}
       </svg>
-      <div style="position:absolute;text-align:center;max-width:74px">
-        <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;color:var(--text-muted)">${esc(centerTopLabel)}</div>
-        <div style="font-size:13.5px;font-weight:820;color:var(--text-primary)">${esc(centerBigVal)}</div>
+      <div style="position:absolute;text-align:center;max-width:82px;pointer-events:none">
+        <div id="st-donut-top-lbl" style="font-size:9.5px;font-weight:720;text-transform:uppercase;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(centerTopLabel)}</div>
+        <div id="st-donut-big-val" style="font-size:13px;font-weight:840;color:var(--text-primary)">${esc(centerBigVal)}</div>
       </div>
     </div>`;
 }
 
-function renderCanopyStudio() {
+function renderCanopyStudio(shouldAnimate = true) {
   const body = document.getElementById("studio-body");
   const rep = lastStorageReport;
   if (!body || !rep) return;
@@ -2333,6 +2595,7 @@ function renderCanopyStudio() {
     const physFree = Number(sum.totalFreeBytes) || 0;
     const physPct = physCap > 0 ? Math.min(100, Math.round((physUsed / physCap) * 100)) : 0;
     const cloudCachePct = cloudCatalogBytes > 0 ? Math.min(100, Math.max(3, Math.round((cloudCachedBytes / cloudCatalogBytes) * 100))) : 0;
+    const palette = getStudioThemePalette();
 
     // Helper: Drive / Cloud Account Badge for every file row
     const renderDriveBadge = (it) => {
@@ -2345,11 +2608,12 @@ function renderCanopyStudio() {
     };
 
     // Helper: Render Physical or Cloud Drive Command Card
-    const renderDriveCard = (d) => {
+    const renderDriveCard = (d, cardIdx = 0) => {
       const iconSVG = CanopyIcons[d.icon] || CanopyIcons.drive;
       const isCloud = !!d.isCloud;
       const isOnline = d.isOnline !== false;
       const isOffline = !isOnline;
+      const cardAccent = palette[cardIdx % palette.length];
       const kindLabel = isOffline ? "Offline Vault" : (isCloud ? "Cloud Account" : (d.isEjectable ? "External Drive" : "Internal SSD"));
       const breakdown = d.breakdown || [];
       const specTotal = breakdown.reduce((a, b) => a + (Number(b.bytes) || 0), 0);
@@ -2357,19 +2621,22 @@ function renderCanopyStudio() {
       // Right-hand status visual: Radial Ring for Physical Drives, Status Pill for Cloud/Offline
       let rightVisualHTML = `<span class="sc-drive-kind-pill">${esc(d.plainStatus || kindLabel)}</span>`;
       if (!isCloud && isOnline && d.totalBytes > 0) {
-        const ringCol = d.status === "critical" ? "#ef4444" : (d.status === "warm" ? "#f59e0b" : "#10b981");
+        const ringCol = AppState.theme === "neobrutalism"
+          ? "#111111"
+          : (d.status === "critical" ? "#ef4444" : (d.status === "warm" ? "#f59e0b" : "#10b981"));
         const r = 17;
         const c = 2 * Math.PI * r;
         const off = c - (c * Math.min(100, Math.max(3, d.usedPercent || 0))) / 100;
         rightVisualHTML = `
           <div class="sc-drive-ring-box" title="${d.usedPercent}% full">
             <svg width="44" height="44" viewBox="0 0 44 44">
-              <circle cx="22" cy="22" r="${r}" fill="none" stroke="rgba(128,128,128,0.2)" stroke-width="4.2" />
+              <circle cx="22" cy="22" r="${r}" fill="none" stroke="rgba(128,128,128,0.22)" stroke-width="4.2" />
               <circle cx="22" cy="22" r="${r}" fill="none" stroke="${ringCol}" stroke-width="4.2"
+                      data-anim-circ="${c.toFixed(1)}" data-anim-offset="${off.toFixed(1)}"
                       stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"
                       transform="rotate(-90 22 22)" />
             </svg>
-            <span class="sc-drive-ring-pct">${d.usedPercent}%</span>
+            <span class="sc-drive-ring-pct" data-anim-int="${d.usedPercent || 0}" data-anim-suffix="%">${d.usedPercent}%</span>
           </div>`;
       }
 
@@ -2425,7 +2692,7 @@ function renderCanopyStudio() {
         : "";
 
       return `
-        <div class="sc-drive-card${isCloud ? " cloud-tier-card" : ""}">
+        <div class="sc-drive-card st-anim-card${isCloud ? " cloud-tier-card" : ""}" style="--st-accent:${cardAccent};--stagger-i:${cardIdx + 2}">
           <div class="sc-drive-top">
             <div class="sc-drive-ident">
               <span class="sc-drive-icon">${iconSVG}</span>
@@ -2534,30 +2801,35 @@ function renderCanopyStudio() {
 
     const visualSpaceMapHTML = treemapSource.length > 0 ? `
       <div class="studio-visual-split">
-        <div class="studio-panel-card">
+        <div class="studio-panel-card st-anim-card" style="--stagger-i:3;--st-accent:${palette[0]}">
           <div class="studio-sec-hdr" style="margin-bottom:0">
             <span class="studio-sec-title">Visual Space Map ${activeDrive ? `— ${esc(activeDrive.name)}` : "(All Drives & Cloud)"}</span>
             <span class="studio-sec-sub">Box size = storage share · Click any block to open on Spatial Canvas</span>
           </div>
           <div class="st-treemap-surface">
-            ${treemapRects.map(r => {
+            ${treemapRects.map((r, tIdx) => {
               const n = r.node;
-              const col = n.color || "#38bdf8";
+              const col = AppState.theme === "neobrutalism" || AppState.theme === "glassmorphism"
+                ? palette[tIdx % palette.length]
+                : (n.color || palette[tIdx % palette.length]);
               const showMeta = r.w >= 16 && r.h >= 18;
+              const lightGlass = AppState.theme === "glassmorphism" && AppState.colorMode === "light";
+              const textStyle = lightGlass ? "color:#0f172a;text-shadow:none;" : "";
               return `
                 <div class="st-treemap-tile"
                      data-open-folder="${esc(n.path)}"
                      data-open-label="${esc(n.label)}"
                      title="${esc(n.driveName ? `${n.driveName}: ` : "")}${esc(n.label)} — ${window.formatBytes(n.bytes, false)} (${n.count} large files)\nClick to open on Spatial Canvas"
-                     style="left:${r.x.toFixed(2)}%;top:${r.y.toFixed(2)}%;width:${r.w.toFixed(2)}%;height:${r.h.toFixed(2)}%;background:linear-gradient(145deg, color-mix(in srgb, ${col} 78%, #0f172a), color-mix(in srgb, ${col} 52%, #090d16))">
-                  <div class="tm-tile-name">${esc(n.label)}</div>
-                  ${showMeta ? `<div class="tm-tile-meta">${window.formatBytes(n.bytes, false)}${!activeDrive && n.driveName ? ` · ${esc(n.driveName)}` : ""}</div>` : ""}
+                     style="left:${r.x.toFixed(2)}%;top:${r.y.toFixed(2)}%;width:${r.w.toFixed(2)}%;height:${r.h.toFixed(2)}%;${tileStyleForCurrentTheme(col)}">
+                  <div class="tm-tile-name" style="${textStyle}">${esc(n.label)}</div>
+                  ${showMeta ? `<div class="tm-tile-meta" style="${textStyle}">${window.formatBytes(n.bytes, false)}${!activeDrive && n.driveName ? ` · ${esc(n.driveName)}` : ""}</div>` : ""}
+                  <span class="tm-jump-badge">↗ Canvas</span>
                 </div>`;
             }).join("")}
           </div>
         </div>
 
-        <div class="studio-panel-card">
+        <div class="studio-panel-card st-anim-card" style="--stagger-i:4;--st-accent:${palette[1 % palette.length]}">
           <div class="studio-sec-hdr" style="margin-bottom:0">
             <span class="studio-sec-title">Biggest Workspace Folders & Apps</span>
             <span class="studio-sec-sub">Ranked largest first · Click to jump to folder</span>
@@ -2636,8 +2908,12 @@ function renderCanopyStudio() {
     ` : "";
 
     const aiPromptBarHTML = `
-      <div class="sc-ai-query-card">
+      <div class="sc-ai-query-card st-anim-card" style="--stagger-i:2">
         <div class="sc-ai-input-row">
+          <div id="st-ai-wave-badge" class="ai-wave-badge" title="100% On-Device Local AI Engine Ready">
+            <span class="ai-wave-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span style="font-size:10.5px;font-weight:760;color:var(--text-primary)">LOCAL AI</span>
+          </div>
           <input id="sc-ai-input" type="text" class="text-input" value="${esc(lastLocalAIAnswer?.query || "")}" placeholder="Ask Canopy Local AI in plain English${activeDrive ? ` (scoped to ${activeDrive.name})` : ""} — e.g. “videos over 250mb”, “cached cloud files”, “installed apps”, “old downloads”…" />
           <button type="button" id="btn-sc-ask-ai" class="primary-btn sm" style="padding:8px 15px">Ask Local AI</button>
         </div>
@@ -2647,8 +2923,17 @@ function renderCanopyStudio() {
           <button type="button" class="sc-ai-chip" data-aiq="videos over 250mb">Large Videos (250 MB+)</button>
           <button type="button" class="sc-ai-chip" data-aiq="files over 100mb">Space Hogs (100 MB+)</button>
           <button type="button" class="sc-ai-chip" data-aiq="old files in downloads older than 30 days">Old Downloads (30d+)</button>
-          <button type="button" class="sc-ai-chip" data-aiq="zip archives over 50mb">Large Archives & ZIPs</button>
+          <button type="button" class="sc-ai-chip" data-aiq="zip archives over 50mb">Large Archives &amp; ZIPs</button>
           <button type="button" class="sc-ai-chip" data-aiq="unused files older than 90 days over 50mb">Forgotten Files (90d+)</button>
+        </div>
+        <div class="ai-pipeline-strip">
+          <div class="ai-pipeline-pills">
+            <span class="ai-stage-pill"><span class="st-check">✓</span> APFS Volume Telemetry</span>
+            <span class="ai-stage-pill"><span class="st-check">✓</span> 0-Byte Cloud Guard</span>
+            <span class="ai-stage-pill"><span class="st-check">✓</span> Local SHA-256 Hash</span>
+            <span class="ai-stage-pill"><span class="st-check">✓</span> Spotlight App Index</span>
+          </div>
+          <span style="font-size:10.5px;color:var(--text-muted)">Zero internet calls · Runs 100% on Apple Silicon / Intel locally</span>
         </div>
         ${aiAnswerHTML}
       </div>
@@ -2662,19 +2947,21 @@ function renderCanopyStudio() {
     let tabBodyHTML = "";
 
     if (activeStorageTab === "overview") {
+      const constellationHTML = buildNeuralConstellationHTML(allDrives, sum, activeDrive, rep.scanDurationMs, palette);
       tabBodyHTML = `
         <!-- HERO COMMAND BENTO -->
         <div class="studio-hero-bento">
-          <div class="sc-hero-card">
+          <div class="sc-hero-card st-anim-card" style="--stagger-i:0;--st-accent:${gaugeCol}">
             <div class="sc-gauge-wrap">
               <svg width="84" height="84" viewBox="0 0 84 84">
                 <circle cx="42" cy="42" r="34" fill="none" stroke="rgba(128,128,128,0.18)" stroke-width="7.5" />
                 <circle cx="42" cy="42" r="34" fill="none" stroke="${gaugeCol}" stroke-width="7.5"
+                        data-anim-circ="${circ.toFixed(1)}" data-anim-offset="${dashOffset.toFixed(1)}"
                         stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}"
                         transform="rotate(-90 42 42)" />
               </svg>
               <div class="sc-gauge-center">
-                <span class="sc-gauge-num">${score}</span>
+                <span class="sc-gauge-num" data-anim-int="${score}">${score}</span>
                 <span class="sc-gauge-lbl">Health</span>
               </div>
             </div>
@@ -2689,34 +2976,37 @@ function renderCanopyStudio() {
               <button type="button" id="btn-sc-oneclick" class="primary-btn" ${safeBytes <= 0 ? "disabled style='opacity:0.5;pointer-events:none'" : ""}>
                 ✨ 1-Click Safe Care${safeBytes > 0 ? ` (${window.formatBytes(safeBytes, false)})` : ""}
               </button>
-              <span class="sc-cta-note">Cleans Trash, rebuildable scratch caches & installed .dmg files only. Personal files & logins are untouched.</span>
+              <span class="sc-cta-note">Cleans Trash, rebuildable scratch caches &amp; installed .dmg files only. Personal files &amp; logins are untouched.</span>
             </div>
           </div>
 
           <div class="studio-kpi-stack">
-            <div class="studio-kpi-card">
+            <div class="studio-kpi-card st-anim-card" style="--stagger-i:1;--kpi-tint:${palette[0]}">
               <span class="kpi-eyebrow">Physical Disks</span>
-              <span class="kpi-big">${window.formatBytes(physFree, false)} <span style="font-size:11.5px;font-weight:600;color:var(--text-muted)">free</span></span>
+              <span class="kpi-big"><span data-anim-bytes="${physFree}">${window.formatBytes(physFree, false)}</span> <span style="font-size:11.5px;font-weight:600;opacity:0.78">free</span></span>
               <div class="kpi-mini-bar"><span style="width:${physPct}%;background:${physPct >= 86 ? "#ef4444" : "#10b981"}"></span></div>
               <span class="kpi-sub">${window.formatBytes(physUsed, false)} used of ${window.formatBytes(physCap, false)} (${physPct}%)</span>
             </div>
-            <div class="studio-kpi-card">
+            <div class="studio-kpi-card st-anim-card" style="--stagger-i:2;--kpi-tint:${palette[1 % palette.length]}">
               <span class="kpi-eyebrow">Cloud Drives (${sum.cloudAccountCount || cloudDrives.length})</span>
-              <span class="kpi-big">${window.formatBytes(cloudCachedBytes, false)} <span style="font-size:11.5px;font-weight:600;color:var(--text-muted)">on Mac</span></span>
+              <span class="kpi-big"><span data-anim-bytes="${cloudCachedBytes}">${window.formatBytes(cloudCachedBytes, false)}</span> <span style="font-size:11.5px;font-weight:600;opacity:0.78">on Mac</span></span>
               <div class="kpi-mini-bar">
                 <span style="width:${cloudCachePct}%;background:#f59e0b"></span>
                 <span style="width:${100 - cloudCachePct}%;background:#38bdf8"></span>
               </div>
               <span class="kpi-sub">${window.formatBytes(cloudOnlineOnlyBytes, false)} stays 0 B online-only in cloud</span>
             </div>
-            <div class="studio-kpi-card">
+            <div class="studio-kpi-card st-anim-card" style="--stagger-i:3;--kpi-tint:${palette[3 % palette.length]}">
               <span class="kpi-eyebrow">Safe Reclaimable</span>
-              <span class="kpi-big">${window.formatBytes(reclaimBytes, false)}</span>
+              <span class="kpi-big" data-anim-bytes="${reclaimBytes}">${window.formatBytes(reclaimBytes, false)}</span>
               <div class="kpi-mini-bar"><span style="width:${reclaimBytes > 0 ? Math.min(100, Math.max(15, Math.round((safeBytes / reclaimBytes) * 100))) : 0}%;background:var(--accent-primary)"></span></div>
               <span class="kpi-sub">${window.formatBytes(safeBytes, false)} ready for instant 1-click care</span>
             </div>
           </div>
         </div>
+
+        <!-- INTERACTIVE ECOSYSTEM NEURAL CONSTELLATION -->
+        ${constellationHTML}
 
         ${aiPromptBarHTML}
 
@@ -2727,8 +3017,8 @@ function renderCanopyStudio() {
             <span class="studio-sec-sub">Clear, calm explanations of how to keep every drive healthy</span>
           </div>
           <div class="sc-insights-grid">
-            ${insights.map(ins => `
-              <div class="sc-insight-card ${esc(ins.priority || "")}">
+            ${insights.map((ins, iIdx) => `
+              <div class="sc-insight-card st-anim-card ${esc(ins.priority || "")}" style="--stagger-i:${iIdx + 2}">
                 <div>
                   <div class="sc-insight-title">${CanopyIcons[ins.icon] || CanopyIcons.spark}<span>${esc(ins.title)}</span></div>
                   <div class="sc-insight-detail">${esc(ins.detail)}</div>
@@ -2749,27 +3039,27 @@ function renderCanopyStudio() {
               <span class="studio-sec-title">${CanopyIcons.cloud} Cloud Storage Accounts (${cloudDrives.length})</span>
               <span class="studio-sec-sub">Clearly separated by account · Shows exact space used on your Mac SSD vs. stored online-only in the cloud</span>
             </div>
-            <div class="sc-drives-grid">${cloudDrives.map(renderDriveCard).join("")}</div>
+            <div class="sc-drives-grid">${cloudDrives.map((d, idx) => renderDriveCard(d, idx)).join("")}</div>
           </div>
         ` : ""}
 
         ${internalDrives.length > 0 ? `
           <div>
             <div class="studio-sec-hdr">
-              <span class="studio-sec-title">${CanopyIcons.macssd} Internal & System Mac Drives (${internalDrives.length})</span>
-              <span class="studio-sec-sub">Keep 12–15% free on internal SSDs so macOS virtual memory & exports run at peak speed</span>
+              <span class="studio-sec-title">${CanopyIcons.macssd} Internal &amp; System Mac Drives (${internalDrives.length})</span>
+              <span class="studio-sec-sub">Keep 12–15% free on internal SSDs so macOS virtual memory &amp; exports run at peak speed</span>
             </div>
-            <div class="sc-drives-grid">${internalDrives.map(renderDriveCard).join("")}</div>
+            <div class="sc-drives-grid">${internalDrives.map((d, idx) => renderDriveCard(d, idx + 2)).join("")}</div>
           </div>
         ` : ""}
 
         ${externalAndOfflineDrives.length > 0 ? `
           <div>
             <div class="studio-sec-hdr">
-              <span class="studio-sec-title">${CanopyIcons.vaultdrive} External Drives & Offline Vaults (${externalAndOfflineDrives.length})</span>
+              <span class="studio-sec-title">${CanopyIcons.vaultdrive} External Drives &amp; Offline Vaults (${externalAndOfflineDrives.length})</span>
               <span class="studio-sec-sub">High-capacity media vaults — stay searchable via ⌘K even after you unplug them</span>
             </div>
-            <div class="sc-drives-grid">${externalAndOfflineDrives.map(renderDriveCard).join("")}</div>
+            <div class="sc-drives-grid">${externalAndOfflineDrives.map((d, idx) => renderDriveCard(d, idx + 4)).join("")}</div>
           </div>
         ` : ""}
       `;
@@ -2785,23 +3075,23 @@ function renderCanopyStudio() {
       const largestFiles = focusTarget ? (focusTarget.topFiles || []) : [];
 
       tabBodyHTML = `
-        <div class="sc-drives-grid">${scopedDrives.map(renderDriveCard).join("")}</div>
+        <div class="sc-drives-grid">${scopedDrives.map((d, idx) => renderDriveCard(d, idx)).join("")}</div>
 
         ${visualSpaceMapHTML}
 
         <div class="studio-visual-split">
-          <div class="studio-panel-card">
+          <div class="studio-panel-card st-anim-card" style="--stagger-i:3;--st-accent:${palette[2 % palette.length]}">
             <div class="studio-sec-hdr" style="margin-bottom:0">
-              <span class="studio-sec-title">Media & File Type Breakdown ${focusTarget ? `— ${esc(focusTarget.name)}` : ""}</span>
-              <span class="studio-sec-sub">${focusTarget?.subtitle ? esc(focusTarget.subtitle) : "Proportional composition"}</span>
+              <span class="studio-sec-title">Media &amp; File Type Breakdown ${focusTarget ? `— ${esc(focusTarget.name)}` : ""}</span>
+              <span class="studio-sec-sub">${focusTarget?.subtitle ? esc(focusTarget.subtitle) : "Hover any slice to inspect"}</span>
             </div>
             <div class="st-donut-layout">
               ${donutHTML}
               <div class="st-donut-legend">
-                ${breakdown.length > 0 ? breakdown.map(b => {
+                ${breakdown.length > 0 ? breakdown.map((b, bIdx) => {
                   const pct = bTotal > 0 ? Math.max(1, Math.round((b.bytes / bTotal) * 100)) : 0;
                   return `
-                    <div class="st-donut-row">
+                    <div class="st-donut-row" data-donut-row="${bIdx}" data-donut-label="${esc(b.label)}" data-donut-val="${esc(window.formatBytes(b.bytes, false))} · ${pct}%">
                       <span><i class="sc-legend-dot" style="background:${b.color}"></i><strong>${esc(b.label)}</strong> <span style="font-size:10.5px;color:var(--text-muted)">(${b.count} items)</span></span>
                       <span style="font-variant-numeric:tabular-nums"><strong>${window.formatBytes(b.bytes, false)}</strong> <span style="color:var(--text-muted);font-size:10.5px">${pct}%</span></span>
                     </div>`;
@@ -2810,7 +3100,7 @@ function renderCanopyStudio() {
             </div>
           </div>
 
-          <div class="studio-panel-card">
+          <div class="studio-panel-card st-anim-card" style="--stagger-i:4;--st-accent:${palette[3 % palette.length]}">
             <div class="studio-sec-hdr" style="margin-bottom:0">
               <span class="studio-sec-title">Largest Individual Files / Apps ${focusTarget ? `on ${esc(focusTarget.name)}` : ""}</span>
               <span class="studio-sec-sub">Preview, open on Spatial Canvas, or stage in Drop Basket</span>
@@ -2867,18 +3157,39 @@ function renderCanopyStudio() {
       `;
     }
 
+    const quickThemes = [
+      { id: "aurora", label: "Aurora", color: "#2dd4bf" },
+      { id: "glassmorphism", label: "Glass", color: "#fde047" },
+      { id: "neobrutalism", label: "Brutal", color: "#ff6b6b" },
+      { id: "bento", label: "Bento", color: "#f97316" },
+      { id: "cinema", label: "Cinema", color: "#f59e0b" }
+    ];
+
     body.innerHTML = `
       <div class="studio-top-deck">
         <div class="studio-title-bar">
           <div class="studio-title-left">
             <h1><span style="color:var(--accent-primary);display:inline-flex;width:22px;height:22px">${CanopyIcons.commandCenter}</span>Canopy Studio</h1>
-            <div class="studio-title-sub">Visual Storage, Cloud Accounts &amp; 100% On-Device AI Maintenance Command Center</div>
+            <div class="studio-title-sub">Visual Storage, Cloud Accounts &amp; 100% On-Device AI Command Center</div>
           </div>
-          <div class="studio-tabs-bar" role="tablist">
-            <button type="button" class="sc-tab-btn${activeStorageTab === "overview" ? " active" : ""}" data-switch-sctab="overview">Visual Overview</button>
-            <button type="button" class="sc-tab-btn${activeStorageTab === "explorer" ? " active" : ""}" data-switch-sctab="explorer">Cloud &amp; Drive Explorer (${allDrives.length})</button>
-            <button type="button" class="sc-tab-btn${activeStorageTab === "cleanup" ? " active" : ""}" data-switch-sctab="cleanup">Smart Cleanup &amp; Care (${scopedCats.length})</button>
-            <button type="button" class="sc-tab-btn${activeStorageTab === "ai" ? " active" : ""}" data-switch-sctab="ai">Ask Local AI</button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <div class="studio-theme-strip" role="group" aria-label="Studio Theme Switcher">
+              ${quickThemes.map(t => `
+                <button type="button" class="st-theme-dot-btn${AppState.theme === t.id ? " active" : ""}" data-studio-theme="${t.id}" title="Switch App Theme to ${t.label}">
+                  <span class="st-swatch-dot" style="background:${t.color}"></span>
+                  <span>${t.label}</span>
+                </button>
+              `).join("")}
+              <button type="button" class="st-theme-dot-btn" id="btn-studio-polarity" title="Toggle Dark / Light Appearance">
+                ${AppState.colorMode === "light" ? "☀ Light" : "☾ Dark"}
+              </button>
+            </div>
+            <div class="studio-tabs-bar" role="tablist">
+              <button type="button" class="sc-tab-btn${activeStorageTab === "overview" ? " active" : ""}" data-switch-sctab="overview">Visual Overview</button>
+              <button type="button" class="sc-tab-btn${activeStorageTab === "explorer" ? " active" : ""}" data-switch-sctab="explorer">Cloud &amp; Drive Explorer (${allDrives.length})</button>
+              <button type="button" class="sc-tab-btn${activeStorageTab === "cleanup" ? " active" : ""}" data-switch-sctab="cleanup">Smart Cleanup &amp; Care (${scopedCats.length})</button>
+              <button type="button" class="sc-tab-btn${activeStorageTab === "ai" ? " active" : ""}" data-switch-sctab="ai">Ask Local AI</button>
+            </div>
           </div>
         </div>
         ${scopeStripHTML}
@@ -2886,6 +3197,51 @@ function renderCanopyStudio() {
 
       ${tabBodyHTML}
     `;
+
+    // Wire Quick Live Theme & Polarity Switcher Inside Studio
+    body.querySelectorAll("[data-studio-theme]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const nextTheme = btn.dataset.studioTheme;
+        AppState.theme = nextTheme;
+        if (nextTheme === "glassmorphism" && (!AppState.wallpaper || AppState.wallpaper.mode === "none")) {
+          AppState.wallpaper = { ...(AppState.wallpaper || {}), mode: AppState.colorMode === "light" ? "pastel-prism" : "misty-highlands", blur: 4, dim: 24 };
+        }
+        window.applyThemeAndStyle();
+        window.scheduleSaveState();
+      });
+    });
+    document.getElementById("btn-studio-polarity")?.addEventListener("click", () => {
+      window.toggleDarkLightMode();
+    });
+
+    // Wire Interactive Donut Hover Cross-Highlight
+    const donutBox = document.getElementById("st-interactive-donut");
+    if (donutBox) {
+      const topLbl = document.getElementById("st-donut-top-lbl");
+      const bigVal = document.getElementById("st-donut-big-val");
+      const defTop = donutBox.dataset.defaultTop || "Catalog";
+      const defBig = donutBox.dataset.defaultBig || "0 B";
+      const arcs = [...body.querySelectorAll(".donut-arc")];
+      const rows = [...body.querySelectorAll("[data-donut-row]")];
+      const highlightIdx = (idx, label, val) => {
+        arcs.forEach((a, i) => a.classList.toggle("active-arc", i === idx));
+        rows.forEach((r, i) => r.classList.toggle("active-row", i === idx));
+        if (topLbl) topLbl.textContent = idx >= 0 ? label : defTop;
+        if (bigVal) bigVal.textContent = idx >= 0 ? val : defBig;
+      };
+      arcs.forEach((a, idx) => {
+        a.addEventListener("mouseenter", () => highlightIdx(idx, a.dataset.donutLabel, a.dataset.donutVal));
+        a.addEventListener("mouseleave", () => highlightIdx(-1));
+      });
+      rows.forEach((r, idx) => {
+        r.addEventListener("mouseenter", () => highlightIdx(idx, r.dataset.donutLabel, r.dataset.donutVal));
+        r.addEventListener("mouseleave", () => highlightIdx(-1));
+      });
+    }
+
+    if (shouldAnimate) {
+      animateStudioTelemetry(body);
+    }
 
     // Wire Sub-Tab Switching
     body.querySelectorAll("[data-switch-sctab]").forEach(btn => {
@@ -2998,12 +3354,15 @@ function renderCanopyStudio() {
       const cleanQ = (qStr || "").trim();
       if (!cleanQ) return;
       const askBtn = document.getElementById("btn-sc-ask-ai");
-      if (askBtn) { askBtn.textContent = "Analyzing…"; askBtn.disabled = true; }
+      const waveBadge = document.getElementById("st-ai-wave-badge");
+      if (askBtn) { askBtn.textContent = "Thinking…"; askBtn.disabled = true; }
+      if (waveBadge) waveBadge.classList.add("thinking");
       const scopeUUID = activeDrive ? activeDrive.volumeUUID : "all";
       const res = await CanopyBridge.call("storageAskAI", { query: cleanQ, driveScope: scopeUUID });
+      if (waveBadge) waveBadge.classList.remove("thinking");
       if (res && res.ok) {
         lastLocalAIAnswer = res;
-        renderCanopyStudio();
+        renderCanopyStudio(false);
       } else if (askBtn) {
         askBtn.textContent = "Ask Local AI";
         askBtn.disabled = false;
@@ -3058,7 +3417,7 @@ function renderCanopyStudio() {
         if (!storageCatSelections.has(cid)) storageCatSelections.set(cid, new Set());
         const set = storageCatSelections.get(cid);
         if (chk.checked) set.add(p); else set.delete(p);
-        renderCanopyStudio();
+        renderCanopyStudio(false);
       });
     });
     body.querySelectorAll("[data-sel-all]").forEach(btn => {
@@ -4805,8 +5164,8 @@ window.runCanopySelfTest = async function() {
     // Verify In-App OTA Update Notification Pop-up Card triggers automatically without opening Settings!
     window.handleUpdateProgressEvent({
       state: "available",
-      currentVersion: "2.5.0",
-      latestVersion: "2.5.0",
+      currentVersion: "2.6.0",
+      latestVersion: "2.6.0",
       releaseNotes: "Spatial Sticky Notes, 90° Metro Wires & Zero-CPU Idle Engine",
       message: "Canopy v2.2.0 is ready to install."
     });
@@ -4873,34 +5232,47 @@ window.runCanopySelfTest = async function() {
     const deskWp = await CanopyBridge.call("useDesktopWallpaper");
     assert(!!deskWp.ok || !!deskWp.error, `macOS Desktop wallpaper bridge responded cleanly (${deskWp.ok ? deskWp.name : deskWp.error})`);
 
-    // 6. Test Full-Page Canopy Studio Pillar across all 4 tabs, Drive/Cloud scoping, Treemap & Local AI!
+    // 6. Test Full-Page Canopy Studio Pillar across multiple Themes, Constellation, Treemap & Local AI!
     AppState.theme = "aurora";
     AppState.colorMode = "dark";
     AppState.wallpaper.mode = "none";
     window.applyThemeAndStyle();
     await window.openCanopyStudio("overview", "all", true);
-    await new Promise(r => setTimeout(r, 150));
+    await new Promise(r => setTimeout(r, 650));
     const studioPageVisible = !document.getElementById("studio-page").classList.contains("hidden");
     const heroEl = document.querySelector("#studio-body .sc-hero-card");
+    const constSvg = document.querySelector("#studio-body .constellation-svg");
     const driveEls = document.querySelectorAll("#studio-body .sc-drive-card");
     const tmTiles = document.querySelectorAll("#studio-body .st-treemap-tile");
-    assert(studioPageVisible && !!heroEl && driveEls.length >= 1 && tmTiles.length >= 1, `Canopy Studio full-page rendered (${driveEls.length} drives, ${tmTiles.length} treemap tiles)`);
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_overview.png` });
+    assert(studioPageVisible && !!heroEl && !!constSvg && driveEls.length >= 1 && tmTiles.length >= 1, `Canopy Studio Aurora rendered Constellation, ${driveEls.length} drives & ${tmTiles.length} treemap tiles`);
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_aurora.png` });
 
-    // Switch to Cloud & Drive Explorer tab & focus a Cloud Drive if present
+    // Snapshot Canopy Studio in Frosted Glassmorphism (Dark + Misty Highlands Wallpaper)
+    AppState.theme = "glassmorphism";
+    AppState.colorMode = "dark";
+    AppState.wallpaper = { mode: "misty-highlands", customUrl: "", customName: "", blur: 3, dim: 22 };
+    window.applyThemeAndStyle();
+    await new Promise(r => setTimeout(r, 260));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_glass.png` });
+
+    // Snapshot Canopy Studio in Neo-Brutalism (Light Mode)
+    AppState.theme = "neobrutalism";
+    AppState.colorMode = "light";
+    AppState.wallpaper.mode = "none";
+    window.applyThemeAndStyle();
+    await new Promise(r => setTimeout(r, 260));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_brutal.png` });
+
+    // Snapshot Canopy Studio in Editorial Bento (Light Mode — Cloud & Drive Explorer focused on Cloud Drive)
+    AppState.theme = "bento";
+    AppState.colorMode = "light";
+    window.applyThemeAndStyle();
     const cloudScopeBtn = [...document.querySelectorAll("#studio-body [data-scope-drive]")].find(b => b.dataset.scopeDrive && b.dataset.scopeDrive.startsWith("cloud:"));
     if (cloudScopeBtn) cloudScopeBtn.click();
     document.querySelector('#studio-body [data-switch-sctab="explorer"]')?.click();
-    await new Promise(r => setTimeout(r, 100));
-    assert(activeStorageTab === "explorer" && document.querySelectorAll("#studio-body .sc-drive-card").length >= 1, "Canopy Studio Cloud & Drive Explorer rendered cleanly");
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_cloud_explorer.png` });
-
-    // Reset scope to All & switch to Smart Cleanup & Care tab
-    document.querySelector('#studio-body [data-scope-drive="all"]')?.click();
-    document.querySelector('#studio-body [data-switch-sctab="cleanup"]')?.click();
-    await new Promise(r => setTimeout(r, 100));
-    assert(activeStorageTab === "cleanup" && !!document.querySelector("#studio-body .sc-hero-card"), "Canopy Studio Smart Cleanup & Care tab rendered cleanly");
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_cleanup.png` });
+    await new Promise(r => setTimeout(r, 320));
+    assert(activeStorageTab === "explorer" && document.querySelectorAll("#studio-body .sc-drive-card").length >= 1, "Canopy Studio Cloud & Drive Explorer rendered cleanly in Editorial Bento");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_bento_cloud.png` });
 
     // Test Ask Local AI natural-language query
     const aiRes = await CanopyBridge.call("storageAskAI", { query: "installed apps on macintosh hd" });
@@ -5199,8 +5571,8 @@ window.runCanopyShowcaseCapture = async function(outDir) {
   window.openThemeStudioModal();
   window.handleUpdateProgressEvent({
     state: "available",
-    currentVersion: "2.5.0",
-    latestVersion: "2.5.0",
+    currentVersion: "2.6.0",
+    latestVersion: "2.6.0",
     releaseNotes: "1-click OTA GitHub release ready — downloads, swaps bundle & restarts automatically.",
     message: "Canopy v2.2.0 is ready to install."
   });

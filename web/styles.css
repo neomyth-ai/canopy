@@ -2542,16 +2542,50 @@ html[data-theme="neobrutalism"] .sidebar-pillar-nav {
   border: 1px solid color-mix(in srgb, var(--accent-primary) 55%, var(--border-strong)) !important;
 }
 
-/* Full-Page Studio Stage */
+/* Full-Page Studio Stage — Shares Exact Same Surface, Wallpaper & Aurora World as Spatial Canvas! */
 .studio-page {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--bg-canvas) 82%, transparent);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  background-color: var(--bg-canvas);
   overflow: hidden;
+}
+body.has-wallpaper .studio-page {
+  background-color: transparent !important;
+}
+.studio-page[data-surface="crosshairs"] {
+  background-image:
+    linear-gradient(to right, var(--dot-color) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--dot-color) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+.studio-page[data-surface="crosshairs"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(color-mix(in srgb, var(--accent-primary) 45%, var(--dot-color)) 1.35px, transparent 1.35px);
+  background-size: 36px 36px;
+  background-position: -0.5px -0.5px;
+  opacity: 0.72;
+  z-index: 0;
+}
+body.has-wallpaper .studio-page::before {
+  opacity: 0.34;
+}
+.studio-page[data-surface="matte"] {
+  background-image: none;
+}
+.studio-page[data-surface="dots"] {
+  background-image: radial-gradient(var(--dot-color) 1.15px, transparent 1.15px);
+  background-size: 24px 24px;
+}
+.studio-calm-bar,
+.studio-scroll {
+  position: relative;
+  z-index: 2;
 }
 .studio-calm-bar {
   display: flex;
@@ -2560,9 +2594,17 @@ html[data-theme="neobrutalism"] .sidebar-pillar-nav {
   gap: 12px;
   padding: 9px 22px;
   background: var(--bg-toolbar);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
   flex-wrap: wrap;
+}
+html[data-theme="neobrutalism"] .studio-calm-bar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 2.4px solid var(--border-strong);
+  background: var(--bg-statusbar);
 }
 .studio-calm-left {
   display: flex;
@@ -3511,6 +3553,441 @@ html[data-theme="neobrutalism"] .studio-tabs-bar {
   .sc-hero-cta { align-items: flex-start; }
   .sc-cta-note { text-align: left; }
   .studio-kpi-stack { grid-template-columns: 1fr; }
+}
+
+/* ==================== SEAMLESS 5-THEME MATERIALS & LIVING INTELLIGENCE GRAPHICS ==================== */
+
+/* Pause all Studio ambient animations at 0.0% CPU when Canopy is in the background */
+body.app-inactive .studio-page *,
+body.app-inactive .studio-page *::before,
+body.app-inactive .studio-page *::after {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-page *,
+  .studio-page *::before,
+  .studio-page *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Staggered Bento Card Spring Entrance */
+@keyframes studioCardSpring {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.st-anim-card {
+  animation: studioCardSpring 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-i, 0) * 28ms);
+}
+
+/* Smooth GPU-composited bar fill reveal */
+@keyframes studioBarGrow {
+  0% { transform: scaleX(0); }
+  100% { transform: scaleX(1); }
+}
+.sc-cap-seg,
+.cloud-track-fill,
+.st-fbar-fill,
+.kpi-mini-bar > span {
+  transform-origin: left center;
+  animation: studioBarGrow 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Quick Live Theme Switcher Strip Inside Studio Header */
+.studio-theme-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+html[data-theme="glassmorphism"] .studio-theme-strip {
+  backdrop-filter: blur(16px) saturate(165%);
+  -webkit-backdrop-filter: blur(16px) saturate(165%);
+}
+html[data-theme="neobrutalism"] .studio-theme-strip {
+  border: 2px solid var(--border-strong);
+  box-shadow: 2.5px 2.5px 0px var(--border-strong);
+}
+.st-theme-dot-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 660;
+  cursor: pointer;
+  transition: all 130ms ease;
+}
+.st-theme-dot-btn:hover {
+  color: var(--text-primary);
+  background: var(--row-hover);
+}
+.st-theme-dot-btn.active {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent-primary) 20%, var(--bg-pill));
+  border-color: color-mix(in srgb, var(--accent-primary) 50%, var(--border-strong));
+}
+.st-swatch-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* 1. Canopy Aurora & Cinema Console Top-Glow Wash (Exact Match to .folder-card!) */
+html[data-theme="aurora"] .sc-drive-card,
+html[data-theme="aurora"] .studio-panel-card,
+html[data-theme="aurora"] .sc-hero-card,
+html[data-theme="aurora"] .studio-constellation-card,
+html[data-theme="cinema"] .sc-drive-card,
+html[data-theme="cinema"] .studio-panel-card,
+html[data-theme="cinema"] .sc-hero-card,
+html[data-theme="cinema"] .studio-constellation-card {
+  background:
+    radial-gradient(120% 90px at 50% 0%, color-mix(in srgb, var(--st-accent, var(--accent-primary)) 15%, transparent), transparent 76%),
+    linear-gradient(180deg, var(--bg-card-top) 0%, var(--bg-card) 84px);
+}
+
+/* 2. Frosted Glassmorphism True Liquid-Glass Refraction + Pastel Bento KPI Jewels! */
+html[data-theme="glassmorphism"] .sc-hero-card,
+html[data-theme="glassmorphism"] .studio-kpi-card,
+html[data-theme="glassmorphism"] .sc-ai-query-card,
+html[data-theme="glassmorphism"] .sc-drive-card,
+html[data-theme="glassmorphism"] .studio-panel-card,
+html[data-theme="glassmorphism"] .sc-insight-card,
+html[data-theme="glassmorphism"] .sc-cat-card,
+html[data-theme="glassmorphism"] .studio-scope-bar,
+html[data-theme="glassmorphism"] .studio-tabs-bar,
+html[data-theme="glassmorphism"] .studio-constellation-card {
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  border: 1px solid var(--border-strong);
+}
+html[data-theme="glassmorphism"] .studio-kpi-card {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--kpi-tint, #fde047) 34%, var(--bg-card-top)), color-mix(in srgb, var(--kpi-tint, #fde047) 14%, var(--bg-card)));
+  border-color: color-mix(in srgb, var(--kpi-tint, #fde047) 55%, var(--border-strong));
+}
+html[data-theme="glassmorphism"][data-mode="light"] .studio-kpi-card {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--kpi-tint, #fde047) 58%, #ffffff), color-mix(in srgb, var(--kpi-tint, #fde047) 32%, rgba(255,255,255,0.75)));
+}
+html[data-theme="glassmorphism"] .sc-drive-card {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--st-accent, #7dd3fc) 20%, var(--bg-card-top)) 0%, var(--bg-card) 62%);
+}
+
+/* 3. Neo-Brutalism Tactile Pop-Art Cards, Candy-Pop Header Bands & Hard Ink Offset Shadows! */
+html[data-theme="neobrutalism"] .sc-hero-card,
+html[data-theme="neobrutalism"] .studio-kpi-card,
+html[data-theme="neobrutalism"] .sc-ai-query-card,
+html[data-theme="neobrutalism"] .sc-drive-card,
+html[data-theme="neobrutalism"] .studio-panel-card,
+html[data-theme="neobrutalism"] .sc-insight-card,
+html[data-theme="neobrutalism"] .sc-cat-card,
+html[data-theme="neobrutalism"] .studio-scope-bar,
+html[data-theme="neobrutalism"] .studio-constellation-card {
+  border: 2.4px solid var(--border-strong) !important;
+  box-shadow: 4.5px 4.5px 0px var(--border-strong) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-theme="neobrutalism"][data-mode="dark"] .sc-drive-card,
+html[data-theme="neobrutalism"][data-mode="dark"] .studio-panel-card,
+html[data-theme="neobrutalism"][data-mode="dark"] .studio-constellation-card {
+  box-shadow: 4.5px 4.5px 0px var(--st-accent, #facc15) !important;
+}
+html[data-theme="neobrutalism"][data-mode="light"] .studio-kpi-card {
+  background: color-mix(in srgb, var(--kpi-tint, #fde047) 78%, #ffffff);
+  color: #111111;
+}
+html[data-theme="neobrutalism"][data-mode="light"] .studio-kpi-card .kpi-eyebrow,
+html[data-theme="neobrutalism"][data-mode="light"] .studio-kpi-card .kpi-big,
+html[data-theme="neobrutalism"][data-mode="light"] .studio-kpi-card .kpi-sub {
+  color: #111111 !important;
+}
+html[data-theme="neobrutalism"] .sc-drive-card {
+  padding-top: 0;
+  overflow: hidden;
+}
+html[data-theme="neobrutalism"] .sc-drive-top {
+  margin: 0 -16px 4px;
+  padding: 11px 16px;
+  background: var(--st-accent, #fde047);
+  border-bottom: 2.2px solid var(--border-strong);
+}
+html[data-theme="neobrutalism"] .sc-drive-top .sc-drive-name,
+html[data-theme="neobrutalism"] .sc-drive-top .sc-drive-acct-sub,
+html[data-theme="neobrutalism"] .sc-drive-top .sc-drive-ring-pct {
+  color: #111111 !important;
+}
+html[data-theme="neobrutalism"] .sc-drive-top .sc-drive-icon {
+  background: #ffffff;
+  border: 1.8px solid #111111;
+}
+html[data-theme="neobrutalism"] .sc-drive-top .sc-drive-kind-pill {
+  background: #ffffff;
+  color: #111111;
+  border: 1.8px solid #111111;
+}
+html[data-theme="neobrutalism"] .studio-scope-pill {
+  border: 2px solid var(--border-strong);
+  box-shadow: 2px 2px 0px var(--border-strong);
+}
+html[data-theme="neobrutalism"] .studio-scope-pill.active {
+  background: #fde047 !important;
+  color: #111111 !important;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0px #111111;
+}
+html[data-theme="neobrutalism"] .studio-scope-pill.active .scope-pill-sub {
+  color: #262626 !important;
+}
+
+/* 4. Editorial Bento Signature Accent Tints */
+html[data-theme="bento"] .sc-drive-card,
+html[data-theme="bento"] .studio-panel-card,
+html[data-theme="bento"] .studio-constellation-card {
+  border-color: color-mix(in srgb, var(--st-accent, var(--accent-primary)) 36%, var(--border-subtle));
+}
+html[data-theme="bento"] .studio-kpi-card {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--kpi-tint, #f97316) 13%, var(--bg-card)), var(--bg-card));
+  border-color: color-mix(in srgb, var(--kpi-tint, #f97316) 38%, var(--border-subtle));
+}
+
+/* ==================== LIVING ECOSYSTEM NEURAL CONSTELLATION GRAPHIC ==================== */
+.studio-constellation-card {
+  padding: 14px 18px 12px;
+  border-radius: var(--card-radius);
+  background: var(--bg-card);
+  border: var(--card-border-w) solid var(--border-strong);
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+.constellation-svg-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+.constellation-svg {
+  width: 100%;
+  height: auto;
+  max-height: 214px;
+  display: block;
+}
+@keyframes slowOrbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes slowOrbitRev {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes coreBreath {
+  0%, 100% { transform: scale(1); opacity: 0.42; }
+  50% { transform: scale(1.16); opacity: 0.85; }
+}
+@keyframes conduitFlow {
+  from { stroke-dashoffset: 36; }
+  to { stroke-dashoffset: 0; }
+}
+.const-orbit-cw {
+  transform-origin: 460px 107px;
+  animation: slowOrbit 38s linear infinite;
+}
+.const-orbit-ccw {
+  transform-origin: 460px 107px;
+  animation: slowOrbitRev 26s linear infinite;
+}
+.const-core-halo {
+  transform-origin: 460px 107px;
+  animation: coreBreath 3.2s ease-in-out infinite;
+}
+.const-conduit-packet {
+  stroke-dasharray: 7 29;
+  animation: conduitFlow 2.1s linear infinite;
+}
+.const-sat-node {
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease;
+}
+.const-sat-node:hover {
+  filter: brightness(1.13);
+}
+.const-core-node {
+  cursor: pointer;
+}
+
+/* ==================== LOCAL AI HARMONIC EQUALIZER & PIPELINE TELEMETRY ==================== */
+.ai-wave-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent-primary) 14%, var(--bg-pill));
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 42%, var(--border-subtle));
+  flex-shrink: 0;
+}
+.ai-wave-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 16px;
+}
+.ai-wave-bars i {
+  display: block;
+  width: 2.5px;
+  height: 14px;
+  border-radius: 99px;
+  background: var(--accent-primary);
+  transform-origin: center center;
+  animation: aiBarBreath 1.8s ease-in-out infinite;
+}
+.ai-wave-bars i:nth-child(1) { animation-delay: 0ms; height: 8px; }
+.ai-wave-bars i:nth-child(2) { animation-delay: 160ms; height: 13px; }
+.ai-wave-bars i:nth-child(3) { animation-delay: 320ms; height: 16px; }
+.ai-wave-bars i:nth-child(4) { animation-delay: 480ms; height: 11px; }
+.ai-wave-bars i:nth-child(5) { animation-delay: 640ms; height: 15px; }
+.ai-wave-bars i:nth-child(6) { animation-delay: 800ms; height: 9px; }
+
+.ai-wave-badge.thinking .ai-wave-bars i {
+  animation: aiBarThink 0.52s ease-in-out infinite;
+}
+@keyframes aiBarBreath {
+  0%, 100% { transform: scaleY(0.45); opacity: 0.65; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+@keyframes aiBarThink {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1.18); }
+}
+
+.ai-pipeline-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border-subtle);
+}
+.ai-pipeline-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ai-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 640;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--bg-pill);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+.ai-stage-pill .st-check {
+  color: #10b981;
+  font-weight: 800;
+}
+
+/* Interactive Donut & Enhanced Theme-Aware Treemap Tiles */
+.donut-arc {
+  cursor: pointer;
+  transition: stroke-width 150ms ease, opacity 150ms ease;
+}
+.donut-arc:hover,
+.donut-arc.active-arc {
+  stroke-width: 18.5px;
+}
+.st-donut-row {
+  cursor: pointer;
+  transition: background 130ms ease, transform 130ms ease;
+}
+.st-donut-row:hover,
+.st-donut-row.active-row {
+  background: var(--row-hover);
+  transform: translateX(3px);
+}
+
+.st-treemap-tile {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), filter 150ms ease, box-shadow 160ms ease;
+}
+.st-treemap-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 48%);
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+.st-treemap-tile:hover {
+  transform: scale(0.992);
+  box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.65), 0 8px 20px rgba(0,0,0,0.28);
+}
+.st-treemap-tile:hover::after {
+  opacity: 0.85;
+}
+.tm-jump-badge {
+  position: absolute;
+  right: 7px;
+  bottom: 6px;
+  font-size: 9.5px;
+  font-weight: 760;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.48);
+  color: #ffffff;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 140ms ease, transform 140ms ease;
+  pointer-events: none;
+}
+.st-treemap-tile:hover .tm-jump-badge {
+  opacity: 1;
+  transform: translateY(0);
+}
+html[data-theme="neobrutalism"] .st-treemap-surface {
+  border: 2.2px solid var(--border-strong);
+  background: var(--bg-canvas);
+}
+html[data-theme="neobrutalism"] .st-treemap-tile {
+  border: 2px solid #111111 !important;
+  border-radius: 6px;
+}
+html[data-theme="neobrutalism"] .st-treemap-tile::after {
+  display: none;
+}
+html[data-theme="neobrutalism"] .st-treemap-tile .tm-tile-name,
+html[data-theme="neobrutalism"] .st-treemap-tile .tm-tile-meta {
+  color: #111111 !important;
+  text-shadow: none !important;
+}
+html[data-theme="glassmorphism"] .st-treemap-tile {
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.36);
 }
 
 .hidden { display: none !important; }

@@ -4,11 +4,11 @@
   <p><strong>The Native macOS Spatial File Workspace &amp; Offline Drive Vault — created by <a href="https://github.com/neomyth-ai">NeoMyth.ai</a></strong></p>
 
   <p>
-    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.5.0/Canopy-2.5.0.dmg">
-      <img src="https://img.shields.io/badge/Download%20v2.5.0-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.5.0 macOS Universal DMG" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.6.0/Canopy-2.6.0.dmg">
+      <img src="https://img.shields.io/badge/Download%20v2.6.0-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.6.0 macOS Universal DMG" />
     </a>
-    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.5.0">
-      <img src="https://img.shields.io/badge/Release-v2.5.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.5.0" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.6.0">
+      <img src="https://img.shields.io/badge/Release-v2.6.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.6.0" />
     </a>
     <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4">
       <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Launch%20Film-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 1080p Launch Film with Sound" />
@@ -89,13 +89,13 @@ Canopy isn't locked into a single utilitarian skin. Open **Theme Studio** (or fl
 
 ---
 
-## What's New in `v2.5.0` — Canopy Studio Pillar Release
+## What's New in `v2.6.0` — Canopy Studio Multi-Theme & Neural Topology Engine
 
-- **Full-Page `Canopy Studio` Workspace (`⇧⌘I` / Sidebar Pillar Switcher):**
-  - **Two Flagship Workspace Pillars:** Switch seamlessly between the **2D Spatial Canvas** and **Canopy Studio** — a dedicated full-page visual command center for all your Internal SSDs, External Drives, Offline Vaults, and Cloud Storage Accounts.
-  - **Calm, Anxiety-Free Live Transparency Bar:** Real-time plain-English status strip at the top of Canopy Studio translates every background action (*standing guard quietly*, *cataloging metadata only*, *cloud syncing*, *byte-verified transfers*) into simple human language with permanent guarantees (**`0 B Cloud Auto-Download` · `100% On-Device AI` · `Zero Silent Deletions`**).
-  - **Drive-Wise & Cloud-Account-Clear Architecture:** Dedicated 3-tier visual cards separate **Cloud Storage Accounts** (showing exact account identity plus dual-track **`Cached on Your Mac SSD`** vs **`0 B Online-Only in Cloud`** meters), **Internal Mac SSDs** (with `/Applications` installed-app analytics), and **External / Offline Vaults** — plus a 1-click **Viewing Scope Bar** to filter the entire Studio to any single drive or cloud account.
-  - **Interactive Visual Space Map (Bento Treemap) & Cloud/Drive Explorer:** Proportional treemap blocks, ranked top folders, SVG radial health & media donut charts, **1-Click Safe Care**, 8 guided drive-badged cleanup categories (including unused heavy Mac apps & SHA-256 duplicates), and a drive-aware **`Ask Local AI`** concierge.
+- **Seamless 5-Theme × Dark/Light Parity Across `Canopy Studio` (`⇧⌘I`):**
+  - **One Unified World:** `Canopy Studio` now shares the exact same living surface (*Crosshairs · Dot Matrix · Matte · Custom/Desktop Wallpapers*) and material physics as the Spatial Canvas across **Canopy Aurora**, **Frosted Glassmorphism** (pastel-jewel glass cards floating over your wallpaper), **Neo-Brutalism** (candy-pop headers, `2.4px` ink borders & hard offset shadows), **Editorial Bento**, and **Cinema Console** — plus an inline **1-Click Studio Theme Strip**.
+- **Interactive Neural Storage & Cloud Constellation + Living AI Motion Graphics:**
+  - **Live Storage & Cloud Topology SVG:** Central **Canopy AI Core** with counter-rotating precision orbital rings and animated data-flow conduits (`90° Metro Circuit` or `Organic Bezier`) radiating to every physical SSD/vault on the left and every Cloud Storage Account on the right — click any node to isolate that drive.
+  - **Living Local AI Harmonic Waveform & Choreographed Motion:** 6-bar animated AI equalizer, transparent 4-stage on-device verification badges, `requestAnimationFrame` sweeping radial gauges & byte counters, interactive cross-highlighting media donut slices, and zero background CPU when inactive (`0.0%`).
 - **Byte-Accurate Copy/Move Progress HUD & Real-Time Cloud Sync Telemetry (`v2.3.0`):** Live floating & status-bar progress indicators (`MB/s` throughput) + real-time macOS `FileProvider` **Cloud Sync Status (`Google Drive`, `iCloud Drive`, `OneDrive`, `Dropbox`)**.
 - **Clean Finder-Style Path Pill, iPad Sidecar Responsive Polish, Canvas Lock (`⌘L`) & Live Quick Look Nav (`↑`/`↓`).**
 
@@ -103,7 +103,7 @@ Canopy isn't locked into a single utilitarian skin. Open **Theme Studio** (or fl
 
 ## Install on macOS (Apple Silicon & Intel)
 
-1. Download [**`Canopy-2.5.0.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.5.0/Canopy-2.5.0.dmg) from [**GitHub Release `v2.5.0`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.5.0).
+1. Download [**`Canopy-2.6.0.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.6.0/Canopy-2.6.0.dmg) from [**GitHub Release `v2.6.0`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.6.0).
 2. Open the DMG and drag **`Canopy.app`** into **`Applications`**.
 3. Launch **Canopy** from `/Applications` or Spotlight (`⌘ Space`).
    - *First launch (ad-hoc signed open-source binary):* Right-click **`Canopy.app` → Open** once (or click *Open Anyway* in *System Settings → Privacy & Security*).
@@ -148,7 +148,7 @@ Requires **macOS 13.0+** and **Xcode Command Line Tools** (`xcode-select --insta
 git clone https://github.com/neomyth-ai/canopy.git
 cd canopy
 
-# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.5.0.dmg, and OTA Canopy.app.zip
+# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.6.0.dmg, and OTA Canopy.app.zip
 ./build.sh
 
 # Launch locally

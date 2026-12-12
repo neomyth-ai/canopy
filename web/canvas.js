@@ -125,7 +125,7 @@ window.AppState = {
   navForwardStack: [],
   _suppressNavPush: false,
   indexStatus: { isIndexing: false, currentTarget: "", totalEntries: 0 },
-  updateStatus: { currentVersion: "2.5.0", available: false, latestVersion: "2.5.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
+  updateStatus: { currentVersion: "2.6.0", available: false, latestVersion: "2.6.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
 
   cards: [],
   notes: [],
@@ -618,11 +618,16 @@ window.applyThemeAndStyle = function() {
 
   const vp = document.getElementById("canvas-viewport");
   if (vp) vp.setAttribute("data-surface", AppState.canvasSurface || "crosshairs");
+  const sp = document.getElementById("studio-page");
+  if (sp) sp.setAttribute("data-surface", AppState.canvasSurface || "crosshairs");
 
   AppState.cards.forEach(c => renderCardDOM(c));
   (AppState.notes || []).forEach(n => window.renderNoteDOM(n));
   renderSidebar();
   scheduleWiresRedraw();
+  if (AppState.activePage === "studio" && window.renderCanopyStudio) {
+    window.renderCanopyStudio(false);
+  }
 };
 
 /* ==================== RETINA VIEWPORT TRANSFORM & ANIMATED WIRES ==================== */
