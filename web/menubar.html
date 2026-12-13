@@ -1,319 +1,637 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="aurora" data-mode="dark">
+<html lang="en" data-theme="aurora" data-mode="dark" data-font="avenir">
 <head>
   <meta charset="UTF-8" />
   <title>Canopy Pulse Menu Bar</title>
   <style>
-    /* ==================== 5 STUDIO DESIGN LANGUAGES × DARK & LIGHT ==================== */
+    /* ============================================================================
+       CANOPY PULSE MENU BAR COMPANION — 5 ARCHITECTURAL THEMES × DARK & LIGHT
+       Tight Zero-Gap Bento Composition · Live Spline Waveforms · Spring Flyout
+    ============================================================================ */
     :root,
     html[data-theme="aurora"][data-mode="dark"] {
-      --win-bg: #0e1622;
-      --card-bg: #152030;
-      --card-hi: #1b293d;
-      --hdr-bg: #182538;
-      --border: rgba(148, 197, 235, 0.16);
-      --border-strong: rgba(148, 210, 255, 0.34);
+      --win-bg: #0c131f;
+      --win-crown: radial-gradient(280px 150px at 18% 0%, rgba(45, 212, 191, 0.19), transparent 72%),
+                   radial-gradient(260px 150px at 88% 4%, rgba(56, 189, 248, 0.16), transparent 74%);
+      --card-bg: rgba(21, 32, 48, 0.86);
+      --card-hi: rgba(28, 43, 64, 0.95);
+      --hdr-bg: rgba(23, 36, 54, 0.88);
+      --track-bg: rgba(148, 184, 218, 0.14);
+      --border: rgba(148, 197, 235, 0.15);
+      --border-strong: rgba(45, 212, 191, 0.55);
+      --specular: rgba(255, 255, 255, 0.08);
       --text: #f1f7fd;
-      --sub: #9bb0c9;
-      --muted: #647c99;
+      --sub: #9cb2cb;
+      --muted: #68819e;
       --accent: #2dd4bf;
+      --accent-fg: #061517;
       --accent-2: #38bdf8;
+      --accent-3: #a855f7;
+      --ok: #10b981;
       --warn: #f59e0b;
       --danger: #fb7185;
       --win-radius: 20px;
       --card-radius: 13px;
-      --border-w: 1.5px;
-      --win-shadow: 0 18px 36px rgba(0, 0, 0, 0.52);
-      --card-shadow: none;
+      --border-w: 1px;
+      --win-shadow: 0 22px 46px rgba(0, 0, 0, 0.56), 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 14px rgba(0, 0, 0, 0.16);
       --btn-shadow: none;
+      --dot-rgb: 45, 212, 191;
     }
+
     html[data-theme="aurora"][data-mode="light"] {
-      --win-bg: #eef4f9;
-      --card-bg: #ffffff;
-      --card-hi: #f5f9fd;
-      --hdr-bg: #e5eff7;
-      --border: rgba(15, 23, 42, 0.12);
-      --border-strong: rgba(13, 148, 136, 0.48);
+      --win-bg: #eef4fa;
+      --win-crown: radial-gradient(300px 160px at 15% 0%, rgba(20, 184, 166, 0.16), transparent 72%),
+                   radial-gradient(280px 160px at 90% 4%, rgba(14, 165, 233, 0.14), transparent 74%);
+      --card-bg: rgba(255, 255, 255, 0.88);
+      --card-hi: #ffffff;
+      --hdr-bg: rgba(255, 255, 255, 0.92);
+      --track-bg: rgba(15, 23, 42, 0.08);
+      --border: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(13, 148, 136, 0.55);
+      --specular: rgba(255, 255, 255, 0.95);
       --text: #0f172a;
-      --sub: #334155;
+      --sub: #475569;
       --muted: #64748b;
       --accent: #0d9488;
+      --accent-fg: #ffffff;
       --accent-2: #0284c7;
+      --accent-3: #7c3aed;
+      --ok: #059669;
       --warn: #d97706;
       --danger: #e11d48;
       --win-radius: 20px;
       --card-radius: 13px;
-      --border-w: 1.5px;
-      --win-shadow: 0 18px 36px rgba(15, 23, 42, 0.22);
-      --card-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+      --border-w: 1px;
+      --win-shadow: 0 20px 44px rgba(15, 23, 42, 0.20), 0 0 0 0.5px rgba(15, 23, 42, 0.08);
+      --card-shadow: inset 0 1px 0 #ffffff, 0 3px 10px rgba(15, 23, 42, 0.05);
       --btn-shadow: none;
+      --dot-rgb: 13, 148, 136;
     }
 
-    /* NEO-BRUTALISM (Light & Dark): Tactile Paper/Ink, Hard Shadows, Color Blocks */
+    /* NEO-BRUTALISM (Light & Dark): Risograph Paper/Ink, Hard Shadows, Hatched Bars */
     html[data-theme="neobrutalism"][data-mode="light"] {
-      --win-bg: #fbf7ef;
+      --win-bg: #faf5eb;
+      --win-crown: none;
       --card-bg: #fffdf9;
-      --card-hi: #fff4c8;
+      --card-hi: #fff8dc;
       --hdr-bg: #fde047;
+      --track-bg: #f1eadc;
       --border: #111111;
       --border-strong: #111111;
+      --specular: transparent;
       --text: #111111;
-      --sub: #262626;
-      --muted: #525252;
-      --accent: #ff6b6b;
-      --accent-2: #2563eb;
-      --warn: #d97706;
-      --danger: #dc2626;
-      --win-radius: 14px;
-      --card-radius: 10px;
-      --border-w: 2.3px;
-      --win-shadow: 6px 6px 0px #111111;
-      --card-shadow: 3.5px 3.5px 0px #111111;
-      --btn-shadow: 2.5px 2.5px 0px #111111;
-    }
-    html[data-theme="neobrutalism"][data-mode="dark"] {
-      --win-bg: #15161d;
-      --card-bg: #1f202a;
-      --card-hi: #292b38;
-      --hdr-bg: #272936;
-      --border: #e5e2da;
-      --border-strong: #faf8f5;
-      --text: #faf8f5;
-      --sub: #d4d1ca;
-      --muted: #9ca3af;
-      --accent: #facc15;
-      --accent-2: #38bdf8;
-      --warn: #fbbf24;
-      --danger: #fb7185;
-      --win-radius: 14px;
+      --sub: #2b2b2b;
+      --muted: #57534e;
+      --accent: #fde047;
+      --accent-fg: #111111;
+      --accent-2: #3b82f6;
+      --accent-3: #8b5cf6;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --win-radius: 15px;
       --card-radius: 10px;
       --border-w: 2.2px;
-      --win-shadow: 6px 6px 0px #facc15;
-      --card-shadow: 3.5px 3.5px 0px #faf8f5;
-      --btn-shadow: 2.5px 2.5px 0px #facc15;
+      --win-shadow: 5px 5px 0px #111111;
+      --card-shadow: 3px 3px 0px #111111;
+      --btn-shadow: 2px 2px 0px #111111;
+      --dot-rgb: 17, 17, 17;
     }
 
-    /* FROSTED GLASSMORPHISM (Dark & Light) */
-    html[data-theme="glassmorphism"][data-mode="dark"] {
-      --win-bg: rgba(18, 24, 36, 0.92);
-      --card-bg: rgba(255, 255, 255, 0.08);
-      --card-hi: rgba(255, 255, 255, 0.14);
-      --hdr-bg: rgba(255, 255, 255, 0.06);
-      --border: rgba(255, 255, 255, 0.16);
-      --border-strong: rgba(255, 255, 255, 0.38);
-      --text: #ffffff;
-      --sub: #dbe4f0;
-      --muted: #94a3b8;
-      --accent: #fde047;
+    html[data-theme="neobrutalism"][data-mode="dark"] {
+      --win-bg: #14151c;
+      --win-crown: none;
+      --card-bg: #1e2029;
+      --card-hi: #272a36;
+      --hdr-bg: #242633;
+      --track-bg: #111218;
+      --border: #e7e4dc;
+      --border-strong: #facc15;
+      --specular: transparent;
+      --text: #faf8f5;
+      --sub: #d1cec7;
+      --muted: #9ca3af;
+      --accent: #facc15;
+      --accent-fg: #111111;
       --accent-2: #38bdf8;
+      --accent-3: #c084fc;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+      --win-radius: 15px;
+      --card-radius: 10px;
+      --border-w: 2.1px;
+      --win-shadow: 5px 5px 0px #facc15;
+      --card-shadow: 3px 3px 0px #e7e4dc;
+      --btn-shadow: 2px 2px 0px #facc15;
+      --dot-rgb: 250, 204, 21;
+    }
+
+    /* FROSTED LIQUID GLASS (Dark & Light — Refracts Active Scenic / Custom Wallpaper!) */
+    html[data-theme="glassmorphism"][data-mode="dark"] {
+      --win-bg: rgba(15, 22, 34, 0.84);
+      --win-crown: radial-gradient(260px 150px at 20% 0%, rgba(255, 255, 255, 0.14), transparent 72%);
+      --card-bg: rgba(18, 25, 38, 0.56);
+      --card-hi: rgba(28, 38, 56, 0.72);
+      --hdr-bg: rgba(20, 28, 42, 0.62);
+      --track-bg: rgba(255, 255, 255, 0.14);
+      --border: rgba(255, 255, 255, 0.18);
+      --border-strong: rgba(253, 224, 71, 0.68);
+      --specular: rgba(255, 255, 255, 0.26);
+      --text: #ffffff;
+      --sub: #dce6f2;
+      --muted: #a3b5cc;
+      --accent: #fde047;
+      --accent-fg: #0b111a;
+      --accent-2: #38bdf8;
+      --accent-3: #c084fc;
+      --ok: #34d399;
       --warn: #fbbf24;
       --danger: #fb7185;
       --win-radius: 22px;
-      --card-radius: 16px;
+      --card-radius: 15px;
       --border-w: 1px;
-      --win-shadow: 0 20px 42px rgba(0, 0, 0, 0.55);
-      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      --win-shadow: 0 22px 48px rgba(0, 0, 0, 0.58);
+      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 18px rgba(0, 0, 0, 0.18);
       --btn-shadow: none;
+      --dot-rgb: 224, 242, 254;
     }
+
     html[data-theme="glassmorphism"][data-mode="light"] {
-      --win-bg: rgba(238, 244, 251, 0.94);
-      --card-bg: rgba(255, 255, 255, 0.75);
-      --card-hi: rgba(255, 255, 255, 0.92);
-      --hdr-bg: rgba(255, 255, 255, 0.65);
-      --border: rgba(15, 23, 42, 0.12);
-      --border-strong: rgba(124, 58, 237, 0.45);
+      --win-bg: rgba(238, 244, 252, 0.84);
+      --win-crown: radial-gradient(280px 150px at 20% 0%, rgba(255, 255, 255, 0.80), transparent 72%);
+      --card-bg: rgba(255, 255, 255, 0.64);
+      --card-hi: rgba(255, 255, 255, 0.84);
+      --hdr-bg: rgba(255, 255, 255, 0.72);
+      --track-bg: rgba(15, 23, 42, 0.09);
+      --border: rgba(255, 255, 255, 0.72);
+      --border-strong: rgba(99, 102, 241, 0.52);
+      --specular: #ffffff;
       --text: #0f172a;
       --sub: #334155;
       --muted: #64748b;
-      --accent: #7c3aed;
+      --accent: #6366f1;
+      --accent-fg: #ffffff;
       --accent-2: #0284c7;
+      --accent-3: #ec4899;
+      --ok: #059669;
       --warn: #d97706;
       --danger: #e11d48;
       --win-radius: 22px;
-      --card-radius: 16px;
-      --border-w: 1.2px;
-      --win-shadow: 0 18px 38px rgba(15, 23, 42, 0.22);
-      --card-shadow: inset 0 1px 0 #ffffff;
+      --card-radius: 15px;
+      --border-w: 1px;
+      --win-shadow: 0 20px 42px rgba(15, 23, 42, 0.22);
+      --card-shadow: inset 0 1px 0 #ffffff, 0 4px 14px rgba(15, 23, 42, 0.06);
       --btn-shadow: none;
+      --dot-rgb: 99, 102, 241;
     }
 
-    /* EDITORIAL SWISS BENTO (Light & Dark) */
+    /* EDITORIAL SWISS BENTO (Light & Dark — Dieter Rams / Teenage Engineering) */
     html[data-theme="bento"][data-mode="light"] {
       --win-bg: #eff1f5;
+      --win-crown: radial-gradient(280px 140px at 85% 0%, rgba(249, 115, 22, 0.11), transparent 72%);
       --card-bg: #ffffff;
-      --card-hi: #f8f9fb;
+      --card-hi: #fcfcfd;
       --hdr-bg: #ffffff;
-      --border: rgba(17, 24, 39, 0.10);
+      --track-bg: #ebeef3;
+      --border: rgba(17, 24, 39, 0.09);
       --border-strong: #f97316;
+      --specular: #ffffff;
       --text: #111827;
-      --sub: #374151;
+      --sub: #4b5563;
       --muted: #6b7280;
       --accent: #f97316;
+      --accent-fg: #ffffff;
       --accent-2: #6366f1;
+      --accent-3: #14b8a6;
+      --ok: #10b981;
       --warn: #d97706;
       --danger: #dc2626;
       --win-radius: 20px;
-      --card-radius: 15px;
-      --border-w: 1.5px;
-      --win-shadow: 0 18px 36px rgba(17, 24, 39, 0.20);
-      --card-shadow: 0 4px 12px rgba(17, 24, 39, 0.05);
+      --card-radius: 14px;
+      --border-w: 1px;
+      --win-shadow: 0 20px 42px rgba(17, 24, 39, 0.18), 0 0 0 0.5px rgba(17, 24, 39, 0.08);
+      --card-shadow: 0 2px 8px rgba(17, 24, 39, 0.04);
       --btn-shadow: none;
+      --dot-rgb: 249, 115, 22;
     }
+
     html[data-theme="bento"][data-mode="dark"] {
       --win-bg: #121318;
-      --card-bg: #1b1d24;
-      --card-hi: #232630;
-      --hdr-bg: #181a20;
-      --border: rgba(255, 255, 255, 0.10);
+      --win-crown: radial-gradient(280px 140px at 85% 0%, rgba(249, 115, 22, 0.14), transparent 72%);
+      --card-bg: #1a1c23;
+      --card-hi: #22252f;
+      --hdr-bg: #181a21;
+      --track-bg: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.09);
       --border-strong: #f97316;
+      --specular: rgba(255, 255, 255, 0.05);
       --text: #f9fafb;
       --sub: #d1d5db;
       --muted: #9ca3af;
       --accent: #f97316;
+      --accent-fg: #ffffff;
       --accent-2: #818cf8;
+      --accent-3: #2dd4bf;
+      --ok: #10b981;
       --warn: #fbbf24;
       --danger: #fb7185;
       --win-radius: 20px;
-      --card-radius: 15px;
-      --border-w: 1.5px;
-      --win-shadow: 0 18px 36px rgba(0, 0, 0, 0.55);
-      --card-shadow: none;
+      --card-radius: 14px;
+      --border-w: 1px;
+      --win-shadow: 0 22px 46px rgba(0, 0, 0, 0.58);
+      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
       --btn-shadow: none;
+      --dot-rgb: 249, 115, 22;
     }
 
-    /* CINEMA CONSOLE (Dark & Light) */
+    /* CINEMA CONSOLE (Dark & Light — Warm Tungsten Grading Bay) */
     html[data-theme="cinema"][data-mode="dark"] {
-      --win-bg: #100d0c;
-      --card-bg: #191512;
-      --card-hi: #231d19;
-      --hdr-bg: #161210;
-      --border: rgba(251, 191, 36, 0.16);
+      --win-bg: #110e0c;
+      --win-crown: radial-gradient(300px 130px at 50% 0%, rgba(245, 158, 11, 0.16), transparent 74%);
+      --card-bg: #1a1512;
+      --card-hi: #241d19;
+      --hdr-bg: #171310;
+      --track-bg: rgba(245, 158, 11, 0.12);
+      --border: rgba(251, 191, 36, 0.15);
       --border-strong: #f59e0b;
+      --specular: rgba(251, 191, 36, 0.08);
       --text: #faf5ef;
-      --sub: #c4b29f;
-      --muted: #8a7867;
+      --sub: #c6b4a1;
+      --muted: #8c7a68;
       --accent: #f59e0b;
+      --accent-fg: #120d08;
       --accent-2: #fb923c;
+      --accent-3: #eab308;
+      --ok: #34d399;
       --warn: #fbbf24;
       --danger: #f87171;
-      --win-radius: 16px;
-      --card-radius: 11px;
-      --border-w: 1.5px;
-      --win-shadow: 0 18px 38px rgba(0, 0, 0, 0.65);
-      --card-shadow: none;
+      --win-radius: 18px;
+      --card-radius: 12px;
+      --border-w: 1px;
+      --win-shadow: 0 22px 46px rgba(0, 0, 0, 0.68);
+      --card-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.06);
       --btn-shadow: none;
+      --dot-rgb: 245, 158, 11;
     }
+
     html[data-theme="cinema"][data-mode="light"] {
-      --win-bg: #f3ede2;
+      --win-bg: #f3ede3;
+      --win-crown: radial-gradient(300px 130px at 50% 0%, rgba(217, 119, 6, 0.13), transparent 74%);
       --card-bg: #fffcf7;
-      --card-hi: #f8f2e7;
-      --hdr-bg: #ece4d5;
-      --border: rgba(68, 52, 36, 0.16);
+      --card-hi: #ffffff;
+      --hdr-bg: #faf4e9;
+      --track-bg: rgba(68, 52, 36, 0.09);
+      --border: rgba(68, 52, 36, 0.13);
       --border-strong: #d97706;
+      --specular: #ffffff;
       --text: #231b14;
-      --sub: #574739;
-      --muted: #857362;
+      --sub: #5c4b3c;
+      --muted: #8a7765;
       --accent: #d97706;
-      --accent-2: #b45309;
+      --accent-fg: #ffffff;
+      --accent-2: #ea580c;
+      --accent-3: #b45309;
+      --ok: #059669;
       --warn: #d97706;
       --danger: #dc2626;
-      --win-radius: 16px;
-      --card-radius: 11px;
-      --border-w: 1.5px;
-      --win-shadow: 0 16px 32px rgba(68, 52, 36, 0.22);
-      --card-shadow: none;
+      --win-radius: 18px;
+      --card-radius: 12px;
+      --border-w: 1px;
+      --win-shadow: 0 18px 38px rgba(68, 52, 36, 0.22);
+      --card-shadow: inset 0 1px 0 #ffffff, 0 2px 8px rgba(68, 52, 36, 0.05);
       --btn-shadow: none;
+      --dot-rgb: 217, 119, 6;
+    }
+
+    :root,
+    html[data-font="avenir"] {
+      --mb-font: "Avenir Next", "Avenir", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    html[data-font="rounded"] {
+      --mb-font: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    html[data-font="swiss"] {
+      --mb-font: "Helvetica Neue", Helvetica, -apple-system, Arial, sans-serif;
+    }
+    html[data-font="mono"] {
+      --mb-font: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+    }
+    html[data-font="editorial"] {
+      --mb-font: ui-serif, "New York", Charter, "Iowan Old Style", Georgia, serif;
     }
 
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+    button, input, select, textarea { font-family: inherit; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
       background: transparent !important;
       color: var(--text);
-      font-family: "Avenir Next", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: var(--mb-font);
       -webkit-font-smoothing: antialiased;
+    }
+    html[data-font="mono"] body {
+      letter-spacing: -0.015em;
     }
 
     .stage {
       width: 100%;
       height: 100%;
-      padding: 12px 14px 16px;
+      padding: 8px 11px 14px;
       display: flex;
       justify-content: flex-end;
       align-items: stretch;
       gap: 10px;
     }
 
+    /* ==================== FLOATING ARCHITECTURAL SHELL & ATMOSPHERIC LAYERS ==================== */
     .pane {
       height: 100%;
       border-radius: var(--win-radius);
-      background: var(--win-bg);
+      background-color: var(--win-bg);
       border: var(--border-w) solid var(--border);
       box-shadow: var(--win-shadow);
       display: flex;
       flex-direction: column;
       overflow: hidden;
       position: relative;
+      isolation: isolate;
+      transition: background-color 220ms ease, border-color 220ms ease;
     }
     html[data-theme="neobrutalism"] .pane {
-      background-image: radial-gradient(rgba(128,128,128,0.18) 1.2px, transparent 1.2px);
-      background-size: 16px 16px;
+      border-color: var(--border-strong);
     }
 
+    /* Scenic Wallpaper Refraction Layer (Active in Liquid Glass or Custom Wallpaper) */
+    .pane-wp {
+      position: absolute;
+      inset: -14px;
+      background-size: cover;
+      background-position: center;
+      filter: blur(14px) saturate(135%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 0;
+      transition: opacity 280ms ease;
+    }
+    html[data-theme="glassmorphism"] .pane-wp,
+    body.has-wp .pane-wp {
+      opacity: 0.56;
+    }
+    html[data-theme="glassmorphism"][data-mode="light"] .pane-wp {
+      opacity: 0.42;
+    }
+
+    /* Theme Surface Crown & Architectural Grid Layer */
+    .pane-surface {
+      position: absolute;
+      inset: 0;
+      background-image: var(--win-crown);
+      pointer-events: none;
+      z-index: 0;
+    }
+    html[data-theme="bento"] .pane-surface {
+      background-image:
+        var(--win-crown),
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 100% 100%, 28px 28px, 28px 28px;
+    }
+    html[data-theme="neobrutalism"] .pane-surface {
+      background-image: radial-gradient(rgba(var(--dot-rgb), 0.13) 1.15px, transparent 1.15px);
+      background-size: 15px 15px;
+    }
+
+    /* Interactive Magnetic Cursor Canvas inside Deck */
+    .pane-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .pane-inner {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 8.5px;
+    }
+
+    /* ==================== SPRING FLYOUT COMPANION PANE ==================== */
     .flyout-pane {
-      width: 372px;
+      width: 420px;
       flex-shrink: 0;
-      padding: 15px 15px 13px;
-      gap: 11px;
+      transform-origin: right center;
+      animation: mbFlyoutSpringIn 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .flyout-pane.closing {
+      animation: mbFlyoutRetract 180ms cubic-bezier(0.4, 0, 1, 1) both;
     }
     .flyout-pane.hidden { display: none !important; }
 
-    .control-pane {
-      width: 354px;
-      flex-shrink: 0;
-      padding: 15px 14px 12px;
-      justify-content: space-between;
-      gap: 9px;
+    @keyframes mbFlyoutSpringIn {
+      from { opacity: 0; transform: translateX(26px) scale(0.968); }
+      to   { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes mbFlyoutRetract {
+      from { opacity: 1; transform: translateX(0) scale(1); }
+      to   { opacity: 0; transform: translateX(22px) scale(0.975); }
+    }
+    @keyframes mbCardCascade {
+      from { opacity: 0; transform: translateY(8px) scale(0.985); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes mbLensCrossFade {
+      from { opacity: 0; transform: translateY(5px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes mbBeaconPulse {
+      0%, 100% { transform: scale(1); opacity: 0.38; }
+      50%      { transform: scale(1.65); opacity: 0; }
+    }
+    @keyframes mbDonutDraw {
+      from { stroke-dashoffset: 180; opacity: 0.4; }
+      to   { stroke-dashoffset: 0; opacity: 1; }
     }
 
-    /* Header */
+    .control-pane {
+      width: 412px;
+      flex-shrink: 0;
+    }
+
+    body.play-entrance .mb-stagger {
+      animation: mbCardCascade 310ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i, 0) * 28ms) both;
+    }
+    .fly-body.lens-morph > * {
+      animation: mbLensCrossFade 230ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--fi, 0) * 24ms) both;
+    }
+
+    /* ==================== CROWN HEADER ==================== */
     .deck-hdr {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 8px 11px;
+      padding: 9px 11px;
       border-radius: var(--card-radius);
       background: var(--hdr-bg);
       border: var(--border-w) solid var(--border);
+      box-shadow: var(--card-shadow);
+      flex-shrink: 0;
     }
-    html[data-theme="neobrutalism"] .deck-hdr { box-shadow: var(--card-shadow); }
-    .health-title { font-size: 15.5px; font-weight: 750; letter-spacing: -0.02em; }
-    .health-sub {
-      font-family: "SF Mono", ui-monospace, Menlo, monospace;
-      font-size: 10.5px;
-      color: var(--sub);
-      margin-top: 2px;
+    html[data-theme="glassmorphism"] .deck-hdr,
+    html[data-theme="glassmorphism"] .w-card,
+    html[data-theme="glassmorphism"] .q-btn,
+    html[data-theme="glassmorphism"] .box-card,
+    html[data-theme="glassmorphism"] .proc-row {
+      backdrop-filter: blur(22px) saturate(175%);
+      -webkit-backdrop-filter: blur(22px) saturate(175%);
+    }
+
+    .hdr-left {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+    .live-beacon {
+      position: relative;
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--accent) 16%, var(--card-bg));
+      border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border));
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    html[data-theme="neobrutalism"][data-mode="light"] .live-beacon {
+      background: #fffdf9;
+      color: #111111;
+      border: 1.8px solid #111111;
+    }
+    .live-beacon::after {
+      content: "";
+      position: absolute;
+      inset: -2px;
+      border-radius: 10px;
+      border: 1.5px solid var(--accent);
+      opacity: 0;
+      animation: mbBeaconPulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      pointer-events: none;
+    }
+    .live-beacon svg { width: 15px; height: 15px; }
+
+    .health-title-row {
+      display: flex;
+      align-items: center;
+      gap: 5.5px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .health-title {
+      font-family: var(--mb-font);
+      font-size: 14px;
+      font-weight: 740;
+      letter-spacing: -0.015em;
+      line-height: 1.15;
+      white-space: nowrap;
+    }
+    .status-pill {
+      font-size: 9.5px;
+      font-weight: 740;
+      padding: 1.5px 6.5px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--ok) 16%, var(--card-bg));
+      color: var(--ok);
+      border: 1px solid color-mix(in srgb, var(--ok) 36%, transparent);
+      letter-spacing: 0.01em;
+    }
+    html[data-theme="neobrutalism"][data-mode="light"] .status-pill {
+      background: #a7f3d0;
+      color: #111111;
+      border: 1.6px solid #111111;
+      border-radius: 5px;
+    }
+    .health-sub {
+      font-size: 11px;
+      font-weight: 530;
+      color: var(--sub);
+      margin-top: 1.5px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
     }
     .test-badge {
-      font-size: 8.5px;
+      font-size: 8px;
       font-weight: 800;
-      padding: 1px 5px;
+      padding: 1px 4.5px;
       border-radius: 4px;
-      background: var(--accent);
-      color: #111111;
+      background: color-mix(in srgb, var(--warn) 22%, var(--card-bg));
+      color: var(--warn);
+      border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+      letter-spacing: 0.05em;
+    }
+    html[data-theme="neobrutalism"][data-mode="light"] .test-badge {
+      background: #111111;
+      color: #fde047;
+      border-color: #111111;
     }
 
-    /* Asymmetrical 5-Widget Grid */
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .col-stack { display: flex; flex-direction: column; gap: 8px; }
+    .hdr-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .icon-chip {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      border: var(--border-w) solid var(--border);
+      background: var(--card-bg);
+      color: var(--sub);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: var(--btn-shadow);
+    }
+    .icon-chip:hover {
+      color: var(--text);
+      background: var(--card-hi);
+      transform: translateY(-1px);
+    }
+    .icon-chip svg { width: 13.5px; height: 13.5px; }
+
+    /* ==================== INSTRUMENT BENTO CARDS (CURSOR-SPOTLIGHT + LIVE CHARTS) ==================== */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 8.5px;
+      flex-shrink: 0;
+    }
 
     .w-card {
+      position: relative;
       border-radius: var(--card-radius);
       background: var(--card-bg);
       border: var(--border-w) solid var(--border);
@@ -324,308 +642,838 @@
       justify-content: space-between;
       gap: 6px;
       cursor: pointer;
-      transition: all 140ms ease;
+      overflow: hidden;
+      transition:
+        transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 160ms ease,
+        border-color 160ms ease,
+        box-shadow 200ms ease;
     }
-    .w-card:hover { background: var(--card-hi); }
+    /* Cursor-Tracking Radial Specular Sheen */
+    .w-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(
+        180px circle at var(--mx, 50%) var(--my, 0%),
+        color-mix(in srgb, var(--accent) 15%, rgba(255, 255, 255, 0.08)),
+        transparent 72%
+      );
+      transition: opacity 180ms ease;
+      z-index: 0;
+    }
+    .w-card:hover::after { opacity: 1; }
+    .w-card > * { position: relative; z-index: 1; }
+
+    .w-card:hover {
+      background: var(--card-hi);
+      transform: translateY(-1.5px);
+      border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+    }
+    html[data-theme="neobrutalism"] .w-card:hover {
+      transform: translate(-1.5px, -1.5px);
+      border-color: var(--border-strong);
+      box-shadow: 4.5px 4.5px 0px var(--border-strong);
+    }
     .w-card.active {
       border-color: var(--border-strong) !important;
       background: var(--card-hi);
-      outline: 2px solid var(--accent);
-      outline-offset: -1px;
+      box-shadow: 0 0 0 1.5px var(--accent), var(--card-shadow);
     }
     html[data-theme="neobrutalism"][data-mode="light"] .w-card.active {
-      background: #fde047;
-      outline: none;
-      transform: translate(-1.5px, -1.5px);
-      box-shadow: 5px 5px 0px #111111;
+      background: #fff4b8;
+      box-shadow: 4px 4px 0px #111111;
     }
 
-    .w-head { display: flex; align-items: flex-start; gap: 8px; }
-    .w-ico { width: 24px; height: 24px; flex-shrink: 0; display: inline-flex; }
-    .w-ico svg { width: 24px; height: 24px; }
-    .w-title { font-size: 12.5px; font-weight: 720; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .w-sub { font-family: "SF Mono", ui-monospace, monospace; font-size: 10.5px; color: var(--sub); margin-top: 2px; font-variant-numeric: tabular-nums; }
-
-    .act-btn {
-      padding: 3px 8px;
-      border-radius: 6px;
-      border: 1.4px solid var(--border);
-      background: var(--card-hi);
-      color: var(--text);
-      font-size: 10.8px;
-      font-weight: 700;
-      cursor: pointer;
-      box-shadow: var(--btn-shadow);
-    }
-    .act-btn:hover { background: var(--accent); color: #111111; border-color: var(--border-strong); }
-
-    .dev-mini-list { display: flex; flex-direction: column; gap: 5px; margin-top: 3px; }
-    .dev-mini-row { display: flex; align-items: center; justify-content: space-between; font-size: 11.3px; font-weight: 600; }
-
-    /* Quick Sweep & Toolbox Strip */
-    .quick-strip {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 7px;
-    }
-    .q-btn {
-      padding: 8px 6px;
-      border-radius: var(--card-radius);
-      background: var(--card-bg);
-      border: var(--border-w) solid var(--border);
-      box-shadow: var(--card-shadow);
-      color: var(--text);
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
-      text-align: center;
-    }
-    .q-btn:hover { background: var(--card-hi); }
-    html[data-theme="neobrutalism"][data-mode="light"] .q-btn:nth-child(1) { background: #a7f3d0; }
-    html[data-theme="neobrutalism"][data-mode="light"] .q-btn:nth-child(2) { background: #bfdbfe; }
-    html[data-theme="neobrutalism"][data-mode="light"] .q-btn:nth-child(3) { background: #fecdd3; }
-
-    /* Footer */
-    .deck-ftr {
+    .w-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      padding-top: 6px;
+    }
+    .w-label-grp {
+      display: flex;
+      align-items: center;
+      gap: 5.5px;
+      min-width: 0;
+    }
+    .w-ico {
+      width: 21px;
+      height: 21px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--accent) 12%, var(--track-bg));
+      color: var(--accent);
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .w-card:hover .w-ico { transform: scale(1.08); }
+    html[data-theme="neobrutalism"][data-mode="light"] .w-ico {
+      color: #111111;
+      border: 1.5px solid #111111;
+    }
+    html[data-theme="neobrutalism"][data-mode="light"] .w-card[data-lens="storage"] .w-ico { background: #a7f3d0; }
+    html[data-theme="neobrutalism"][data-mode="light"] .w-card[data-lens="memory"]  .w-ico { background: #ddd6fe; }
+    html[data-theme="neobrutalism"][data-mode="light"] .w-card[data-lens="cpu"]     .w-ico { background: #fde047; }
+    html[data-theme="neobrutalism"][data-mode="light"] .w-card[data-lens="network"] .w-ico { background: #bae6fd; }
+    html[data-theme="neobrutalism"][data-mode="light"] .w-card[data-lens="devices"] .w-ico { background: #fecdd3; }
+    .w-ico svg { width: 14.5px; height: 14.5px; display: block; overflow: visible; }
+
+    .w-title {
+      font-size: 12px;
+      font-weight: 680;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .w-hero {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      margin-top: 1px;
+    }
+    .w-bignum {
+      font-family: var(--mb-font);
+      font-size: 20px;
+      font-weight: 760;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    .w-unit {
+      font-size: 11px;
+      font-weight: 580;
+      color: var(--sub);
+      white-space: nowrap;
+    }
+    .w-meta {
+      font-size: 10.5px;
+      font-weight: 530;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Live Multi-Segment Smooth Bars */
+    .seg-bar {
+      width: 100%;
+      height: 6.5px;
+      border-radius: 999px;
+      background: var(--track-bg);
+      overflow: hidden;
+      display: flex;
+      gap: 1px;
+    }
+    html[data-theme="neobrutalism"] .seg-bar {
+      height: 9px;
+      border-radius: 4px;
+      border: 1.6px solid var(--border-strong);
+      padding: 0.5px;
+    }
+    .seg-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .seg-fill.c1 { background: var(--accent); }
+    .seg-fill.c2 { background: var(--accent-2); }
+    .seg-fill.c3 { background: var(--accent-3); }
+    .seg-fill.warn { background: var(--warn); }
+    html[data-theme="neobrutalism"][data-mode="light"] .seg-fill.c1 { background: #10b981; }
+    html[data-theme="neobrutalism"] .seg-fill {
+      border-radius: 2px;
+      background-image: repeating-linear-gradient(-45deg, rgba(17,17,17,0.16) 0 2.5px, transparent 2.5px 5.5px);
+    }
+
+    /* Inline Live Card Sparklines (CPU & Network) */
+    .mini-spark {
+      width: 100%;
+      height: 32px;
+      margin-top: 1px;
+      border-radius: 7px;
+      overflow: hidden;
+    }
+    .mini-spark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+    .net-rates {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 660;
+      font-variant-numeric: tabular-nums;
+    }
+    .rate-down { color: var(--accent-2); }
+    .rate-up   { color: var(--danger); }
+    html[data-theme="neobrutalism"][data-mode="light"] .rate-down { color: #1d4ed8; }
+    html[data-theme="neobrutalism"][data-mode="light"] .rate-up   { color: #be123c; }
+
+    /* Full-Width Connected Volumes, Cloud & Bluetooth Card */
+    .devices-card {
+      flex: 1;
+      min-height: 118px;
+      justify-content: space-between;
+    }
+    .vol-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 5.5px;
+    }
+    .vol-row {
+      display: grid;
+      grid-template-columns: 16px minmax(64px, 1fr) 72px auto auto;
+      align-items: center;
+      gap: 7px;
+      padding: 4.5px 7px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--track-bg) 60%, transparent);
+      font-size: 11.3px;
+      transition: background 140ms ease;
+    }
+    .vol-row:hover {
+      background: color-mix(in srgb, var(--accent) 12%, var(--track-bg));
+    }
+    .vol-ico {
+      width: 15px;
+      height: 15px;
+      color: var(--accent-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .vol-ico svg { width: 14px; height: 14px; }
+    .vol-name {
+      font-weight: 660;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .vol-free {
+      font-size: 10.3px;
+      font-weight: 560;
+      color: var(--sub);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .dev-footer-pills {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 2px;
+      font-size: 10.5px;
+      color: var(--sub);
+    }
+    .bt-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4.5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--track-bg);
+      font-weight: 620;
+      font-variant-numeric: tabular-nums;
+      max-width: 210px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bt-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ok);
+      flex-shrink: 0;
+    }
+
+    /* Tactile Micro Buttons */
+    .act-btn {
+      padding: 2.5px 7px;
+      border-radius: 6.5px;
+      border: var(--border-w) solid var(--border);
+      background: color-mix(in srgb, var(--track-bg) 75%, var(--card-bg));
+      color: var(--text);
+      font-family: inherit;
+      font-size: 10.2px;
+      font-weight: 680;
+      flex-shrink: 0;
+      cursor: pointer;
+      box-shadow: var(--btn-shadow);
+      white-space: nowrap;
+      transition: all 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .act-btn:hover {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    html[data-theme="neobrutalism"] .act-btn {
+      background: var(--card-bg);
+      border-color: var(--border-strong);
+      font-weight: 760;
+    }
+    html[data-theme="neobrutalism"][data-mode="light"] .act-btn:hover {
+      background: #fde047;
+      color: #111111;
+      border-color: #111111;
+    }
+    .ej-mini {
+      padding: 1.5px 5.5px;
+      font-size: 10px;
+      line-height: 1.2;
+    }
+
+    /* ==================== QUICK MAINTENANCE STRIP & FOOTER DOCK ==================== */
+    .quick-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .q-btn {
+      padding: 7px 6px;
+      border-radius: 10px;
+      background: var(--card-bg);
+      border: var(--border-w) solid var(--border);
+      box-shadow: var(--card-shadow);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 660;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .q-btn svg { width: 13px; height: 13px; color: var(--accent); flex-shrink: 0; }
+    .q-btn:hover {
+      background: var(--card-hi);
+      transform: translateY(-1.5px);
+      border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+    }
+    html[data-theme="neobrutalism"][data-mode="light"] .q-btn svg { color: #111111; }
+    html[data-theme="neobrutalism"][data-mode="light"] .q-btn:nth-child(1) { background: #a7f3d0; }
+    html[data-theme="neobrutalism"][data-mode="light"] .q-btn:nth-child(2) { background: #bfdbfe; }
+    html[data-theme="neobrutalism"][data-mode="light"] .q-btn:nth-child(3) { background: #fecdd3; }
+
+    .deck-ftr {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-top: 7px;
       border-top: 1px solid var(--border);
+      flex-shrink: 0;
     }
     .ftr-btn {
-      padding: 5px 10px;
-      border-radius: 8px;
+      padding: 6px 9px;
+      border-radius: 9px;
       border: var(--border-w) solid var(--border);
       background: var(--card-bg);
       box-shadow: var(--btn-shadow);
       color: var(--text);
-      font-size: 11.2px;
-      font-weight: 720;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 680;
       cursor: pointer;
+      transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
     }
-    .ftr-btn.primary { background: var(--accent); color: #111111; border-color: var(--border-strong); flex: 1; }
+    .ftr-btn:hover {
+      background: var(--card-hi);
+      transform: translateY(-1px);
+    }
+    .ftr-btn.primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: color-mix(in srgb, var(--accent) 80%, var(--border-strong));
+      font-weight: 740;
+      flex: 1;
+    }
+    html[data-theme="neobrutalism"][data-mode="light"] .ftr-btn.primary {
+      background: #ff6b6b;
+      color: #111111;
+      border-color: #111111;
+    }
+    .ftr-btn.primary:hover { filter: brightness(1.06); }
 
-    /* Flyout Components */
-    .fly-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .fly-title { font-size: 17px; font-weight: 780; letter-spacing: -0.02em; }
-    .fly-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+    /* ==================== LEFT COMPANION FLYOUT INSPECTOR ==================== */
+    .fly-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .fly-title-grp {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .fly-title {
+      font-family: var(--mb-font);
+      font-size: 16px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fly-lens-tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--track-bg);
+      flex-shrink: 0;
+    }
+    .fly-tab {
+      padding: 4px 2px;
+      border-radius: 6.5px;
+      border: none;
+      background: transparent;
+      color: var(--sub);
+      font-family: inherit;
+      font-size: 10.3px;
+      font-weight: 660;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .fly-tab:hover { color: var(--text); }
+    .fly-tab.active {
+      background: var(--card-bg);
+      color: var(--text);
+      font-weight: 740;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+    html[data-theme="neobrutalism"][data-mode="light"] .fly-tab.active {
+      background: #fde047;
+      color: #111111;
+      border: 1.5px solid #111111;
+    }
+
+    .fly-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8.5px;
+      padding-right: 2px;
+    }
     .fly-body::-webkit-scrollbar { width: 4px; }
     .fly-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
 
-    .donut-split { display: grid; grid-template-columns: 156px minmax(0, 1fr); gap: 12px; align-items: center; }
-    .donut-wrap { position: relative; width: 156px; height: 156px; display: flex; align-items: center; justify-content: center; }
-    .donut-wrap svg { width: 156px; height: 156px; }
-    .donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
-    .donut-big { font-size: 19px; font-weight: 780; font-variant-numeric: tabular-nums; }
-    .donut-sub { font-size: 10px; color: var(--sub); margin-top: 2px; max-width: 96px; }
+    .donut-split {
+      display: grid;
+      grid-template-columns: 138px minmax(0, 1fr);
+      gap: 11px;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: var(--card-radius);
+      background: var(--card-bg);
+      border: var(--border-w) solid var(--border);
+      box-shadow: var(--card-shadow);
+    }
+    .donut-wrap {
+      position: relative;
+      width: 138px;
+      height: 138px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .donut-wrap svg { width: 138px; height: 138px; }
+    .donut-arc-anim {
+      animation: mbDonutDraw 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .donut-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      pointer-events: none;
+    }
+    .donut-big {
+      font-family: var(--mb-font);
+      font-size: 17.5px;
+      font-weight: 780;
+      letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums;
+    }
+    .donut-sub {
+      font-size: 10px;
+      font-weight: 540;
+      color: var(--sub);
+      margin-top: 1px;
+      max-width: 92px;
+    }
+
+    .legend-list { display: flex; flex-direction: column; gap: 6px; }
+    .legend-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
+    .legend-lbl { display: flex; align-items: center; gap: 6px; color: var(--sub); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .legend-dot { width: 7.5px; height: 7.5px; border-radius: 50%; flex-shrink: 0; }
+    .legend-val { font-weight: 720; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
     .box-card {
       border-radius: var(--card-radius);
       background: var(--card-bg);
       border: var(--border-w) solid var(--border);
       box-shadow: var(--card-shadow);
-      padding: 10px 11px;
+      padding: 9px 11px;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 4px;
     }
+    .kicker-lbl {
+      font-size: 9.5px;
+      font-weight: 730;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .stat-val {
+      font-size: 13px;
+      font-weight: 730;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
     .bar-track {
-      height: 8px;
+      height: 6.5px;
       border-radius: 99px;
-      background: rgba(128, 128, 128, 0.2);
-      border: 1px solid var(--border);
+      background: var(--track-bg);
       overflow: hidden;
     }
-    html[data-theme="neobrutalism"] .bar-track { height: 10px; border-radius: 4px; border: 1.8px solid var(--border-strong); }
-    .bar-fill { height: 100%; background: var(--accent); }
+    html[data-theme="neobrutalism"] .bar-track {
+      height: 8.5px;
+      border-radius: 4px;
+      border: 1.5px solid var(--border-strong);
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 99px;
+      transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .sec-title {
+      font-size: 11px;
+      font-weight: 720;
+      color: var(--sub);
+      letter-spacing: 0.01em;
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
 
     .proc-row {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 8px;
-      border-radius: 9px;
+      padding: 6px 9px;
+      border-radius: 10px;
       background: var(--card-bg);
-      border: 1px solid var(--border);
+      border: var(--border-w) solid var(--border);
+      transition: background 130ms ease, transform 130ms ease;
+    }
+    .proc-row:hover {
+      background: var(--card-hi);
+      transform: translateX(1.5px);
     }
     .proc-ico { width: 20px; height: 20px; border-radius: 5px; object-fit: contain; flex-shrink: 0; }
-    .proc-name { flex: 1; font-size: 11.8px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .proc-val { font-family: "SF Mono", ui-monospace, monospace; font-size: 11px; font-weight: 700; }
+    .proc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .proc-name { font-size: 11.5px; font-weight: 640; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .proc-mini-bar { height: 3px; border-radius: 99px; background: var(--track-bg); overflow: hidden; }
+    .proc-mini-fill { height: 100%; border-radius: 99px; background: var(--accent-2); }
+    .proc-val { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--sub); white-space: nowrap; }
 
-    .cpu-matrix {
-      height: 118px;
+    .cpu-osc {
+      height: 112px;
       border-radius: var(--card-radius);
       background: var(--card-bg);
       border: var(--border-w) solid var(--border);
-      overflow: hidden;
-    }
-    .cpu-matrix svg { width: 100%; height: 100%; display: block; }
-
-    .speed-orb {
-      width: 106px;
-      height: 106px;
-      border-radius: 50%;
-      border: 2.2px solid var(--border-strong);
-      background: var(--card-hi);
       box-shadow: var(--card-shadow);
+      overflow: hidden;
+      position: relative;
+    }
+    .cpu-osc svg { width: 100%; height: 100%; display: block; }
+
+    .speed-gauge-btn {
+      position: relative;
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
       color: var(--text);
-      font-weight: 780;
       cursor: pointer;
+      flex-shrink: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
     }
+    .speed-gauge-btn:hover { transform: scale(1.04); }
+    .speed-gauge-btn svg { position: absolute; inset: 0; width: 92px; height: 92px; }
+    @keyframes mbSpinGauge {
+      to { transform: rotate(360deg); }
+    }
+    .speed-spinning { transform-origin: 46px 46px; animation: mbSpinGauge 1.1s linear infinite; }
 
     .toast-bar {
       position: fixed;
-      right: 24px;
-      bottom: 54px;
-      width: 330px;
+      right: 22px;
+      bottom: 58px;
+      width: 340px;
       padding: 8px 12px;
-      border-radius: 9px;
+      border-radius: 10px;
       background: var(--card-hi);
-      border: 2px solid var(--border-strong);
+      border: 1.5px solid var(--border-strong);
       color: var(--text);
       font-size: 11.5px;
-      font-weight: 720;
+      font-weight: 680;
       text-align: center;
       box-shadow: var(--win-shadow);
       opacity: 0;
+      transform: translateY(6px);
       pointer-events: none;
-      transition: opacity 160ms ease;
+      transition: opacity 170ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
       z-index: 60;
     }
-    .toast-bar.show { opacity: 1; }
+    .toast-bar.show { opacity: 1; transform: translateY(0); }
   </style>
 </head>
-<body>
+<body class="play-entrance">
   <div class="stage">
-    <!-- LEFT COMPANION INSPECTOR -->
+    <!-- LEFT COMPANION FLYOUT INSPECTOR -->
     <aside id="flyout-pane" class="pane flyout-pane hidden">
-      <div class="fly-hdr">
-        <div class="fly-title" id="fly-title">Macintosh HD</div>
-        <div style="display:flex;gap:6px;align-items:center">
-          <div id="fly-extra-act"></div>
-          <button type="button" class="act-btn" id="btn-close-flyout">×</button>
+      <div class="pane-wp" id="wp-flyout"></div>
+      <div class="pane-surface"></div>
+      <div class="pane-inner">
+        <div class="fly-hdr">
+          <div class="fly-title-grp">
+            <div class="fly-title" id="fly-title">Macintosh HD</div>
+          </div>
+          <div style="display:flex;gap:5px;align-items:center">
+            <div id="fly-extra-act"></div>
+            <button type="button" class="act-btn" id="btn-close-flyout" title="Collapse Inspector">✕</button>
+          </div>
         </div>
+
+        <!-- Instant 1-Click Lens Switcher Bar -->
+        <div class="fly-lens-tabs" role="tablist">
+          <button type="button" class="fly-tab" data-fly-tab="storage">Disk</button>
+          <button type="button" class="fly-tab" data-fly-tab="memory">Memory</button>
+          <button type="button" class="fly-tab" data-fly-tab="cpu">Silicon</button>
+          <button type="button" class="fly-tab" data-fly-tab="network">Network</button>
+          <button type="button" class="fly-tab" data-fly-tab="devices">Volumes</button>
+        </div>
+
+        <div class="fly-body" id="fly-body"></div>
       </div>
-      <div class="fly-body" id="fly-body"></div>
     </aside>
 
-    <!-- RIGHT CONTROL DECK -->
-    <main class="pane control-pane">
-      <header class="deck-hdr">
-        <div>
-          <div class="health-title">Canopy Pulse · <span id="dk-health-word">Optimal</span></div>
-          <div class="health-sub">
-            <span id="dk-mac-model">Apple Silicon</span>
-            <span id="dk-test-tag" class="test-badge" style="display:none">TEST</span>
-          </div>
-        </div>
-        <button type="button" class="act-btn" id="btn-hdr-pulse">Deck ↗</button>
-      </header>
+    <!-- RIGHT PRIMARY CONTROL DECK -->
+    <main class="pane control-pane" id="control-pane">
+      <div class="pane-wp" id="wp-control"></div>
+      <div class="pane-surface"></div>
+      <canvas class="pane-canvas" id="mb-bg-canvas"></canvas>
 
-      <div class="grid-2">
-        <div class="w-card" data-lens="storage">
-          <div class="w-head">
-            <span class="w-ico" id="ico-storage"></span>
-            <div style="min-width:0;flex:1">
-              <div class="w-title" id="dk-disk-name">Macintosh HD</div>
-              <div class="w-sub" id="dk-disk-avail">Free: --</div>
+      <div class="pane-inner">
+        <!-- ROW 1: SYSTEM CROWN HEADER -->
+        <header class="deck-hdr mb-stagger" style="--i:0">
+          <div class="hdr-left">
+            <span class="live-beacon" id="hdr-beacon-ico"></span>
+            <div style="min-width:0">
+              <div class="health-title-row">
+                <span class="health-title">Canopy Pulse</span>
+                <span class="status-pill" id="dk-health-word">Optimal</span>
+                <span id="dk-test-tag" class="test-badge" style="display:none">TEST</span>
+              </div>
+              <div class="health-sub" id="dk-mac-model">Apple Silicon</div>
             </div>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="w-sub" id="dk-disk-purge">APFS</span>
-            <button type="button" class="act-btn" id="act-disk-purify">Sweep</button>
+          <div class="hdr-actions">
+            <button type="button" class="icon-chip" id="btn-cycle-theme" title="Cycle Canopy Design Language"></button>
+            <button type="button" class="icon-chip" id="btn-cycle-font" title="Mix &amp; Match Typography (5 Theme Fonts)" style="font-size:10.8px;font-weight:760;letter-spacing:-0.02em">Aa</button>
+            <button type="button" class="icon-chip" id="btn-flip-mode" title="Toggle Light / Dark Polarity"></button>
           </div>
-        </div>
+        </header>
 
-        <div class="w-card" data-lens="memory">
-          <div class="w-head">
-            <span class="w-ico" id="ico-memory"></span>
-            <div style="min-width:0;flex:1">
-              <div class="w-title">Unified RAM</div>
-              <div class="w-sub" id="dk-ram-pres">Used: --%</div>
+        <!-- ROW 2: STORAGE & UNIFIED MEMORY BENTO PAIR -->
+        <div class="grid-2 mb-stagger" style="--i:1">
+          <div class="w-card" data-lens="storage">
+            <div class="w-top">
+              <div class="w-label-grp">
+                <span class="w-ico" id="ico-storage"></span>
+                <span class="w-title" id="dk-disk-name">Macintosh HD</span>
+              </div>
+              <button type="button" class="act-btn" id="act-disk-purify">Sweep</button>
             </div>
+            <div class="w-hero">
+              <span class="w-bignum" id="dk-disk-avail">--</span>
+              <span class="w-unit">free</span>
+            </div>
+            <div class="seg-bar">
+              <div class="seg-fill c1" id="dk-disk-bar" style="width:48%"></div>
+              <div class="seg-fill c2" id="dk-disk-purge-bar" style="width:4%"></div>
+            </div>
+            <div class="w-meta" id="dk-disk-purge">APFS</div>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="w-sub" id="dk-ram-swap">Swap: --</span>
-            <button type="button" class="act-btn" id="act-ram-purify">Purify</button>
+
+          <div class="w-card" data-lens="memory">
+            <div class="w-top">
+              <div class="w-label-grp">
+                <span class="w-ico" id="ico-memory"></span>
+                <span class="w-title">Unified RAM</span>
+              </div>
+              <button type="button" class="act-btn" id="act-ram-purify">Purify</button>
+            </div>
+            <div class="w-hero">
+              <span class="w-bignum" id="dk-ram-pct">--%</span>
+              <span class="w-unit" id="dk-ram-avail">-- free</span>
+            </div>
+            <div class="seg-bar">
+              <div class="seg-fill c2" id="dk-ram-b1" style="width:28%"></div>
+              <div class="seg-fill warn" id="dk-ram-b2" style="width:20%"></div>
+              <div class="seg-fill c3" id="dk-ram-b3" style="width:22%"></div>
+            </div>
+            <div class="w-meta" id="dk-ram-swap">Nominal · Swap 0 B</div>
           </div>
         </div>
-      </div>
 
-      <div class="grid-2">
-        <div class="col-stack">
+        <!-- ROW 3: LIVE WAVEFORM BENTO PAIR (APPLE SILICON CPU + WI-FI THROUGHPUT) -->
+        <div class="grid-2 mb-stagger" style="--i:2">
           <div class="w-card" data-lens="cpu">
-            <div class="w-head">
-              <span class="w-ico" id="ico-cpu"></span>
-              <div style="min-width:0;flex:1">
-                <div class="w-title" id="dk-cpu-topo">CPU</div>
-                <div class="w-sub" id="dk-cpu-load">Load: --%</div>
+            <div class="w-top">
+              <div class="w-label-grp">
+                <span class="w-ico" id="ico-cpu"></span>
+                <span class="w-title">Silicon CPU</span>
               </div>
+              <span class="w-meta" id="dk-cpu-load">Avg --</span>
             </div>
-            <div class="w-sub" id="dk-cpu-thermal">Nominal</div>
+            <div class="w-hero">
+              <span class="w-bignum" id="dk-cpu-pct">--%</span>
+              <span class="w-unit" id="dk-cpu-thermal">Nominal</span>
+            </div>
+            <div class="mini-spark" id="dk-cpu-spark"></div>
           </div>
 
-          <div class="w-card" data-lens="devices" style="flex:1">
-            <div class="w-title">Devices &amp; Drives</div>
-            <div class="dev-mini-list" id="dk-dev-mini"></div>
+          <div class="w-card" data-lens="network">
+            <div class="w-top">
+              <div class="w-label-grp">
+                <span class="w-ico" id="ico-net"></span>
+                <span class="w-title" id="dk-net-title">Wi-Fi</span>
+              </div>
+              <button type="button" class="act-btn" id="act-test-speed" style="padding:2px 7px">Speed</button>
+            </div>
+            <div class="net-rates">
+              <span class="rate-down">↓ <span id="dk-net-down">0 B/s</span></span>
+              <span class="rate-up">↑ <span id="dk-net-up">0 B/s</span></span>
+            </div>
+            <div class="mini-spark" id="dk-net-spark"></div>
           </div>
         </div>
 
-        <div class="w-card" data-lens="network">
-          <div>
-            <div class="w-head">
-              <span class="w-ico" id="ico-net"></span>
-              <div style="min-width:0;flex:1">
-                <div class="w-title" id="dk-net-title">Wi-Fi</div>
-                <div class="w-sub" id="dk-net-sec">WPA3</div>
-              </div>
+        <!-- ROW 4: FULL-WIDTH CONNECTED VOLUMES, CLOUD & BLUETOOTH BENTO -->
+        <div class="w-card devices-card mb-stagger" data-lens="devices" style="--i:3">
+          <div class="w-top">
+            <div class="w-label-grp">
+              <span class="w-ico" id="ico-devices"></span>
+              <span class="w-title">Volumes, Cloud &amp; Devices</span>
             </div>
-            <div style="margin-top:10px;font-family:'SF Mono',monospace;font-size:11px;display:flex;flex-direction:column;gap:4px">
-              <div>↑ <span id="dk-net-up">0 B/s</span></div>
-              <div>↓ <span id="dk-net-down">0 B/s</span></div>
-            </div>
+            <span class="w-meta" id="dk-dev-count">-- connected →</span>
           </div>
-          <div style="display:flex;justify-content:flex-end">
-            <button type="button" class="act-btn" id="act-test-speed">Test Speed</button>
-          </div>
+          <div class="vol-rows" id="dk-dev-mini"></div>
+          <div class="dev-footer-pills" id="dk-dev-footer"></div>
         </div>
-      </div>
 
-      <div class="quick-strip">
-        <button type="button" class="q-btn" id="q-sweep">Sweep Disk</button>
-        <button type="button" class="q-btn" id="q-apps">Apps &amp; Library</button>
-        <button type="button" class="q-btn" id="q-dns">Flush DNS</button>
-      </div>
+        <!-- ROW 5: TACTILE QUICK MAINTENANCE STRIP -->
+        <div class="quick-strip mb-stagger" style="--i:4">
+          <button type="button" class="q-btn" id="q-sweep"><span id="q-ico-sweep"></span><span>Sweep</span></button>
+          <button type="button" class="q-btn" id="q-apps"><span id="q-ico-apps"></span><span>Apps</span></button>
+          <button type="button" class="q-btn" id="q-dns"><span id="q-ico-dns"></span><span>Flush DNS</span></button>
+        </div>
 
-      <footer class="deck-ftr">
-        <button type="button" class="ftr-btn" id="btn-open-studio">Studio ↗</button>
-        <button type="button" class="ftr-btn" id="btn-open-omni" title="Open Canopy Omni Launcher (⌥Space)">⌘ Omni</button>
-        <button type="button" class="ftr-btn primary" id="btn-open-pulse">Open Pulse</button>
-        <button type="button" class="ftr-btn" id="btn-open-atelier" title="Toolbox (Right-Click to Quit)">Tools</button>
-      </footer>
+        <!-- ROW 6: NAVIGATION DOCK -->
+        <footer class="deck-ftr mb-stagger" style="--i:5">
+          <button type="button" class="ftr-btn" id="btn-open-studio">Studio ↗</button>
+          <button type="button" class="ftr-btn" id="btn-open-omni" title="Open Canopy Omni Launcher (⌥Space)">⌘ Omni</button>
+          <button type="button" class="ftr-btn primary" id="btn-open-pulse">Open Pulse</button>
+          <button type="button" class="ftr-btn" id="btn-open-atelier" title="Toolbox (Right-Click to Quit)">Tools</button>
+        </footer>
+      </div>
     </main>
   </div>
 
   <div class="toast-bar" id="mb-toast"></div>
 
   <script>
+    const THEMES = ["aurora", "glassmorphism", "bento", "neobrutalism", "cinema"];
+    const FONTS = ["avenir", "rounded", "swiss", "mono", "editorial"];
+    const THEME_DEFAULT_FONTS = {
+      aurora: "avenir",
+      glassmorphism: "rounded",
+      bento: "swiss",
+      neobrutalism: "mono",
+      cinema: "editorial"
+    };
+    const FONT_LABELS = {
+      avenir: "Avenir Next",
+      rounded: "SF Rounded",
+      swiss: "Helvetica Neue",
+      mono: "SF Mono",
+      editorial: "New York Serif"
+    };
+    const SCENIC_WALLPAPERS = {
+      "misty-highlands": "linear-gradient(155deg, #2b3a4a 0%, #52677a 32%, #9aa8b2 64%, #1e293b 100%)",
+      "aurora-sky": "linear-gradient(150deg, #04101c 0%, #091f2e 42%, #0f766e 72%, #312e81 100%)",
+      "sunset-dunes": "linear-gradient(155deg, #3b1d5e 0%, #c2410c 46%, #f59e0b 78%, #451a03 100%)",
+      "pastel-prism": "linear-gradient(135deg, #fbcfe8 0%, #e9d5ff 35%, #bae6fd 70%, #a7f3d0 100%)",
+      "solar-flare": "linear-gradient(145deg, #431407 0%, #9a3412 38%, #ea580c 68%, #facc15 100%)",
+      "deep-cosmos": "linear-gradient(150deg, #090d16 0%, #1e1b4b 45%, #312e81 76%, #0f766e 100%)"
+    };
+
     let latestSnap = null;
     let activeLens = null;
-    let cpuHistory = Array.from({ length: 32 }, () => ({ u: 5, s: 2 }));
-    let netHistory = Array.from({ length: 24 }, () => ({ down: 512, up: 256 }));
+    let lastRenderedLens = null;
+    let activeWallpaperMode = "none";
+    let activeWallpaperUrl = "";
+    let cpuHistory = Array.from({ length: 28 }, (_, i) => ({ u: 6 + Math.sin(i * 0.4) * 2.5, s: 2.5 + Math.cos(i * 0.3) * 1 }));
+    let netHistory = Array.from({ length: 24 }, (_, i) => ({ down: 1400 + Math.sin(i * 0.5) * 600, up: 450 + Math.cos(i * 0.4) * 180 }));
     let speedTestState = { running: false, result: null };
 
     function callMenu(cmd, args = {}) {
       if (!window.webkit?.messageHandlers?.pulseMenu) return Promise.resolve({});
       return window.webkit.messageHandlers.pulseMenu.postMessage({ cmd, args }).then(raw => {
-        try { return typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return {}; }
-      });
+        if (typeof raw === "string") {
+          try { return JSON.parse(raw); } catch (_) { return {}; }
+        }
+        return raw || {};
+      }).catch(() => ({}));
     }
 
     function fmtBytes(b) {
@@ -650,32 +1498,228 @@
       toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
     }
 
-    function themeIconSVG(kind) {
-      const sw = "1.55";
-      if (kind === "storage") {
-        return `<svg viewBox="0 0 24 24"><rect x="4" y="6.2" width="16" height="11.6" rx="2.6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="${sw}"/><line x1="4.4" y1="13.2" x2="19.6" y2="13.2" stroke="currentColor" stroke-width="${sw}"/><circle cx="16.2" cy="15.5" r="1.05" fill="currentColor"/></svg>`;
+    /* ==================== MINIMAL 1.5PX OPTICAL MONOLINE ICONS ==================== */
+    function minIcon(kind, cpuAngleDeg = -18) {
+      const sw = "1.6";
+      switch (kind) {
+        case "pulse":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M3 12h4l2.3-5 3.4 10 2.3-5h6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        case "storage":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><rect x="3.8" y="6" width="16.4" height="12" rx="2.6" fill="currentColor" fill-opacity="0.12"/><line x1="4.2" y1="13.2" x2="19.8" y2="13.2"/><circle cx="16.4" cy="15.6" r="1.05" fill="currentColor" stroke="none"/></svg>`;
+        case "memory":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><rect x="6" y="6" width="12" height="12" rx="2.4" fill="currentColor" fill-opacity="0.12"/><path d="M9.2 3.4V6M14.8 3.4V6M9.2 18v2.6M14.8 18v2.6M3.4 9.2H6M3.4 14.8H6M18 9.2h2.6M18 14.8h2.6" stroke-linecap="round"/></svg>`;
+        case "cpu":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M4.5 16.6a8.3 8.3 0 1 1 15 0" stroke-linecap="round"/><g style="transform-origin:12px 14px;transform:rotate(${cpuAngleDeg}deg);transition:transform 520ms cubic-bezier(0.22,1,0.36,1)"><path d="M12 14V7.8" stroke-width="1.75" stroke-linecap="round"/></g><circle cx="12" cy="14" r="1.35" fill="currentColor" stroke="none"/></svg>`;
+        case "net":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M4.4 10.2a10.6 10.6 0 0 1 15.2 0M7.7 13.7a6.1 6.1 0 0 1 8.6 0" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.35" fill="currentColor" stroke="none"/></svg>`;
+        case "devices":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><rect x="3.5" y="4.5" width="17" height="6.2" rx="2" fill="currentColor" fill-opacity="0.12"/><rect x="3.5" y="13.3" width="17" height="6.2" rx="2"/><circle cx="17" cy="7.6" r="0.95" fill="currentColor" stroke="none"/><circle cx="17" cy="16.4" r="0.95" fill="currentColor" stroke="none"/></svg>`;
+        case "sweep":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M12 3.5l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7L12 3.5Z" fill="currentColor" fill-opacity="0.15" stroke-linejoin="round"/></svg>`;
+        case "apps":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" fill="currentColor" fill-opacity="0.18"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>`;
+        case "dns":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M4.5 12a7.5 7.5 0 0 1 12.8-5.3M19.5 12a7.5 7.5 0 0 1-12.8 5.3" stroke-linecap="round"/><polyline points="14.2 6.7 17.5 6.7 17.5 3.4" stroke-linecap="round" stroke-linejoin="round"/><polyline points="9.8 17.3 6.5 17.3 6.5 20.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        case "palette":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><circle cx="12" cy="12" r="8.2"/><circle cx="9.2" cy="10" r="1.1" fill="currentColor"/><circle cx="14.6" cy="9.8" r="1.1" fill="currentColor"/><circle cx="15.2" cy="14.2" r="1.1" fill="currentColor"/></svg>`;
+        case "sun":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" stroke-linecap="round"/></svg>`;
+        case "moon":
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M19.5 14.5A7.8 7.8 0 0 1 9.5 4.5a7.8 7.8 0 1 0 10 10Z" stroke-linejoin="round"/></svg>`;
+        default:
+          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><circle cx="12" cy="12" r="8"/></svg>`;
       }
-      if (kind === "memory") {
-        return `<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="${sw}"/><path d="M9.2 3.5V6M14.8 3.5V6M9.2 18v2.5M14.8 18v2.5M3.5 9.2H6M3.5 14.8H6M18 9.2h2.5M18 14.8h2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
-      }
-      if (kind === "cpu") {
-        return `<svg viewBox="0 0 24 24"><path d="M4.6 16.5a8.2 8.2 0 1 1 14.8 0" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/><path d="M12 13.8l3.5-3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="13.8" r="1.2" fill="currentColor"/></svg>`;
-      }
-      return `<svg viewBox="0 0 24 24"><path d="M4.6 10.2a10.4 10.4 0 0 1 14.8 0M7.8 13.6a6 6 0 0 1 8.4 0" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/><circle cx="12" cy="17.1" r="1.3" fill="currentColor"/></svg>`;
     }
 
-    function refreshDeckIcons() {
-      document.getElementById("ico-storage").innerHTML = themeIconSVG("storage");
-      document.getElementById("ico-memory").innerHTML = themeIconSVG("memory");
-      document.getElementById("ico-cpu").innerHTML = themeIconSVG("cpu");
-      document.getElementById("ico-net").innerHTML = themeIconSVG("net");
+    function applyWallpaperBackdrop() {
+      const th = document.documentElement.dataset.theme || "aurora";
+      const md = document.documentElement.dataset.mode || "dark";
+      let bg = "";
+      if (activeWallpaperMode === "custom" && activeWallpaperUrl) {
+        bg = `url("${activeWallpaperUrl}")`;
+      } else if (SCENIC_WALLPAPERS[activeWallpaperMode]) {
+        bg = SCENIC_WALLPAPERS[activeWallpaperMode];
+      } else if (th === "glassmorphism") {
+        bg = md === "light" ? SCENIC_WALLPAPERS["pastel-prism"] : SCENIC_WALLPAPERS["misty-highlands"];
+      }
+      document.body.classList.toggle("has-wp", !!bg && activeWallpaperMode !== "none");
+      ["wp-control", "wp-flyout"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.backgroundImage = bg || "none";
+      });
     }
 
-    window.__setMenuBarTheme = function(theme, mode) {
-      document.documentElement.dataset.theme = theme || "aurora";
+    function refreshDeckIcons(cpuPct = 15) {
+      const angle = Math.round(-52 + (Math.min(100, Math.max(0, cpuPct)) / 100) * 104);
+      const md = document.documentElement.dataset.mode || "dark";
+      document.getElementById("hdr-beacon-ico").innerHTML = minIcon("pulse");
+      document.getElementById("ico-storage").innerHTML = minIcon("storage");
+      document.getElementById("ico-memory").innerHTML = minIcon("memory");
+      document.getElementById("ico-cpu").innerHTML = minIcon("cpu", angle);
+      document.getElementById("ico-net").innerHTML = minIcon("net");
+      document.getElementById("ico-devices").innerHTML = minIcon("devices");
+      document.getElementById("q-ico-sweep").innerHTML = minIcon("sweep");
+      document.getElementById("q-ico-apps").innerHTML = minIcon("apps");
+      document.getElementById("q-ico-dns").innerHTML = minIcon("dns");
+      document.getElementById("btn-cycle-theme").innerHTML = minIcon("palette");
+      document.getElementById("btn-flip-mode").innerHTML = minIcon(md === "light" ? "moon" : "sun");
+      applyWallpaperBackdrop();
+    }
+
+    /* ==================== SMOOTH CATMULL-ROM / CUBIC BEZIER AREA WAVEFORMS ==================== */
+    function smoothPathFromPoints(pts) {
+      if (!pts.length) return "";
+      if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+      let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[Math.max(0, i - 1)];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const p3 = pts[Math.min(pts.length - 1, i + 2)];
+        const cp1x = p1.x + (p2.x - p0.x) / 6;
+        const cp1y = p1.y + (p2.y - p0.y) / 6;
+        const cp2x = p2.x - (p3.x - p1.x) / 6;
+        const cp2y = p2.y - (p3.y - p1.y) / 6;
+        d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+      }
+      return d;
+    }
+
+    function buildAreaSparkSVG(vals, strokeCol, uid, w = 148, h = 32, fixedMax = null) {
+      const maxV = fixedMax || Math.max(2048, ...vals);
+      const pts = vals.map((v, i) => ({
+        x: (i / Math.max(1, vals.length - 1)) * (w - 6) + 2,
+        y: h - 3.5 - Math.min(h - 7, (fixedMax ? (Math.max(0, v) / maxV) : Math.pow(Math.max(0, v) / maxV, 0.45)) * (h - 8))
+      }));
+      const lineD = smoothPathFromPoints(pts);
+      const last = pts[pts.length - 1] || { x: w - 4, y: h - 4 };
+      const areaD = `${lineD} L ${last.x.toFixed(1)} ${h} L ${pts[0].x.toFixed(1)} ${h} Z`;
+      return `
+        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="${uid}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${strokeCol}" stop-opacity="0.30"/>
+              <stop offset="100%" stop-color="${strokeCol}" stop-opacity="0.01"/>
+            </linearGradient>
+          </defs>
+          <path d="${areaD}" fill="url(#${uid})"/>
+          <path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="1.75" stroke-linecap="round"/>
+          <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.3" fill="${strokeCol}"/>
+        </svg>`;
+    }
+
+    function buildDualNetSparkSVG(hist, w = 148, h = 32) {
+      const maxV = Math.max(4096, ...hist.map(x => Math.max(x.down, x.up)));
+      const mapPts = (key) => hist.map((x, i) => ({
+        x: (i / Math.max(1, hist.length - 1)) * (w - 6) + 2,
+        y: h - 3.5 - Math.min(h - 7, Math.pow(Math.max(0, x[key]) / maxV, 0.42) * (h - 8))
+      }));
+      const dPts = mapPts("down");
+      const uPts = mapPts("up");
+      const dLine = smoothPathFromPoints(dPts);
+      const uLine = smoothPathFromPoints(uPts);
+      const dLast = dPts[dPts.length - 1] || { x: w - 4, y: h - 4 };
+      const dArea = `${dLine} L ${dLast.x.toFixed(1)} ${h} L ${dPts[0].x.toFixed(1)} ${h} Z`;
+      return `
+        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="mbNetD" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--accent-2)" stop-opacity="0.26"/>
+              <stop offset="100%" stop-color="var(--accent-2)" stop-opacity="0.0"/>
+            </linearGradient>
+          </defs>
+          <path d="${dArea}" fill="url(#mbNetD)"/>
+          <path d="${uLine}" fill="none" stroke="var(--danger)" stroke-opacity="0.72" stroke-width="1.35" stroke-linecap="round"/>
+          <path d="${dLine}" fill="none" stroke="var(--accent-2)" stroke-width="1.75" stroke-linecap="round"/>
+          <circle cx="${dLast.x.toFixed(1)}" cy="${dLast.y.toFixed(1)}" r="2.2" fill="var(--accent-2)"/>
+        </svg>`;
+    }
+
+    /* ==================== INTERACTIVE ZERO-IDLE-CPU DECK CANVAS ==================== */
+    (function initDeckInteractiveCanvas() {
+      const pane = document.getElementById("control-pane");
+      const cvs = document.getElementById("mb-bg-canvas");
+      if (!pane || !cvs) return;
+      const ctx = cvs.getContext("2d");
+      let tx = -999, ty = -999, cx = -999, cy = -999, active = false, raf = null;
+
+      function draw() {
+        const r = pane.getBoundingClientRect();
+        if (r.width < 10) { raf = null; return; }
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        if (cvs.width !== Math.round(r.width * dpr) || cvs.height !== Math.round(r.height * dpr)) {
+          cvs.width = Math.round(r.width * dpr);
+          cvs.height = Math.round(r.height * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, r.width, r.height);
+
+        if (active) {
+          if (cx < -400) { cx = tx; cy = ty; }
+          cx += (tx - cx) * 0.14;
+          cy += (ty - cy) * 0.14;
+          const rgb = getComputedStyle(document.documentElement).getPropertyValue("--dot-rgb").trim() || "45, 212, 191";
+          const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 175);
+          g.addColorStop(0, `rgba(${rgb}, 0.15)`);
+          g.addColorStop(1, `rgba(${rgb}, 0)`);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, r.width, r.height);
+        }
+
+        if (active && (Math.abs(tx - cx) + Math.abs(ty - cy) > 0.3)) {
+          raf = requestAnimationFrame(draw);
+        } else {
+          raf = null;
+        }
+      }
+
+      pane.addEventListener("pointermove", (e) => {
+        const r = pane.getBoundingClientRect();
+        tx = e.clientX - r.left;
+        ty = e.clientY - r.top;
+        active = true;
+        if (!raf) raf = requestAnimationFrame(draw);
+      }, { passive: true });
+
+      pane.addEventListener("pointerleave", () => {
+        active = false;
+        ctx.clearRect(0, 0, cvs.width, cvs.height);
+      }, { passive: true });
+    })();
+
+    // Bind Cursor-Tracking Radial Specular Sheen on Cards
+    function bindCardSpotlights(root = document) {
+      root.querySelectorAll(".w-card").forEach(card => {
+        if (card.__spotBound) return;
+        card.__spotBound = true;
+        card.addEventListener("pointermove", (e) => {
+          const r = card.getBoundingClientRect();
+          card.style.setProperty("--mx", `${Math.round(e.clientX - r.left)}px`);
+          card.style.setProperty("--my", `${Math.round(e.clientY - r.top)}px`);
+        }, { passive: true });
+      });
+    }
+
+    window.__onPopoverShown = function() {
+      document.body.classList.remove("play-entrance");
+      void document.body.offsetWidth;
+      document.body.classList.add("play-entrance");
+    };
+
+    window.__setMenuBarTheme = function(theme, mode, wpMode, wpUrl, font) {
+      const th = theme || "aurora";
+      document.documentElement.dataset.theme = th;
       document.documentElement.dataset.mode = mode || "dark";
-      refreshDeckIcons();
-      if (activeLens) renderFlyoutInspector();
+      if (font) {
+        document.documentElement.dataset.font = font;
+      } else if (!document.documentElement.dataset.font) {
+        document.documentElement.dataset.font = THEME_DEFAULT_FONTS[th] || "avenir";
+      }
+      if (wpMode !== undefined) activeWallpaperMode = wpMode || "none";
+      if (wpUrl !== undefined) activeWallpaperUrl = wpUrl || "";
+      refreshDeckIcons(latestSnap?.vitals?.cpuPercent ?? 15);
+      if (latestSnap) renderMainDeck(latestSnap);
+      if (activeLens) renderFlyoutInspector(false);
     };
 
     function polar(cx, cy, r, deg) {
@@ -688,67 +1732,83 @@
       const e = polar(cx, cy, r, startDeg + span);
       return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${span > 180 ? 1 : 0} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
     }
-    function buildDonutSVG(segments, usedRatio = 0.55) {
-      const cx = 78, cy = 78, r = 61, sw = 16;
+    function buildDonutSVG(segments, usedRatio = 0.55, animateArcs = false) {
+      const cx = 69, cy = 69, r = 54, sw = 13.5;
       const total = Math.max(1, segments.reduce((a, b) => a + (Number(b.bytes) || 0), 0));
-      const sweepTotal = Math.min(344, Math.max(45, Math.round(usedRatio * 360)));
-      const gap = segments.length > 1 ? 2.5 : 0;
-      const availDeg = Math.max(20, sweepTotal - gap * segments.length);
+      const sweepTotal = Math.min(342, Math.max(42, Math.round(usedRatio * 360)));
+      const activeSegs = segments.filter(s => (Number(s.bytes) || 0) > 0);
+      const gap = activeSegs.length > 1 ? 3.2 : 0;
+      const availDeg = Math.max(20, sweepTotal - gap * activeSegs.length);
       let cur = -90;
-      const paths = segments.filter(s => (Number(s.bytes) || 0) > 0).map(seg => {
+      const cls = animateArcs ? ' class="donut-arc-anim"' : "";
+      const paths = activeSegs.map(seg => {
         const deg = Math.max(6, ((Number(seg.bytes) || 0) / total) * availDeg);
         const d = arcPath(cx, cy, r, cur, cur + deg);
         cur += deg + gap;
-        return `<path d="${d}" fill="none" stroke="${seg.color}" stroke-width="${sw}" />`;
+        return `<path${cls} d="${d}" fill="none" stroke="${seg.color}" stroke-width="${sw}" stroke-linecap="round"/>`;
       }).join("");
-      return `<svg viewBox="0 0 156 156"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(128,128,128,0.18)" stroke-width="${sw}" />${paths}</svg>`;
-    }
-
-    function buildSparkSVG(vals, col) {
-      const w = 152, h = 40, maxV = Math.max(1024, ...vals);
-      const pts = vals.map((v, i) => {
-        const x = (i / Math.max(1, vals.length - 1)) * (w - 6) + 2;
-        const y = h - 4 - Math.min(h - 9, Math.pow(Math.max(0, v) / maxV, 0.5) * (h - 10));
-        return { x, y };
-      });
-      const d = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
-      return `<svg width="100%" height="40" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/></svg>`;
+      return `<svg viewBox="0 0 138 138"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--track-bg)" stroke-width="${sw}"/>${paths}</svg>`;
     }
 
     async function setActiveLens(lens) {
       const next = (lens === "none" || !lens) ? null : lens;
-      activeLens = next;
-      document.querySelectorAll(".w-card[data-lens]").forEach(c => c.classList.toggle("active", c.dataset.lens === activeLens));
       const fly = document.getElementById("flyout-pane");
-      if (!activeLens) {
-        fly.classList.add("hidden");
+
+      document.querySelectorAll(".w-card[data-lens]").forEach(c => c.classList.toggle("active", c.dataset.lens === next));
+      document.querySelectorAll("[data-fly-tab]").forEach(t => t.classList.toggle("active", t.dataset.flyTab === next));
+
+      if (!next) {
+        activeLens = null;
+        lastRenderedLens = null;
+        if (!fly.classList.contains("hidden")) {
+          fly.classList.add("closing");
+          await new Promise(r => setTimeout(r, 175));
+          fly.classList.remove("closing");
+          fly.classList.add("hidden");
+        }
         await callMenu("setExpanded", { expanded: false });
       } else {
+        const isSwitching = lastRenderedLens !== next;
+        activeLens = next;
         await callMenu("setExpanded", { expanded: true });
-        fly.classList.remove("hidden");
-        renderFlyoutInspector();
+        fly.classList.remove("closing", "hidden");
+        renderFlyoutInspector(isSwitching);
+        lastRenderedLens = next;
       }
     }
 
     window.__setMenuBarLens = function(lens) {
       activeLens = (lens === "none" || !lens) ? null : lens;
+      lastRenderedLens = activeLens;
       document.querySelectorAll(".w-card[data-lens]").forEach(c => c.classList.toggle("active", c.dataset.lens === activeLens));
+      document.querySelectorAll("[data-fly-tab]").forEach(t => t.classList.toggle("active", t.dataset.flyTab === activeLens));
       const fly = document.getElementById("flyout-pane");
       if (!activeLens) fly.classList.add("hidden");
-      else { fly.classList.remove("hidden"); renderFlyoutInspector(); }
+      else { fly.classList.remove("hidden"); renderFlyoutInspector(false); }
     };
 
-    function renderProcRows(list, mode) {
-      return (list || []).slice(0, 5).map(pr => `
-        <div class="proc-row">
-          ${pr.appPath ? `<img class="proc-ico" src="canopy-thumb://icon?path=${encodeURIComponent(pr.appPath)}&size=48" alt=""/>` : `<span style="font-size:11px">⚙</span>`}
-          <span class="proc-name">${esc(pr.name)}</span>
-          <span class="proc-val">${esc(mode === "cpu" ? `${Number(pr.cpuPercent || 0).toFixed(1)}%` : fmtBytes(pr.memBytes || 0))}</span>
-          ${pr.isApp ? `<button type="button" class="act-btn" data-quit-pid="${pr.pid}" data-quit-name="${esc(pr.name)}">Quit</button>` : ""}
-        </div>`).join("");
+    function renderProcRows(list, mode, maxRef) {
+      const items = (list || []).slice(0, 5);
+      const topVal = maxRef || Math.max(1, ...items.map(p => mode === "cpu" ? Number(p.cpuPercent || 0) : Number(p.memBytes || 0)));
+      return items.map((pr, idx) => {
+        const raw = mode === "cpu" ? Number(pr.cpuPercent || 0) : Number(pr.memBytes || 0);
+        const pct = Math.min(100, Math.max(6, Math.round((raw / topVal) * 100)));
+        return `
+          <div class="proc-row" style="--fi:${idx + 2}">
+            ${pr.appPath
+              ? `<img class="proc-ico" src="canopy-thumb://icon?path=${encodeURIComponent(pr.appPath)}&size=48" alt=""/>`
+              : `<span class="proc-ico" style="display:inline-flex;align-items:center;justify-content:center;background:var(--track-bg);font-size:10px">⚙</span>`}
+            <div class="proc-main">
+              <span class="proc-name">${esc(pr.name)}</span>
+              <div class="proc-mini-bar"><div class="proc-mini-fill" style="width:${pct}%"></div></div>
+            </div>
+            <span class="proc-val">${esc(mode === "cpu" ? `${raw.toFixed(1)}%` : fmtBytes(raw))}</span>
+            ${pr.isApp ? `<button type="button" class="act-btn" data-quit-pid="${pr.pid}" data-quit-name="${esc(pr.name)}">Quit</button>` : ""}
+          </div>`;
+      }).join("");
     }
 
-    function renderFlyoutInspector() {
+    function renderFlyoutInspector(animateMorph = false) {
       if (!activeLens || !latestSnap) return;
       const v = latestSnap.vitals || {};
       const comp = latestSnap.companion || {};
@@ -756,6 +1816,14 @@
       const extraEl = document.getElementById("fly-extra-act");
       const bodyEl = document.getElementById("fly-body");
       extraEl.innerHTML = "";
+
+      if (animateMorph) {
+        bodyEl.classList.remove("lens-morph");
+        void bodyEl.offsetWidth;
+        bodyEl.classList.add("lens-morph");
+      } else {
+        bodyEl.classList.remove("lens-morph");
+      }
 
       if (activeLens === "storage") {
         const disk = comp.primaryDisk || {};
@@ -765,36 +1833,45 @@
         titleEl.textContent = disk.name || "Macintosh HD";
         extraEl.innerHTML = `<button type="button" class="act-btn" id="fly-open-disk">↗ Studio</button>`;
         bodyEl.innerHTML = `
-          <div class="donut-split">
+          <div class="donut-split" style="--fi:0">
             <div class="donut-wrap">
-              ${buildDonutSVG(segs, (tot - free) / tot)}
+              ${buildDonutSVG(segs, (tot - free) / tot, animateMorph)}
               <div class="donut-center">
                 <div class="donut-big">${esc(fmtBytes(free))}</div>
                 <div class="donut-sub">of ${esc(fmtBytes(tot))} free</div>
               </div>
             </div>
-            <div style="display:flex;flex-direction:column;gap:6px">
-              ${segs.map(s => `<div style="font-size:11.2px"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${s.color};margin-right:6px"></span>${esc(s.label)}<div style="padding-left:14px;font-weight:750;font-family:'SF Mono',monospace">${esc(s.formatted || fmtBytes(s.bytes))}</div></div>`).join("")}
+            <div class="legend-list">
+              ${segs.map(s => `
+                <div class="legend-row">
+                  <span class="legend-lbl"><span class="legend-dot" style="background:${s.color}"></span>${esc(s.label)}</span>
+                  <span class="legend-val">${esc(s.formatted || fmtBytes(s.bytes))}</span>
+                </div>`).join("")}
             </div>
           </div>
-          <div class="grid-2">
+          <div class="grid-2" style="--fi:1">
             <div class="box-card">
-              <div style="font-size:11px;color:var(--sub)">FORMAT &amp; SECURITY</div>
-              <div style="font-size:13px;font-weight:750">${esc(disk.fileSystem || "APFS")} · ${disk.fileVaultEncrypted ? "FileVault On" : "Standard"}</div>
+              <div class="kicker-lbl">Format &amp; Security</div>
+              <div class="stat-val">${esc(disk.fileSystem || "APFS")} · ${disk.fileVaultEncrypted ? "FileVault On" : "Standard"}</div>
             </div>
             <div class="box-card">
-              <div style="font-size:11px;color:var(--sub)">APFS PURGEABLE</div>
-              <div style="font-size:13px;font-weight:750">${esc(disk.purgeableFormatted || "0 B")}</div>
+              <div class="kicker-lbl">APFS Purgeable</div>
+              <div class="stat-val">${esc(disk.purgeableFormatted || "0 B")}</div>
             </div>
           </div>
-          <div class="box-card">
+          <div class="box-card" style="--fi:2">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <strong style="font-size:12px">macOS Trash Bin</strong>
+              <div>
+                <div style="font-size:12px;font-weight:700">macOS Trash Bin</div>
+                <div style="font-size:11px;color:var(--sub);margin-top:1px">${esc(disk.trashReadable ? (disk.trashFormatted || "0 B") : "Protected by Full Disk Access")}</div>
+              </div>
               <button type="button" class="act-btn" id="fly-empty-trash">${disk.trashReadable ? "Empty Trash" : "Grant Access ↗"}</button>
             </div>
-            <div style="font-size:11px;color:var(--sub)">${esc(disk.trashFormatted || "0 B")}</div>
-          </div>`;
+          </div>
+          <button type="button" class="ftr-btn primary" id="fly-open-sweep" style="--fi:3;text-align:center">Open Deep Sweep Workbench →</button>`;
+
         document.getElementById("fly-open-disk")?.addEventListener("click", () => callMenu("openApp", { page: "studio", drivePath: "/" }));
+        document.getElementById("fly-open-sweep")?.addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "purify" }));
         document.getElementById("fly-empty-trash")?.addEventListener("click", async () => {
           const r = await callMenu("emptyTrash");
           showToast(r.message || "Done");
@@ -811,24 +1888,29 @@
         titleEl.textContent = "Unified Memory";
         extraEl.innerHTML = `<button type="button" class="act-btn" id="fly-free-ram">⚡ Purify</button>`;
         bodyEl.innerHTML = `
-          <div class="donut-split">
+          <div class="donut-split" style="--fi:0">
             <div class="donut-wrap">
-              ${buildDonutSVG(segs, (tot - avail) / tot)}
+              ${buildDonutSVG(segs, (tot - avail) / tot, animateMorph)}
               <div class="donut-center">
                 <div class="donut-big">${esc(fmtBytes(avail))}</div>
                 <div class="donut-sub">of ${esc(fmtBytes(tot))} free</div>
               </div>
             </div>
-            <div style="display:flex;flex-direction:column;gap:7px">
-              ${segs.map(s => `<div style="font-size:11.2px"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${s.color};margin-right:6px"></span>${esc(s.label)}<div style="padding-left:14px;font-weight:750;font-family:'SF Mono',monospace">${esc(fmtBytes(s.bytes))}</div></div>`).join("")}
+            <div class="legend-list">
+              ${segs.map(s => `
+                <div class="legend-row">
+                  <span class="legend-lbl"><span class="legend-dot" style="background:${s.color}"></span>${esc(s.label)}</span>
+                  <span class="legend-val">${esc(fmtBytes(s.bytes))}</span>
+                </div>`).join("")}
             </div>
           </div>
-          <div class="grid-2">
-            <div class="box-card"><div style="font-size:10.5px;color:var(--sub)">PRESSURE</div><div style="font-size:13.5px;font-weight:750">${v.ramUsedPercent || 0}% · ${esc(v.ramPressure || "Nominal")}</div></div>
-            <div class="box-card"><div style="font-size:10.5px;color:var(--sub)">SWAP FILE (SYSCTL)</div><div style="font-size:13.5px;font-weight:750">${esc(v.swapFormatted || "0 B")}</div></div>
+          <div class="grid-2" style="--fi:1">
+            <div class="box-card"><div class="kicker-lbl">Memory Pressure</div><div class="stat-val">${v.ramUsedPercent || 0}% · ${esc(v.ramPressure || "Nominal")}</div></div>
+            <div class="box-card"><div class="kicker-lbl">Kernel Swap</div><div class="stat-val">${esc(v.swapFormatted || "0 B")}</div></div>
           </div>
-          <div style="font-size:12px;font-weight:750">Top Memory Consumers</div>
+          <div class="sec-title" style="--fi:2"><span>Top Memory Consumers</span></div>
           <div style="display:flex;flex-direction:column;gap:5px">${renderProcRows(v.topRAMProcesses || v.topProcesses, "ram")}</div>`;
+
         document.getElementById("fly-free-ram")?.addEventListener("click", async () => {
           const r = await callMenu("freeRAM");
           showToast(r.freedFormatted ? `Freed ${r.freedFormatted} RAM` : "Memory Purified");
@@ -836,60 +1918,92 @@
       }
       else if (activeLens === "cpu") {
         titleEl.textContent = v.chipBrand || "Apple Silicon";
-        extraEl.innerHTML = `<span class="w-sub">${esc(v.coreTopology || "")}</span>`;
-        const w = 230, h = 118;
-        const uPts = cpuHistory.map((pt, i) => `${i === 0 ? "M" : "L"} ${((i / Math.max(1, cpuHistory.length - 1)) * w).toFixed(1)} ${(h - 5 - Math.min(h - 12, ((pt.u + pt.s) / 100) * (h - 14))).toFixed(1)}`).join(" ");
-        const sPts = cpuHistory.map((pt, i) => `${i === 0 ? "M" : "L"} ${((i / Math.max(1, cpuHistory.length - 1)) * w).toFixed(1)} ${(h - 5 - Math.min(h - 12, (pt.s / 100) * (h - 14))).toFixed(1)}`).join(" ");
+        extraEl.innerHTML = `<span class="status-pill">${esc(v.coreTopology || "Silicon")}</span>`;
+        const w = 236, h = 112;
+        const totVals = cpuHistory.map(pt => Math.min(100, pt.u + pt.s));
+        const sysVals = cpuHistory.map(pt => Math.min(100, pt.s));
+        const mapY = (arr) => arr.map((val, i) => ({
+          x: (i / Math.max(1, arr.length - 1)) * (w - 8) + 3,
+          y: h - 6 - Math.min(h - 14, (val / 100) * (h - 16))
+        }));
+        const uPts = mapY(totVals);
+        const sPts = mapY(sysVals);
+        const uLine = smoothPathFromPoints(uPts);
+        const sLine = smoothPathFromPoints(sPts);
+        const uLast = uPts[uPts.length - 1] || { x: w - 5, y: h - 6 };
+        const uArea = `${uLine} L ${uLast.x.toFixed(1)} ${h} L ${uPts[0].x.toFixed(1)} ${h} Z`;
+
         bodyEl.innerHTML = `
-          <div style="display:grid;grid-template-columns:1fr 94px;gap:10px;align-items:center">
-            <div class="cpu-matrix">
+          <div style="display:grid;grid-template-columns:1fr 92px;gap:9px;align-items:stretch;--fi:0">
+            <div class="cpu-osc">
               <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-                <path d="${uPts}" fill="none" stroke="#38bdf8" stroke-width="2"/>
-                <path d="${sPts}" fill="none" stroke="#fb7185" stroke-width="1.8"/>
+                <defs>
+                  <linearGradient id="oscU" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="var(--accent-2)" stop-opacity="0.32"/>
+                    <stop offset="100%" stop-color="var(--accent-2)" stop-opacity="0.01"/>
+                  </linearGradient>
+                </defs>
+                <path d="${uArea}" fill="url(#oscU)"/>
+                <path d="${sLine}" fill="none" stroke="var(--danger)" stroke-width="1.6" stroke-linecap="round"/>
+                <path d="${uLine}" fill="none" stroke="var(--accent-2)" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="${uLast.x.toFixed(1)}" cy="${uLast.y.toFixed(1)}" r="2.8" fill="var(--accent-2)"/>
               </svg>
             </div>
-            <div style="display:flex;flex-direction:column;gap:7px;font-family:'SF Mono',monospace;font-size:11px">
-              <div><strong>${Number(v.cpuAvailExact ?? 85).toFixed(1)}%</strong><div style="color:var(--sub)">Idle</div></div>
-              <div style="color:#38bdf8"><strong>${Number(v.cpuUserExact ?? 9).toFixed(1)}%</strong><div>User</div></div>
-              <div style="color:#fb7185"><strong>${Number(v.cpuSysExact ?? 5).toFixed(1)}%</strong><div>System</div></div>
+            <div class="box-card" style="justify-content:space-between;padding:8px 10px">
+              <div><div class="stat-val">${Number(v.cpuAvailExact ?? 85).toFixed(1)}%</div><div class="kicker-lbl">Idle</div></div>
+              <div style="color:var(--accent-2)"><div class="stat-val" style="color:inherit">${Number(v.cpuUserExact ?? 9).toFixed(1)}%</div><div class="kicker-lbl">User</div></div>
+              <div style="color:var(--danger)"><div class="stat-val" style="color:inherit">${Number(v.cpuSysExact ?? 5).toFixed(1)}%</div><div class="kicker-lbl">System</div></div>
             </div>
           </div>
-          <div class="grid-2">
-            <div class="box-card"><div style="font-size:10.5px;color:var(--sub)">LOAD AVG (1M·5M·15M)</div><div style="font-size:12.5px;font-weight:750;font-family:'SF Mono',monospace">${esc(v.loadAvgFormatted || "—")}</div></div>
-            <div class="box-card"><div style="font-size:10.5px;color:var(--sub)">THERMAL &amp; UPTIME</div><div style="font-size:12.5px;font-weight:750">${esc((v.thermalLabel || "Nominal").split("·")[0].trim())} · ${esc(v.uptimeFormatted || "—")}</div></div>
+          <div class="grid-2" style="--fi:1">
+            <div class="box-card"><div class="kicker-lbl">Load Avg (1m · 5m · 15m)</div><div class="stat-val">${esc(v.loadAvgFormatted || "—")}</div></div>
+            <div class="box-card"><div class="kicker-lbl">Thermal &amp; Uptime</div><div class="stat-val">${esc((v.thermalLabel || "Nominal").split("·")[0].trim())} · ${esc(v.uptimeFormatted || "—")}</div></div>
           </div>
-          <div style="font-size:12px;font-weight:750">Top CPU Consumers</div>
-          <div style="display:flex;flex-direction:column;gap:5px">${renderProcRows(v.topCPUProcesses || v.topProcesses, "cpu")}</div>`;
+          <div class="sec-title" style="--fi:2"><span>Top Silicon Consumers</span></div>
+          <div style="display:flex;flex-direction:column;gap:5px">${renderProcRows(v.topCPUProcesses || v.topProcesses, "cpu", 100)}</div>`;
       }
       else if (activeLens === "network") {
         const net = comp.networkInfo || {};
         const sp = speedTestState.result;
-        titleEl.textContent = "Network";
-        extraEl.innerHTML = net.ipAddress ? `<span class="w-sub">${esc(net.ipAddress)}</span>` : "";
+        titleEl.textContent = "Network & Speed";
+        extraEl.innerHTML = net.ipAddress ? `<span class="status-pill">${esc(net.ipAddress)}</span>` : "";
         bodyEl.innerHTML = `
-          <div class="box-card">
-            <div style="display:flex;justify-content:space-between"><strong>${esc(net.title || "Wi-Fi")}</strong><span class="w-sub">${esc(net.interface || "en0")}</span></div>
-            <div style="font-size:11.5px;color:var(--sub)">Security: <strong>${esc(net.security || "WPA3")}</strong> (${esc(net.rating || "Strong")})</div>
+          <div class="box-card" style="--fi:0">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong style="font-size:13px">${esc(net.title || "Wi-Fi")}</strong>
+              <span class="kicker-lbl">${esc(net.interface || "en0")}</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--sub)">Security: <strong style="color:var(--text)">${esc(net.security || "WPA3 Personal")}</strong> (${esc(net.rating || "Strong")})</div>
           </div>
-          <div class="grid-2">
+          <div class="grid-2" style="--fi:1">
             <div class="box-card">
-              <div style="display:flex;justify-content:space-between;font-size:11px"><strong>↓ Down</strong><span>${esc(v.netDownFormatted || "0 B/s")}</span></div>
-              <div class="w-sub">Total: ${esc(v.netTotalInFormatted || "0 B")}</div>
-              ${buildSparkSVG(netHistory.map(x => x.down), "#38bdf8")}
+              <div style="display:flex;justify-content:space-between;font-size:11.5px"><strong class="rate-down">↓ Down</strong><strong>${esc(v.netDownFormatted || "0 B/s")}</strong></div>
+              <div class="w-meta">Session: ${esc(v.netTotalInFormatted || "0 B")}</div>
+              <div class="mini-spark">${buildAreaSparkSVG(netHistory.map(x => x.down), "var(--accent-2)", "flyNetD", 145, 34)}</div>
             </div>
             <div class="box-card">
-              <div style="display:flex;justify-content:space-between;font-size:11px"><strong>↑ Up</strong><span>${esc(v.netUpFormatted || "0 B/s")}</span></div>
-              <div class="w-sub">Total: ${esc(v.netTotalOutFormatted || "0 B")}</div>
-              ${buildSparkSVG(netHistory.map(x => x.up), "#fb7185")}
+              <div style="display:flex;justify-content:space-between;font-size:11.5px"><strong class="rate-up">↑ Up</strong><strong>${esc(v.netUpFormatted || "0 B/s")}</strong></div>
+              <div class="w-meta">Session: ${esc(v.netTotalOutFormatted || "0 B")}</div>
+              <div class="mini-spark">${buildAreaSparkSVG(netHistory.map(x => x.up), "var(--danger)", "flyNetU", 145, 34)}</div>
             </div>
           </div>
-          <div class="box-card" style="flex-direction:row;align-items:center;gap:14px">
-            <button type="button" class="speed-orb" id="btn-fly-speed">
-              ${speedTestState.running ? `<span>Testing…</span>` : (sp && sp.ok ? `<span style="font-size:18px">${sp.downloadMbps}</span><span style="font-size:10px">Mbps</span>` : `<span>Test Speed</span>`)}
+          <div class="box-card" style="flex-direction:row;align-items:center;gap:14px;padding:12px;--fi:2">
+            <button type="button" class="speed-gauge-btn" id="btn-fly-speed">
+              <svg viewBox="0 0 92 92">
+                <circle cx="46" cy="46" r="40" fill="var(--card-hi)" stroke="var(--track-bg)" stroke-width="5"/>
+                <circle cx="46" cy="46" r="40" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"
+                  stroke-dasharray="${speedTestState.running ? "70 190" : (sp && sp.ok ? "215 260" : "180 260")}"
+                  class="${speedTestState.running ? "speed-spinning" : ""}" transform="rotate(-90 46 46)"/>
+              </svg>
+              ${speedTestState.running
+                ? `<span style="position:relative;font-size:11px;font-weight:740">Testing…</span>`
+                : (sp && sp.ok
+                    ? `<span style="position:relative;font-size:17px;font-weight:780">${sp.downloadMbps}</span><span style="position:relative;font-size:9.5px;color:var(--sub)">Mbps</span>`
+                    : `<span style="position:relative;font-size:11.5px;font-weight:740">Test Speed</span>`)}
             </button>
             <div style="flex:1">
-              <div style="font-size:12.5px;font-weight:750">${sp && sp.ok ? `Latency: ${sp.latencyMs} ms` : "Live HTTPS Benchmark"}</div>
-              <div style="font-size:11px;color:var(--sub);margin-top:3px">${sp ? esc(sp.grade) : "Measures real encrypted throughput & ping."}</div>
+              <div style="font-size:13px;font-weight:740">${sp && sp.ok ? `Ping: ${sp.latencyMs} ms` : "Live HTTPS Throughput"}</div>
+              <div style="font-size:11.2px;color:var(--sub);margin-top:3px;line-height:1.38">${sp ? esc(sp.grade) : "Measures real encrypted download throughput & round-trip latency."}</div>
             </div>
           </div>`;
         document.getElementById("btn-fly-speed")?.addEventListener("click", runMenuSpeedTest);
@@ -898,38 +2012,41 @@
         const acc = comp.accessories || [];
         const ext = latestSnap.externalDrives || [];
         const clouds = latestSnap.cloudVaults || [];
-        titleEl.textContent = "Devices & Volumes";
+        titleEl.textContent = "Volumes & Devices";
         bodyEl.innerHTML = `
-          ${acc.length > 0 ? `<div class="grid-2">${acc.map(a => `
+          ${acc.length > 0 ? `<div class="grid-2" style="--fi:0">${acc.map(a => `
             <div class="box-card">
               <div style="display:flex;justify-content:space-between;align-items:center">
-                <span class="w-sub">${esc(a.transport || "Bluetooth")}</span>
-                <strong style="font-size:16px;font-family:'SF Mono',monospace">${a.batteryPercent}%</strong>
+                <span class="kicker-lbl">${esc(a.transport || "Bluetooth")}</span>
+                <strong style="font-size:14.5px;color:var(--ok)">${a.batteryPercent}%</strong>
               </div>
-              <div style="font-size:12px;font-weight:750">${esc(a.name)}</div>
+              <div style="font-size:11.8px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.name)}</div>
               <div class="bar-track"><div class="bar-fill" style="width:${a.batteryPercent}%"></div></div>
             </div>`).join("")}</div>` : ""}
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <strong style="font-size:12px">External Drives (${ext.length})</strong>
+          <div class="sec-title" style="--fi:1">
+            <span>External Drives (${ext.length})</span>
             ${ext.length > 0 ? `<button type="button" class="act-btn" id="fly-eject-all">Eject All</button>` : ""}
           </div>
-          ${ext.map(d => `
-            <div class="box-card">
-              <div style="display:flex;justify-content:space-between;align-items:center">
-                <strong>${esc(d.name)} <span class="w-sub">${esc(d.totalFormatted)}</span></strong>
-                <div style="display:flex;gap:5px">
+          ${ext.map((d, idx) => `
+            <div class="box-card" style="--fi:${idx + 2}">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <strong style="font-size:12.2px">${esc(d.name)} <span style="font-weight:520;color:var(--sub)">· ${esc(d.totalFormatted)}</span></strong>
+                <div style="display:flex;gap:4px">
                   <button type="button" class="act-btn" data-open-drive="${esc(d.path)}">↗ Studio</button>
                   <button type="button" class="act-btn" data-eject-path="${esc(d.path)}">⏏</button>
                 </div>
               </div>
-              <div class="bar-track"><div class="bar-fill" style="width:${d.usedPercent || 20}%"></div></div>
-              <div class="w-sub">${esc(d.freeFormatted)}</div>
-            </div>`).join("") || `<div class="w-sub">No removable drives mounted.</div>`}
-          ${clouds.length > 0 ? `<strong style="font-size:12px">Cloud Vaults (${clouds.length})</strong>${clouds.map(c => `
-            <div class="proc-row" style="cursor:pointer" data-open-drive="${esc(c.path)}">
-              <span class="proc-name">${esc(c.name)}</span>
-              <span class="w-sub">↗ Studio</span>
-            </div>`).join("")}` : ""}`;
+              <div class="bar-track"><div class="bar-fill" style="width:${d.usedPercent || 18}%"></div></div>
+              <div class="w-meta">${esc(String(d.freeFormatted || "").replace(/\s*free$/i, ""))} free of ${esc(d.totalFormatted || "")}</div>
+            </div>`).join("") || `<div class="w-meta">No removable drives currently mounted.</div>`}
+          ${clouds.length > 0 ? `
+            <div class="sec-title" style="--fi:5"><span>Cloud Vaults (${clouds.length} · 0 B Auto-Pull)</span></div>
+            ${clouds.map(c => `
+              <div class="proc-row" style="cursor:pointer" data-open-drive="${esc(c.path)}">
+                <span class="proc-name">${esc(c.name)}</span>
+                <span class="act-btn">↗ Studio</span>
+              </div>`).join("")}` : ""}`;
+
         document.getElementById("fly-eject-all")?.addEventListener("click", async () => {
           const r = await callMenu("ejectAll");
           showToast(r.message || "Ejected");
@@ -951,22 +2068,14 @@
     async function runMenuSpeedTest() {
       if (speedTestState.running) return;
       speedTestState.running = true;
-      if (activeLens === "network") renderFlyoutInspector();
+      if (activeLens === "network") renderFlyoutInspector(false);
       const res = await callMenu("speedTest");
       speedTestState.running = false;
       speedTestState.result = res;
-      if (activeLens === "network") renderFlyoutInspector();
+      if (activeLens === "network") renderFlyoutInspector(false);
     }
 
-    window.__onMenuBarSnapshot = function(snap) {
-      if (!snap) return;
-      latestSnap = snap;
-      if (snap.theme || snap.mode) {
-        document.documentElement.dataset.theme = snap.theme || document.documentElement.dataset.theme || "aurora";
-        document.documentElement.dataset.mode = snap.mode || document.documentElement.dataset.mode || "dark";
-      }
-      refreshDeckIcons();
-
+    function renderMainDeck(snap) {
       const v = snap.vitals || {};
       const comp = snap.companion || {};
       const disk = comp.primaryDisk || {};
@@ -976,73 +2085,201 @@
       const cpu = Number(v.cpuPercent) || 0;
       const ram = Number(v.ramUsedPercent) || 0;
 
-      cpuHistory.push({ u: Number(v.cpuUserExact) || cpu * 0.65, s: Number(v.cpuSysExact) || cpu * 0.35 });
-      if (cpuHistory.length > 32) cpuHistory.shift();
-      netHistory.push({ down: Number(v.netDownBps) || 0, up: Number(v.netUpBps) || 0 });
-      if (netHistory.length > 24) netHistory.shift();
+      refreshDeckIcons(cpu);
 
-      document.getElementById("dk-health-word").textContent = (cpu < 85 && ram < 90) ? "Optimal" : "High Load";
-      document.getElementById("dk-mac-model").textContent = `${v.chipBrand || "Apple Silicon"} · ${v.coreTopology || ""}`;
+      document.getElementById("dk-health-word").textContent = (cpu < 85 && ram < 90) ? "Optimal" : "Busy";
+      const upTxt = v.uptimeFormatted ? ` · Up ${v.uptimeFormatted}` : "";
+      document.getElementById("dk-mac-model").textContent = `${v.chipBrand || "Apple Silicon"} · ${v.coreTopology || ""}${upTxt}`;
 
+      // 1. Storage Card + Live Capacity Bar
+      const dTot = Math.max(1, Number(disk.totalBytes) || 1);
+      const dFree = Number(disk.freeBytes) || 0;
+      const dPurge = Number(disk.purgeableBytes) || 0;
+      const usedPct = Math.min(96, Math.max(4, Math.round(((dTot - dFree) / dTot) * 100)));
+      const purgePct = Math.min(20, Math.round((dPurge / dTot) * 100));
       document.getElementById("dk-disk-name").textContent = disk.name || "Macintosh HD";
-      document.getElementById("dk-disk-avail").textContent = `${disk.freeFormatted || "--"} free`;
-      document.getElementById("dk-disk-purge").textContent = disk.purgeableBytes > 0 ? `${disk.purgeableFormatted} purgeable` : (disk.fileSystem || "APFS");
+      document.getElementById("dk-disk-avail").textContent = disk.freeFormatted || fmtBytes(dFree);
+      document.getElementById("dk-disk-bar").style.width = `${Math.max(4, usedPct - purgePct)}%`;
+      document.getElementById("dk-disk-purge-bar").style.width = `${purgePct}%`;
+      document.getElementById("dk-disk-purge").textContent = dPurge > 0
+        ? `${usedPct}% used · ${disk.purgeableFormatted} purgeable`
+        : `${usedPct}% of ${disk.totalFormatted || fmtBytes(dTot)} · ${disk.fileSystem || "APFS"}`;
 
-      document.getElementById("dk-ram-pres").textContent = `${ram}% (${v.ramPressure || "Nominal"})`;
-      document.getElementById("dk-ram-swap").textContent = `Swap ${v.swapFormatted || "0 B"}`;
+      // 2. Unified Memory Card + 3-Segment Mach VM Bar
+      const rTot = Math.max(1, Number(v.ramTotalBytes) || 1);
+      const rAvail = Number(v.ramAvailableBytes) || 0;
+      const wApp = Math.max(6, Math.round(((Number(v.ramAppBytes) || 0) / rTot) * 100));
+      const wWir = Math.max(4, Math.round(((Number(v.ramWiredBytes) || 0) / rTot) * 100));
+      const wCmp = Math.max(3, Math.round(((Number(v.ramCompressedBytes) || 0) / rTot) * 100));
+      document.getElementById("dk-ram-pct").textContent = `${ram}%`;
+      document.getElementById("dk-ram-avail").textContent = `${fmtBytes(rAvail)} free`;
+      document.getElementById("dk-ram-b1").style.width = `${wApp}%`;
+      document.getElementById("dk-ram-b2").style.width = `${wWir}%`;
+      document.getElementById("dk-ram-b3").style.width = `${wCmp}%`;
+      document.getElementById("dk-ram-swap").textContent = `${v.ramPressure || "Nominal"} · Swap ${v.swapFormatted || "0 B"}`;
 
-      document.getElementById("dk-cpu-topo").textContent = `CPU · ${cpu}%`;
+      // 3. Silicon CPU Card + Live Smooth Spline Area Waveform
+      document.getElementById("dk-cpu-pct").textContent = `${cpu}%`;
       document.getElementById("dk-cpu-load").textContent = `Avg ${v.loadAvg1m ?? "--"}`;
-      document.getElementById("dk-cpu-thermal").textContent = `${(v.thermalLabel || "Nominal").split("·")[0].trim()} · Up ${v.uptimeFormatted || "--"}`;
+      document.getElementById("dk-cpu-thermal").textContent = (v.thermalLabel || "Nominal").split("·")[0].trim();
+      document.getElementById("dk-cpu-spark").innerHTML = buildAreaSparkSVG(
+        cpuHistory.map(p => Math.min(100, p.u + p.s)),
+        "var(--accent)",
+        "dkCpuGrad",
+        148,
+        32,
+        100
+      );
 
+      // 4. Wi-Fi / Network Card + Live Dual-Channel Area Waveform
       document.getElementById("dk-net-title").textContent = net.title || "Wi-Fi";
-      document.getElementById("dk-net-sec").textContent = net.security || "WPA3";
       document.getElementById("dk-net-up").textContent = v.netUpFormatted || "0 B/s";
       document.getElementById("dk-net-down").textContent = v.netDownFormatted || "0 B/s";
+      document.getElementById("dk-net-spark").innerHTML = buildDualNetSparkSVG(netHistory, 148, 32);
 
+      // 5. Full-Width Connected Volumes, Cloud & Bluetooth Card
       const ext = snap.externalDrives || [];
       const acc = comp.accessories || [];
       const clouds = snap.cloudVaults || [];
+      const totalConn = ext.length + clouds.length + acc.length;
+      document.getElementById("dk-dev-count").textContent = `${totalConn} active →`;
+
       const mini = document.getElementById("dk-dev-mini");
-      let rows = ext.slice(0, 2).map(d => `<div class="dev-mini-row"><span>${esc(d.name)}</span><button type="button" class="act-btn" style="padding:1px 6px" data-deck-ej="${esc(d.path)}">⏏</button></div>`).join("");
-      const rem = Math.max(0, ext.length - 2) + acc.length + clouds.length;
-      if (rem > 0) rows += `<div class="w-sub">+ ${rem} Bluetooth / Cloud</div>`;
-      mini.innerHTML = rows || `<div class="w-sub">Internal SSD</div>`;
+      const shownDrives = ext.slice(0, 2);
+      if (shownDrives.length > 0) {
+        mini.innerHTML = shownDrives.map(d => {
+          const pct = Math.min(98, Math.max(5, Number(d.usedPercent) || 24));
+          const cleanFree = String(d.freeFormatted || "--").replace(/\s*free$/i, "");
+          return `
+            <div class="vol-row">
+              <span class="vol-ico">${minIcon("storage")}</span>
+              <span class="vol-name">${esc(d.name)}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+              <span class="vol-free">${esc(cleanFree)} free</span>
+              <button type="button" class="act-btn ej-mini" data-deck-ej="${esc(d.path)}" title="Safely Eject ${esc(d.name)}">⏏</button>
+            </div>`;
+        }).join("");
+      } else {
+        const cleanDiskFree = String(disk.freeFormatted || "--").replace(/\s*free$/i, "");
+        mini.innerHTML = `
+          <div class="vol-row" style="grid-template-columns:16px 1fr auto">
+            <span class="vol-ico">${minIcon("storage")}</span>
+            <span class="vol-name">${esc(disk.name || "Macintosh HD")} (Internal APFS)</span>
+            <span class="vol-free">${esc(cleanDiskFree)} free</span>
+          </div>`;
+      }
+
       mini.querySelectorAll("[data-deck-ej]").forEach(b => b.addEventListener("click", async (ev) => {
         ev.stopPropagation();
         const r = await callMenu("ejectDrive", { path: b.dataset.deckEj });
         showToast(r.message || "Ejected");
       }));
 
-      if (activeLens) renderFlyoutInspector();
+      const ftr = document.getElementById("dk-dev-footer");
+      const firstBt = acc[0];
+      const btHTML = firstBt
+        ? `<span class="bt-pill"><span class="bt-dot"></span><span>${esc(firstBt.name)} · ${firstBt.batteryPercent}%</span></span>`
+        : `<span class="bt-pill"><span class="bt-dot"></span><span>0 B Cloud Auto-Pull</span></span>`;
+      const extraDrives = Math.max(0, ext.length - 2);
+      const rightSummary = [];
+      if (extraDrives > 0) rightSummary.push(`+${extraDrives} drive`);
+      if (clouds.length > 0) rightSummary.push(`${clouds.length} cloud`);
+      if (acc.length > 1) rightSummary.push(`+${acc.length - 1} BT`);
+      ftr.innerHTML = `${btHTML}<span style="font-weight:620;white-space:nowrap">${esc(rightSummary.join(" · ") || "Inspect all →")}</span>`;
+    }
+
+    window.__onMenuBarSnapshot = function(snap) {
+      if (!snap) return;
+      latestSnap = snap;
+      if (snap.theme || snap.mode) {
+        document.documentElement.dataset.theme = snap.theme || document.documentElement.dataset.theme || "aurora";
+        document.documentElement.dataset.mode = snap.mode || document.documentElement.dataset.mode || "dark";
+      }
+      if (snap.font) {
+        document.documentElement.dataset.font = snap.font;
+      }
+      if (snap.wallpaperMode !== undefined) activeWallpaperMode = snap.wallpaperMode || "none";
+      if (snap.wallpaperUrl !== undefined) activeWallpaperUrl = snap.wallpaperUrl || "";
+
+      const v = snap.vitals || {};
+      const cpu = Number(v.cpuPercent) || 0;
+      cpuHistory.push({ u: Number(v.cpuUserExact) || cpu * 0.65, s: Number(v.cpuSysExact) || cpu * 0.35 });
+      if (cpuHistory.length > 28) cpuHistory.shift();
+      netHistory.push({ down: Math.max(64, Number(v.netDownBps) || 0), up: Math.max(64, Number(v.netUpBps) || 0) });
+      if (netHistory.length > 24) netHistory.shift();
+
+      renderMainDeck(snap);
+      if (activeLens) renderFlyoutInspector(false);
     };
+
+    // Interactive Bindings
+    bindCardSpotlights();
 
     document.querySelectorAll(".w-card[data-lens]").forEach(c => c.addEventListener("click", (ev) => {
       if (ev.target.closest("button")) return;
       setActiveLens(activeLens === c.dataset.lens ? null : c.dataset.lens);
     }));
+    document.querySelectorAll("[data-fly-tab]").forEach(t => t.addEventListener("click", () => {
+      setActiveLens(t.dataset.flyTab);
+    }));
     document.getElementById("btn-close-flyout").addEventListener("click", () => setActiveLens(null));
+
+    // Inline Theme Cycler, Font Mix-and-Match Cycler & Light/Dark Polarity Flipper (Syncs Live Back to Main Canopy Window!)
+    document.getElementById("btn-cycle-theme").addEventListener("click", () => {
+      const cur = document.documentElement.dataset.theme || "aurora";
+      const next = THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length];
+      const curMode = document.documentElement.dataset.mode || "dark";
+      const defFont = THEME_DEFAULT_FONTS[next] || "avenir";
+      window.__setMenuBarTheme(next, curMode, undefined, undefined, defFont);
+      callMenu("syncThemeBack", { theme: next, mode: curMode, font: defFont });
+      const labels = { aurora: "Canopy Aurora", glassmorphism: "Liquid Glass", bento: "Swiss Bento", neobrutalism: "Neo-Brutalism", cinema: "Cinema Console" };
+      showToast(`${labels[next] || next} · ${FONT_LABELS[defFont] || defFont}`);
+    });
+
+    document.getElementById("btn-cycle-font").addEventListener("click", () => {
+      const curTheme = document.documentElement.dataset.theme || "aurora";
+      const curMode = document.documentElement.dataset.mode || "dark";
+      const curFont = document.documentElement.dataset.font || THEME_DEFAULT_FONTS[curTheme] || "avenir";
+      const nextFont = FONTS[(FONTS.indexOf(curFont) + 1) % FONTS.length];
+      window.__setMenuBarTheme(curTheme, curMode, undefined, undefined, nextFont);
+      callMenu("syncThemeBack", { theme: curTheme, mode: curMode, font: nextFont, fontOnly: true });
+      const isSig = nextFont === THEME_DEFAULT_FONTS[curTheme];
+      showToast(`Font: ${FONT_LABELS[nextFont] || nextFont}${isSig ? " ★" : ""}`);
+    });
+
+    document.getElementById("btn-flip-mode").addEventListener("click", () => {
+      const curTheme = document.documentElement.dataset.theme || "aurora";
+      const curFont = document.documentElement.dataset.font || THEME_DEFAULT_FONTS[curTheme] || "avenir";
+      const nextMode = (document.documentElement.dataset.mode || "dark") === "light" ? "dark" : "light";
+      window.__setMenuBarTheme(curTheme, nextMode, undefined, undefined, curFont);
+      callMenu("syncThemeBack", { theme: curTheme, mode: nextMode, font: curFont });
+    });
+
     document.getElementById("act-disk-purify").addEventListener("click", (e) => { e.stopPropagation(); callMenu("openApp", { page: "pulse", tab: "purify" }); });
     document.getElementById("act-ram-purify").addEventListener("click", async (e) => {
       e.stopPropagation();
+      const btn = e.currentTarget;
+      btn.textContent = "…";
       const r = await callMenu("freeRAM");
-      showToast(r.freedFormatted ? `Freed ${r.freedFormatted} RAM` : "Memory Purified");
+      btn.textContent = "Purify";
+      showToast(r.freedFormatted ? `⚡ Freed ${r.freedFormatted} Unified RAM` : "⚡ Memory Purified");
     });
     document.getElementById("act-test-speed").addEventListener("click", async (e) => { e.stopPropagation(); await setActiveLens("network"); runMenuSpeedTest(); });
+
     document.getElementById("q-sweep").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "purify" }));
     document.getElementById("q-apps").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "curator" }));
     document.getElementById("q-dns").addEventListener("click", async () => {
       const r = await callMenu("runTask", { taskId: "flush_dns" });
-      showToast(r.message || "Flushed DNS");
+      showToast(r.message || "Flushed DNS Resolver Cache");
     });
-    document.getElementById("btn-hdr-pulse").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "overview" }));
+
     document.getElementById("btn-open-pulse").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "overview" }));
     document.getElementById("btn-open-omni").addEventListener("click", () => callMenu("openApp", { page: "spotlight" }));
     document.getElementById("btn-open-studio").addEventListener("click", () => callMenu("openApp", { page: "studio" }));
     document.getElementById("btn-open-atelier").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "atelier" }));
     document.getElementById("btn-open-atelier").addEventListener("contextmenu", (e) => { e.preventDefault(); callMenu("quit"); });
 
-    refreshDeckIcons();
+    refreshDeckIcons(15);
     callMenu("snapshot").then(window.__onMenuBarSnapshot);
   </script>
 </body>

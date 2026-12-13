@@ -176,9 +176,10 @@
 
   <script>
     window.CANOPY_SPOTLIGHT_STANDALONE = true;
-    window.__setSpotlightTheme = function(theme, mode) {
+    window.__setSpotlightTheme = function(theme, mode, font) {
       document.documentElement.setAttribute("data-theme", theme || "aurora");
       document.documentElement.setAttribute("data-mode", mode || "dark");
+      document.documentElement.setAttribute("data-font", font || "avenir");
     };
   </script>
   <script src="icons.js"></script>

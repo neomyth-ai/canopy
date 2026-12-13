@@ -756,14 +756,21 @@
       { id: "cp_note",       cat: "Canopy Studio",    icon: "documents",title: "Add Spatial Sticky Note to Canvas", sub: "Drop an annotation card on the spatial workspace · ⌥⌘N", keywords: "sticky note memo canvas", run: () => runInMainOrLocal("addNote", {}, () => { window.switchToCanvasPage?.(); window.addSpatialNote?.({ style: "note" }); }) },
       { id: "cp_compare",    cat: "Canopy Studio",    icon: "dupes",    title: "Compare Two Folders & Audit SHA-256 Duplicates", sub: "Side-by-side directory diff · ⇧⌘K", keywords: "diff duplicate folders compare", run: () => runInMainOrLocal("openCompare", {}, () => window.openCompareModal?.()) },
 
-      // Instant 5-Theme Architecture Switches
-      { id: "th_brutal",     cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Neo-Brutalism (Light Risograph)", sub: "2.4px ink borders, hard offset shadows & pop headers", keywords: "theme neobrutalism brutal light", run: () => runInMainOrLocal("setTheme", { theme: "neobrutalism", mode: "light" }, () => { window.AppState.theme = "neobrutalism"; window.AppState.colorMode = "light"; window.applyThemeAndStyle?.(); window.scheduleSaveState?.(); }) },
-      { id: "th_brutal_d",   cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Neo-Brutalism (Dark Ink)", sub: "High-contrast obsidian cards with electric yellow offset shadows", keywords: "theme neobrutalism dark", run: () => runInMainOrLocal("setTheme", { theme: "neobrutalism", mode: "dark" }, () => { window.AppState.theme = "neobrutalism"; window.AppState.colorMode = "dark"; window.applyThemeAndStyle?.(); window.scheduleSaveState?.(); }) },
-      { id: "th_glass",      cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Frosted Liquid Glass + Wallpaper", sub: "Translucent macOS blur refraction over live scenic wallpaper", keywords: "theme glassmorphism liquid glass wallpaper", run: () => runInMainOrLocal("setTheme", { theme: "glassmorphism", mode: "dark" }, () => { window.AppState.theme = "glassmorphism"; if (!window.AppState.wallpaper || window.AppState.wallpaper.mode === "none") window.AppState.wallpaper = { mode: "misty-highlands", blur: 3, dim: 22 }; window.applyThemeAndStyle?.(); window.scheduleSaveState?.(); }) },
-      { id: "th_bento",      cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Editorial Swiss Bento", sub: "Dieter Rams drafting grid & Signal Tangerine accents", keywords: "theme swiss bento light editorial", run: () => runInMainOrLocal("setTheme", { theme: "bento", mode: "light" }, () => { window.AppState.theme = "bento"; window.AppState.colorMode = "light"; window.applyThemeAndStyle?.(); window.scheduleSaveState?.(); }) },
-      { id: "th_aurora",     cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Canopy Aurora (Spatial Dark)", sub: "Bioluminescent emerald-cyan spatial CAD palette", keywords: "theme aurora dark emerald", run: () => runInMainOrLocal("setTheme", { theme: "aurora", mode: "dark" }, () => { window.AppState.theme = "aurora"; window.AppState.colorMode = "dark"; window.applyThemeAndStyle?.(); window.scheduleSaveState?.(); }) },
-      { id: "th_cinema",     cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Cinema Grading Console", sub: "OLED charcoal bays with warm tungsten-amber accents", keywords: "theme cinema dark oled film", run: () => runInMainOrLocal("setTheme", { theme: "cinema", mode: "dark" }, () => { window.AppState.theme = "cinema"; window.AppState.colorMode = "dark"; window.applyThemeAndStyle?.(); window.scheduleSaveState?.(); }) },
-      { id: "th_flip",       cat: "Theme Engine",     icon: "sun",      title: "Flip Canopy Dark / Light Polarity", sub: "Toggle current Canopy theme between Dark and Light mode", keywords: "dark light mode toggle", run: () => runInMainOrLocal("flipMode", {}, () => window.toggleDarkLightMode?.()) }
+      // Instant 5-Theme Architecture Switches (Applies Each Theme's Signature Default Font)
+      { id: "th_brutal",     cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Neo-Brutalism (Light Risograph)", sub: "2.4px ink borders, hard offset shadows & SF Mono", keywords: "theme neobrutalism brutal light", run: () => runInMainOrLocal("setTheme", { theme: "neobrutalism", mode: "light" }, () => window.applyCanopyThemeChoice?.("neobrutalism", { mode: "light" })) },
+      { id: "th_brutal_d",   cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Neo-Brutalism (Dark Ink)", sub: "High-contrast obsidian cards with electric yellow shadows & SF Mono", keywords: "theme neobrutalism dark", run: () => runInMainOrLocal("setTheme", { theme: "neobrutalism", mode: "dark" }, () => window.applyCanopyThemeChoice?.("neobrutalism", { mode: "dark" })) },
+      { id: "th_glass",      cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Frosted Liquid Glass + Wallpaper", sub: "Translucent macOS blur refraction & SF Rounded", keywords: "theme glassmorphism liquid glass wallpaper", run: () => runInMainOrLocal("setTheme", { theme: "glassmorphism", mode: "dark" }, () => window.applyCanopyThemeChoice?.("glassmorphism", { mode: "dark" })) },
+      { id: "th_bento",      cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Editorial Swiss Bento", sub: "Dieter Rams drafting grid & Helvetica Neue", keywords: "theme swiss bento light editorial", run: () => runInMainOrLocal("setTheme", { theme: "bento", mode: "light" }, () => window.applyCanopyThemeChoice?.("bento", { mode: "light" })) },
+      { id: "th_aurora",     cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Canopy Aurora (Spatial Dark)", sub: "Bioluminescent emerald-cyan spatial palette & Avenir Next", keywords: "theme aurora dark emerald", run: () => runInMainOrLocal("setTheme", { theme: "aurora", mode: "dark" }, () => window.applyCanopyThemeChoice?.("aurora", { mode: "dark" })) },
+      { id: "th_cinema",     cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Cinema Grading Console", sub: "OLED charcoal bays, tungsten-amber & New York Serif", keywords: "theme cinema dark oled film", run: () => runInMainOrLocal("setTheme", { theme: "cinema", mode: "dark" }, () => window.applyCanopyThemeChoice?.("cinema", { mode: "dark" })) },
+      { id: "th_flip",       cat: "Theme Engine",     icon: "sun",      title: "Flip Canopy Dark / Light Polarity", sub: "Toggle current Canopy theme between Dark and Light mode", keywords: "dark light mode toggle", run: () => runInMainOrLocal("flipMode", {}, () => window.toggleDarkLightMode?.()) },
+
+      // 5 Curated Typography Pairings (Mix & Match Across Any Theme)
+      { id: "fn_avenir",     cat: "Typography",       icon: "documents",title: "Font: Avenir Next (Spatial Geometric)", sub: "Signature default for Canopy Aurora · Mix onto any theme", keywords: "font typography avenir geometric sans", run: () => runInMainOrLocal("setFont", { font: "avenir" }, () => window.applyCanopyFontChoice?.("avenir")) },
+      { id: "fn_rounded",    cat: "Typography",       icon: "documents",title: "Font: SF Rounded (Apple Optical Rounded)", sub: "Signature default for Frosted Liquid Glass · Mix onto any theme", keywords: "font typography sf rounded apple optical", run: () => runInMainOrLocal("setFont", { font: "rounded" }, () => window.applyCanopyFontChoice?.("rounded")) },
+      { id: "fn_swiss",      cat: "Typography",       icon: "documents",title: "Font: Helvetica Neue (Swiss Grotesk)", sub: "Signature default for Editorial Swiss Bento · Mix onto any theme", keywords: "font typography helvetica neue swiss grotesk", run: () => runInMainOrLocal("setFont", { font: "swiss" }, () => window.applyCanopyFontChoice?.("swiss")) },
+      { id: "fn_mono",       cat: "Typography",       icon: "documents",title: "Font: SF Mono (Technical Brutalist Mono)", sub: "Signature default for Neo-Brutalism · Mix onto any theme", keywords: "font typography sf mono monospace brutal", run: () => runInMainOrLocal("setFont", { font: "mono" }, () => window.applyCanopyFontChoice?.("mono")) },
+      { id: "fn_editorial",  cat: "Typography",       icon: "documents",title: "Font: New York Serif (Editorial Cinema)", sub: "Signature default for Cinema Console · Mix onto any theme", keywords: "font typography new york serif charter editorial cinema", run: () => runInMainOrLocal("setFont", { font: "editorial" }, () => window.applyCanopyFontChoice?.("editorial")) }
     ];
 
     // Dynamically inject "Eject <Volume>" & "Open <Drive / Cloud>" commands for every mounted volume!
@@ -1920,10 +1927,20 @@
       } else if (act === "openCompare") {
         window.openCompareModal?.();
       } else if (act === "setTheme") {
-        window.AppState.theme = payload.theme || "aurora";
-        if (payload.mode) window.AppState.colorMode = payload.mode;
-        window.applyThemeAndStyle?.();
-        window.scheduleSaveState?.();
+        if (window.applyCanopyThemeChoice) {
+          window.applyCanopyThemeChoice(payload.theme || "aurora", {
+            mode: payload.mode,
+            explicitFont: payload.font || undefined
+          });
+        } else {
+          window.AppState.theme = payload.theme || "aurora";
+          if (payload.mode) window.AppState.colorMode = payload.mode;
+          if (payload.font) window.AppState.fontFamily = payload.font;
+          window.applyThemeAndStyle?.();
+          window.scheduleSaveState?.();
+        }
+      } else if (act === "setFont") {
+        window.applyCanopyFontChoice?.(payload.font || "avenir");
       } else if (act === "flipMode") {
         window.toggleDarkLightMode?.();
       }

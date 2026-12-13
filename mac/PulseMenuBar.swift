@@ -10,9 +10,9 @@ final class CanopyMenuBarPanel: NSPanel {
 /// Native macOS Menu Bar Sanctuary (`NSStatusItem` + Dual-Pane Floating Frosted-Glass Companion `NSPanel`) for Canopy Pulse.
 /// Uses 0.0% idle background CPU — live 2.0s telemetry polling runs ONLY while the Menu Bar deck is open on screen.
 final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
-    private let singleWidth: CGFloat = 384
-    private let dualWidth: CGFloat = 768
-    private let panelHeight: CGFloat = 646
+    private let singleWidth: CGFloat = 434
+    private let dualWidth: CGFloat = 864
+    private let panelHeight: CGFloat = 612
 
     private var statusItem: NSStatusItem?
     private var panel: CanopyMenuBarPanel?
@@ -22,6 +22,9 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
     private var isExpanded = false
     private var activeTheme: String = "aurora"
     private var activeMode: String = "dark"
+    private var activeFont: String = "avenir"
+    private var activeWallpaperMode: String = "none"
+    private var activeWallpaperUrl: String = ""
     private var anchorMaxX: CGFloat = 1200
     private var anchorTopY: CGFloat = 860
 
@@ -201,20 +204,27 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
             self.computeAnchorFromStatusButton()
             self.updatePanelFrameForExpansion()
             pnl.makeKeyAndOrderFront(nil)
+            self.webView?.evaluateJavaScript("window.__onPopoverShown && window.__onPopoverShown();", completionHandler: nil)
             self.installDismissMonitors()
             self.pushLiveSnapshot()
             self.startLivePolling()
         }
     }
 
-    func setTheme(theme: String, mode: String) {
+    func setTheme(theme: String, mode: String, font: String? = nil, wallpaperMode: String? = nil, wallpaperUrl: String? = nil) {
         activeTheme = theme
         activeMode = mode
+        if let f = font, !f.isEmpty { activeFont = f }
+        if let wm = wallpaperMode { activeWallpaperMode = wm }
+        if let wu = wallpaperUrl { activeWallpaperUrl = wu }
         panel?.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
         if isWebLoaded {
             let safeT = theme.replacingOccurrences(of: "'", with: "")
             let safeM = mode.replacingOccurrences(of: "'", with: "")
-            webView?.evaluateJavaScript("window.__setMenuBarTheme && window.__setMenuBarTheme('\(safeT)', '\(safeM)');", completionHandler: nil)
+            let safeW = activeWallpaperMode.replacingOccurrences(of: "'", with: "")
+            let safeU = activeWallpaperUrl.replacingOccurrences(of: "'", with: "")
+            let safeF = activeFont.replacingOccurrences(of: "'", with: "")
+            webView?.evaluateJavaScript("window.__setMenuBarTheme && window.__setMenuBarTheme('\(safeT)', '\(safeM)', '\(safeW)', '\(safeU)', '\(safeF)');", completionHandler: nil)
         }
     }
 
@@ -350,6 +360,9 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
             "isTestBuild": isTestBuild,
             "theme": activeTheme,
             "mode": activeMode,
+            "font": activeFont,
+            "wallpaperMode": activeWallpaperMode,
+            "wallpaperUrl": activeWallpaperUrl,
             "vitals": vitals,
             "companion": companion,
             "drives": Array(allDrives.prefix(10)),
@@ -535,6 +548,23 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
                 let encoded = self.encodeJSON(res)
                 DispatchQueue.main.async { replyHandler(encoded, nil) }
             }
+
+        case "syncThemeBack":
+            let t = (args["theme"] as? String ?? activeTheme).lowercased()
+            let m = (args["mode"] as? String ?? activeMode).lowercased()
+            let f = (args["font"] as? String ?? "").lowercased()
+            let fontOnly = (args["fontOnly"] as? Bool) ?? false
+            activeTheme = t
+            activeMode = m
+            if !f.isEmpty { activeFont = f }
+            if fontOnly && !f.isEmpty {
+                onOpenMainApp?("setFont", f, nil)
+            } else if !f.isEmpty {
+                onOpenMainApp?("setTheme", "\(t):\(m):\(f)", nil)
+            } else {
+                onOpenMainApp?("setTheme", "\(t):\(m)", nil)
+            }
+            replyHandler("{\"ok\":true}", nil)
 
         case "openApp":
             let page = args["page"] as? String ?? "pulse"

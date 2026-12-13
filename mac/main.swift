@@ -177,6 +177,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                     self.spotlightController?.showPanel(initialQuery: subTab)
                     return
                 }
+                if page == "setFont", let f = subTab {
+                    self.emitToJS("spotlightDispatch", payload: [
+                        "targetAction": "setFont",
+                        "font": f
+                    ])
+                    return
+                }
+                if page == "setTheme", let t = subTab {
+                    let parts = t.split(separator: ":")
+                    if parts.count >= 2 {
+                        var p: [String: Any] = [
+                            "targetAction": "setTheme",
+                            "theme": String(parts[0]),
+                            "mode": String(parts[1])
+                        ]
+                        if parts.count >= 3 {
+                            p["font"] = String(parts[2])
+                        }
+                        self.emitToJS("spotlightDispatch", payload: p)
+                    }
+                    return
+                }
                 NSApp.activate(ignoringOtherApps: true)
                 self.window.makeKeyAndOrderFront(nil)
                 var payload: [String: Any] = ["page": page]
@@ -1250,14 +1272,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         case "setAppearance", "syncMenuBarTheme":
             let mode = (args["mode"] as? String ?? "dark").lowercased()
             let theme = (args["theme"] as? String ?? "aurora").lowercased()
+            let font = (args["font"] as? String)?.lowercased()
+            let wpMode = args["wallpaperMode"] as? String
+            let wpUrl = args["wallpaperUrl"] as? String
             window.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
             if mode == "light" {
                 window.backgroundColor = NSColor(red: 0.94, green: 0.95, blue: 0.97, alpha: 1.0)
             } else {
                 window.backgroundColor = NSColor(red: 0.06, green: 0.08, blue: 0.11, alpha: 1.0)
             }
-            menuBarController?.setTheme(theme: theme, mode: mode)
-            spotlightController?.setTheme(theme: theme, mode: mode)
+            menuBarController?.setTheme(theme: theme, mode: mode, font: font, wallpaperMode: wpMode, wallpaperUrl: wpUrl)
+            spotlightController?.setTheme(theme: theme, mode: mode, font: font)
             reply(["ok": true])
 
         case "chooseWallpaper":

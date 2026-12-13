@@ -817,6 +817,7 @@ final class CanopySpotlightController: NSObject, WKScriptMessageHandlerWithReply
     private var pendingCallbacks: [() -> Void] = []
     private var activeTheme: String = "aurora"
     private var activeMode: String = "dark"
+    private var activeFont: String = "avenir"
 
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
@@ -886,14 +887,16 @@ final class CanopySpotlightController: NSObject, WKScriptMessageHandlerWithReply
         }
     }
 
-    func setTheme(theme: String, mode: String) {
+    func setTheme(theme: String, mode: String, font: String? = nil) {
         activeTheme = theme
         activeMode = mode
+        if let f = font, !f.isEmpty { activeFont = f }
         panel?.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
         if isWebLoaded {
             let safeT = theme.replacingOccurrences(of: "'", with: "")
             let safeM = mode.replacingOccurrences(of: "'", with: "")
-            webView?.evaluateJavaScript("window.__setSpotlightTheme && window.__setSpotlightTheme('\(safeT)', '\(safeM)');", completionHandler: nil)
+            let safeF = activeFont.replacingOccurrences(of: "'", with: "")
+            webView?.evaluateJavaScript("window.__setSpotlightTheme && window.__setSpotlightTheme('\(safeT)', '\(safeM)', '\(safeF)');", completionHandler: nil)
         }
     }
 
@@ -926,7 +929,8 @@ final class CanopySpotlightController: NSObject, WKScriptMessageHandlerWithReply
             guard let self = self else { return }
             let safeT = self.activeTheme.replacingOccurrences(of: "'", with: "")
             let safeM = self.activeMode.replacingOccurrences(of: "'", with: "")
-            var script = "window.__setSpotlightTheme && window.__setSpotlightTheme('\(safeT)', '\(safeM)');"
+            let safeF = self.activeFont.replacingOccurrences(of: "'", with: "")
+            var script = "window.__setSpotlightTheme && window.__setSpotlightTheme('\(safeT)', '\(safeM)', '\(safeF)');"
             if let q = initialQuery {
                 let escaped = q.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
                 script += "window.__openSpotlightSession && window.__openSpotlightSession('\(escaped)');"

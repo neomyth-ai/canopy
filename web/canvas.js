@@ -60,6 +60,65 @@ const THEME_LABELS = {
   "cinema": "Cinema Console"
 };
 
+const THEME_DEFAULT_FONTS = {
+  "aurora": "avenir",
+  "glassmorphism": "rounded",
+  "bento": "swiss",
+  "neobrutalism": "mono",
+  "cinema": "editorial"
+};
+
+const FONT_PRESETS = {
+  "avenir": {
+    id: "avenir",
+    name: "Avenir Next",
+    shortName: "Avenir",
+    sub: "Spatial Geometric",
+    defaultForTheme: "aurora",
+    defaultForLabel: "Aurora Default",
+    stack: '"Avenir Next", "Avenir", -apple-system, BlinkMacSystemFont, sans-serif'
+  },
+  "rounded": {
+    id: "rounded",
+    name: "SF Rounded",
+    shortName: "Rounded",
+    sub: "Apple Optical Rounded",
+    defaultForTheme: "glassmorphism",
+    defaultForLabel: "Glass Default",
+    stack: 'ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif'
+  },
+  "swiss": {
+    id: "swiss",
+    name: "Helvetica Neue",
+    shortName: "Swiss",
+    sub: "Swiss Neo-Grotesque",
+    defaultForTheme: "bento",
+    defaultForLabel: "Bento Default",
+    stack: '"Helvetica Neue", Helvetica, -apple-system, Arial, sans-serif'
+  },
+  "mono": {
+    id: "mono",
+    name: "SF Mono",
+    shortName: "SF Mono",
+    sub: "Technical Brutalist",
+    defaultForTheme: "neobrutalism",
+    defaultForLabel: "Brutal Default",
+    stack: 'ui-monospace, "SF Mono", Menlo, Monaco, monospace'
+  },
+  "editorial": {
+    id: "editorial",
+    name: "New York Serif",
+    shortName: "New York",
+    sub: "Editorial Cinema Serif",
+    defaultForTheme: "cinema",
+    defaultForLabel: "Cinema Default",
+    stack: 'ui-serif, "New York", Charter, "Iowan Old Style", Georgia, serif'
+  }
+};
+window.THEME_LABELS = THEME_LABELS;
+window.THEME_DEFAULT_FONTS = THEME_DEFAULT_FONTS;
+window.FONT_PRESETS = FONT_PRESETS;
+
 /* Built-in high-craft scenic vector & mesh wallpapers (zero external network fetches) */
 const SCENIC_WALLPAPERS = {
   "misty-highlands": `url("data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'><defs><linearGradient id='sky' x1='0' y1='0' x2='0.2' y2='1'><stop offset='0%' stop-color='#8fa0b5'/><stop offset='38%' stop-color='#bcc7d4'/><stop offset='75%' stop-color='#5d6c7e'/><stop offset='100%' stop-color='#1e2633'/></linearGradient><linearGradient id='fog' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='#e2e8f0' stop-opacity='0.55'/><stop offset='100%' stop-color='#334155' stop-opacity='0'/></linearGradient><radialGradient id='sun' cx='0.34' cy='0.26' r='0.48'><stop offset='0%' stop-color='#fef3c7' stop-opacity='0.78'/><stop offset='50%' stop-color='#fde68a' stop-opacity='0.22'/><stop offset='100%' stop-color='#94a3b8' stop-opacity='0'/></radialGradient></defs><rect width='1600' height='1000' fill='url(#sky)'/><rect width='1600' height='1000' fill='url(#sun)'/><path d='M0 610 L220 470 L430 550 L690 405 L950 530 L1210 385 L1460 510 L1600 450 L1600 1000 L0 1000 Z' fill='#4b596b' opacity='0.65'/><rect y='480' width='1600' height='260' fill='url(#fog)'/><path d='M0 710 L180 610 L360 660 L530 505 L560 445 L585 505 L780 645 L1030 535 L1290 650 L1490 560 L1600 615 L1600 1000 L0 1000 Z' fill='#2a3442' opacity='0.82'/><path d='M0 815 Q360 735 760 805 T1600 770 L1600 1000 L0 1000 Z' fill='#151c26'/></svg>`)}")`,
@@ -93,6 +152,7 @@ window.AppState = {
   showHidden: false,
   viewMode: "list",       // "list" | "grid"
   theme: "aurora",        // "aurora" | "glassmorphism" | "neobrutalism" | "bento" | "cinema"
+  fontFamily: "avenir",   // "avenir" | "rounded" | "swiss" | "mono" | "editorial"
   colorMode: "dark",      // "dark" | "light"
   wallpaper: {
     mode: "none",         // "none" | "misty-highlands" | "aurora-sky" | "sunset-dunes" | "pastel-prism" | "custom"
@@ -505,6 +565,7 @@ window.scheduleSaveState = function() {
       showHidden: AppState.showHidden,
       viewMode: AppState.viewMode,
       theme: AppState.theme,
+      fontFamily: window.resolveActiveFontId(),
       colorMode: AppState.colorMode,
       wallpaper: AppState.wallpaper,
       cardDesign: AppState.cardDesign,
@@ -591,9 +652,60 @@ window.applyWallpaperLayer = function() {
     : `rgba(7, 11, 18, ${dimPct})`;
 };
 
+window.resolveActiveFontId = function() {
+  if (AppState.fontFamily && FONT_PRESETS[AppState.fontFamily]) {
+    return AppState.fontFamily;
+  }
+  return THEME_DEFAULT_FONTS[AppState.theme] || "avenir";
+};
+
+window.applyCanopyThemeChoice = function(nextTheme, opts = {}) {
+  const th = THEME_LABELS[nextTheme] ? nextTheme : "aurora";
+  AppState.theme = th;
+
+  if (opts.explicitFont && FONT_PRESETS[opts.explicitFont]) {
+    AppState.fontFamily = opts.explicitFont;
+  } else if (!opts.keepFont) {
+    AppState.fontFamily = THEME_DEFAULT_FONTS[th] || "avenir";
+  }
+
+  if (opts.mode === "light" || opts.mode === "dark") {
+    AppState.colorMode = opts.mode;
+  } else if (opts.autoHeroMode) {
+    if (th === "neobrutalism" || th === "bento") {
+      AppState.colorMode = "light";
+    } else {
+      AppState.colorMode = "dark";
+    }
+  }
+
+  if (th === "glassmorphism" && (!AppState.wallpaper || AppState.wallpaper.mode === "none")) {
+    AppState.wallpaper = {
+      ...(AppState.wallpaper || { blur: 4, dim: 28, customUrl: "", customName: "" }),
+      mode: AppState.colorMode === "light" ? "pastel-prism" : "misty-highlands"
+    };
+  } else if (opts.autoHeroMode && (th === "neobrutalism" || th === "bento") && AppState.wallpaper && ["misty-highlands", "pastel-prism"].includes(AppState.wallpaper.mode)) {
+    AppState.wallpaper.mode = "none";
+  }
+
+  window.applyThemeAndStyle();
+  if (opts.save !== false) window.scheduleSaveState();
+};
+
+window.applyCanopyFontChoice = function(fontId, opts = {}) {
+  const fId = FONT_PRESETS[fontId] ? fontId : (THEME_DEFAULT_FONTS[AppState.theme] || "avenir");
+  AppState.fontFamily = fId;
+  window.applyThemeAndStyle();
+  if (opts.save !== false) window.scheduleSaveState();
+};
+
 window.applyThemeAndStyle = function() {
   const mode = AppState.colorMode === "light" ? "light" : "dark";
-  document.documentElement.setAttribute("data-theme", AppState.theme || "aurora");
+  const activeTheme = AppState.theme || "aurora";
+  const activeFont = window.resolveActiveFontId();
+  AppState.fontFamily = activeFont;
+  document.documentElement.setAttribute("data-theme", activeTheme);
+  document.documentElement.setAttribute("data-font", activeFont);
   document.documentElement.setAttribute("data-mode", mode);
   document.documentElement.setAttribute("data-density", AppState.density || "default");
 
@@ -611,13 +723,23 @@ window.applyThemeAndStyle = function() {
 
   const pill = document.getElementById("active-theme-pill");
   if (pill) {
-    const tName = THEME_LABELS[AppState.theme] || "Canopy Aurora";
-    pill.textContent = `${tName} · ${mode === "light" ? "Light" : "Dark"}`;
+    const tName = THEME_LABELS[activeTheme] || "Canopy Aurora";
+    const fObj = FONT_PRESETS[activeFont];
+    const fShort = fObj ? fObj.shortName : "Avenir";
+    const isSig = activeFont === (THEME_DEFAULT_FONTS[activeTheme] || "avenir");
+    pill.textContent = `${tName} ${isSig ? "·" : "×"} ${fShort} · ${mode === "light" ? "Light" : "Dark"}`;
   }
 
-  CanopyBridge.call("setAppearance", { mode, theme: AppState.theme || "aurora" });
+  CanopyBridge.call("setAppearance", {
+    mode,
+    theme: activeTheme,
+    font: activeFont,
+    wallpaperMode: AppState.wallpaper?.mode || "none",
+    wallpaperUrl: AppState.wallpaper?.customUrl || ""
+  });
   window.applyWallpaperLayer();
   window.syncSurfaceAndWireLabels && window.syncSurfaceAndWireLabels();
+  window.syncPillarNavGlider && window.syncPillarNavGlider(false);
 
   const vp = document.getElementById("canvas-viewport");
   if (vp) vp.setAttribute("data-surface", AppState.canvasSurface || "crosshairs");
@@ -2529,6 +2651,9 @@ window.bootstrapCanopy = async function() {
     else if (!THEME_LABELS[loadedTheme]) loadedTheme = "aurora";
 
     AppState.theme = loadedTheme;
+    AppState.fontFamily = (saved.fontFamily && FONT_PRESETS[saved.fontFamily])
+      ? saved.fontFamily
+      : (THEME_DEFAULT_FONTS[loadedTheme] || "avenir");
     AppState.colorMode = loadedMode;
     if (saved.wallpaper && typeof saved.wallpaper === "object") {
       AppState.wallpaper = {
@@ -2554,6 +2679,7 @@ window.bootstrapCanopy = async function() {
     AppState.workspaces = [];
     AppState.activeWorkspaceId = null;
     AppState.scratchCards = [];
+    AppState.fontFamily = THEME_DEFAULT_FONTS[AppState.theme] || "avenir";
   }
 
   document.getElementById("btn-view-list").classList.toggle("active", AppState.viewMode === "list");

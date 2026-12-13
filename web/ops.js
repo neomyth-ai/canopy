@@ -1833,26 +1833,62 @@ window.openThemeStudioModal = function() {
     </div>
   `).join("");
 
+  const fontOrder = ["avenir", "rounded", "swiss", "mono", "editorial"];
+  const curFont = window.resolveActiveFontId ? window.resolveActiveFontId() : (AppState.fontFamily || "avenir");
+  const curThemeSigFont = (window.THEME_DEFAULT_FONTS && window.THEME_DEFAULT_FONTS[AppState.theme]) || "avenir";
+
+  const fontTilesHTML = fontOrder.map(fId => {
+    const f = (window.FONT_PRESETS && window.FONT_PRESETS[fId]) || { id: fId, name: fId, sub: "", defaultForTheme: "", defaultForLabel: "", stack: "inherit" };
+    const isSig = f.defaultForTheme === AppState.theme;
+    return `
+      <div class="font-tile${curFont === f.id ? " active" : ""}" data-font-choice="${f.id}">
+        <div>
+          <div class="font-tile-top">
+            <span class="font-tile-specimen" style="font-family:${esc(f.stack)}">Aa</span>
+            <span class="font-tile-digits" style="font-family:${esc(f.stack)}">01·9</span>
+          </div>
+          <div class="font-tile-name" style="font-family:${esc(f.stack)}">${esc(f.name)}</div>
+          <div class="font-tile-sub">${esc(f.sub)}</div>
+        </div>
+        <span class="font-tile-badge${isSig ? " is-theme-sig" : ""}" data-font-sig-for="${esc(f.defaultForTheme)}">${isSig ? "★ " : ""}${esc(f.defaultForLabel)}</span>
+      </div>`;
+  }).join("");
+
   const wpChipsHTML = wpPresets.map(p => `
     <button type="button" class="wp-chip${wp.mode === p.id ? " active" : ""}" data-wp="${p.id}">${esc(p.label)}</button>
   `).join("");
 
-  showInfoModal("Theme Studio — Styles, Dark/Light Mode & Wallpaper", `
-    <div style="display:flex;flex-direction:column;gap:15px">
+  showInfoModal("Theme Studio — Styles, Typography, Dark/Light & Wallpaper", `
+    <div style="display:flex;flex-direction:column;gap:14px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-        <div style="font-weight:700">1. Choose UI Design Language & Appearance Mode</div>
+        <div style="font-weight:700">1. Choose UI Design Language &amp; Appearance Mode</div>
         <div class="mode-seg">
           <button type="button" class="mode-seg-btn${AppState.colorMode !== "light" ? " active" : ""}" data-cmode="dark">Dark Mode</button>
           <button type="button" class="mode-seg-btn${AppState.colorMode === "light" ? " active" : ""}" data-cmode="light">Light Mode</button>
         </div>
       </div>
 
-      <div class="theme-cards-grid">${tilesHTML}</div>
+      <div class="theme-cards-grid" style="margin-bottom:0">${tilesHTML}</div>
+
+      <div style="padding:11px 12px;background:var(--bg-pill);border:1px solid var(--border-subtle);border-radius:11px;display:flex;flex-direction:column;gap:9px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <div style="font-weight:700;font-size:12.5px">2. Typography — 5 Theme-Paired Fonts (Mix &amp; Match Any Pairing)</div>
+            <div id="ts-font-status" style="font-size:11px;color:var(--text-muted)">
+              ${curFont === curThemeSigFont
+                ? `Using signature default typeface for ${esc(THEME_LABELS[AppState.theme] || "Canopy Aurora")}`
+                : `Custom Mix: ${esc((window.FONT_PRESETS?.[curFont]?.name) || curFont)} paired with ${esc(THEME_LABELS[AppState.theme] || "Canopy Aurora")}`}
+            </div>
+          </div>
+          <button type="button" id="btn-ts-reset-font" class="secondary-btn sm${curFont === curThemeSigFont ? " hidden" : ""}">↺ Match Theme Default</button>
+        </div>
+        <div class="font-cards-grid">${fontTilesHTML}</div>
+      </div>
 
       <div style="padding:12px;background:var(--bg-pill);border:1px solid var(--border-subtle);border-radius:11px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:700;font-size:12.5px">2. Backdrop Wallpaper (Best for Frosted Glassmorphism)</div>
+            <div style="font-weight:700;font-size:12.5px">3. Backdrop Wallpaper (Best for Frosted Glassmorphism)</div>
             <div style="font-size:11px;color:var(--text-muted)" id="wp-active-caption">
               ${wp.mode === "custom" && wp.customName ? `Custom Image: ${esc(wp.customName)}` : "Pick a scenic backdrop, your macOS Desktop wallpaper, or any image file"}
             </div>
@@ -1879,7 +1915,7 @@ window.openThemeStudioModal = function() {
 
       <div class="compare-grid" style="margin-bottom:0">
         <div class="compare-col">
-          <label>3. Branch Color Intelligence</label>
+          <label>4. Branch Color Intelligence</label>
           <select id="ts-color-logic" class="full-select">
             <option value="depth" ${AppState.colorLogic === "depth" ? "selected" : ""}>Depth Spectrum (Automatic Hierarchy Palette)</option>
             <option value="semantic" ${AppState.colorLogic === "semantic" ? "selected" : ""}>Content Semantic (Video / Assets / Audio / Docs)</option>
@@ -1888,7 +1924,7 @@ window.openThemeStudioModal = function() {
         </div>
 
         <div class="compare-col">
-          <label>4. Retina Text Scale & Finder Options</label>
+          <label>5. Retina Text Scale &amp; Finder Options</label>
           <div style="display:flex;gap:6px;align-items:center">
             <select id="ts-density" class="full-select" style="flex:1">
               <option value="compact" ${AppState.density === "compact" ? "selected" : ""}>Compact (12px)</option>
@@ -1902,11 +1938,11 @@ window.openThemeStudioModal = function() {
         </div>
       </div>
 
-      <!-- 5. IN-APP OTA SOFTWARE UPDATES (CONNECTED TO NEOMYTH GITHUB RELEASES) -->
+      <!-- 6. IN-APP OTA SOFTWARE UPDATES (CONNECTED TO NEOMYTH GITHUB RELEASES) -->
       <div style="padding:12px 13px;background:var(--bg-pill);border:1px solid var(--border-strong);border-radius:11px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:750;font-size:12.5px">5. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.6.0")}</div>
+            <div style="font-weight:750;font-size:12.5px">6. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.6.0")}</div>
             <div id="ts-update-msg" style="font-size:11.2px;color:var(--text-secondary);margin-top:2px">
               ${esc(AppState.updateStatus?.message || `Connected to github.com/${AppState.updateStatus?.repo || "neomyth-ai/canopy"} — updates install & restart automatically inside Canopy.`)}
             </div>
@@ -1922,6 +1958,32 @@ window.openThemeStudioModal = function() {
       </div>
     </div>
   `);
+
+  const syncFontHighlights = () => {
+    const activeF = window.resolveActiveFontId ? window.resolveActiveFontId() : AppState.fontFamily;
+    const sigF = (window.THEME_DEFAULT_FONTS && window.THEME_DEFAULT_FONTS[AppState.theme]) || "avenir";
+    document.querySelectorAll("[data-font-choice]").forEach(card => {
+      card.classList.toggle("active", card.dataset.fontChoice === activeF);
+      const badge = card.querySelector("[data-font-sig-for]");
+      if (badge) {
+        const bTheme = badge.dataset.fontSigFor;
+        const fInfo = Object.values(window.FONT_PRESETS || {}).find(x => x.defaultForTheme === bTheme);
+        const isSig = bTheme === AppState.theme;
+        badge.classList.toggle("is-theme-sig", isSig);
+        if (fInfo) badge.textContent = `${isSig ? "★ " : ""}${fInfo.defaultForLabel}`;
+      }
+    });
+    const statusEl = document.getElementById("ts-font-status");
+    if (statusEl) {
+      const tLabel = THEME_LABELS[AppState.theme] || "Canopy Aurora";
+      const fLabel = window.FONT_PRESETS?.[activeF]?.name || activeF;
+      statusEl.textContent = activeF === sigF
+        ? `Using signature default typeface (${fLabel}) for ${tLabel}`
+        : `Custom Mix: ${fLabel} paired with ${tLabel}`;
+    }
+    const resetBtn = document.getElementById("btn-ts-reset-font");
+    if (resetBtn) resetBtn.classList.toggle("hidden", activeF === sigF);
+  };
 
   const syncChipHighlights = () => {
     document.querySelectorAll("[data-wp]").forEach(b => {
@@ -1941,33 +2003,32 @@ window.openThemeStudioModal = function() {
   document.querySelectorAll("[data-th]").forEach(tile => {
     tile.addEventListener("click", () => {
       const nextTheme = tile.dataset.th;
-      AppState.theme = nextTheme;
-      // Land on each theme's hero look first; user can toggle Dark/Light anytime via toolbar or segmented control!
-      if (nextTheme === "neobrutalism" || nextTheme === "bento") {
-        AppState.colorMode = "light";
-      } else if (nextTheme === "glassmorphism" || nextTheme === "aurora" || nextTheme === "cinema") {
-        AppState.colorMode = "dark";
-      }
+      window.applyCanopyThemeChoice(nextTheme, { autoHeroMode: true });
       document.querySelectorAll("[data-cmode]").forEach(b => b.classList.toggle("active", b.dataset.cmode === AppState.colorMode));
-
-      if (nextTheme === "glassmorphism" && (!AppState.wallpaper || AppState.wallpaper.mode === "none")) {
-        AppState.wallpaper.mode = AppState.colorMode === "light" ? "pastel-prism" : "misty-highlands";
-        syncChipHighlights();
-      } else if ((nextTheme === "neobrutalism" || nextTheme === "bento") && AppState.wallpaper && ["misty-highlands", "pastel-prism"].includes(AppState.wallpaper.mode)) {
-        AppState.wallpaper.mode = "none";
-        syncChipHighlights();
-      }
+      syncChipHighlights();
+      syncFontHighlights();
       document.querySelectorAll("[data-th]").forEach(x => x.classList.toggle("active", x === tile));
-      window.applyThemeAndStyle();
-      window.scheduleSaveState();
     });
+  });
+
+  document.querySelectorAll("[data-font-choice]").forEach(card => {
+    card.addEventListener("click", () => {
+      window.applyCanopyFontChoice(card.dataset.fontChoice);
+      syncFontHighlights();
+    });
+  });
+
+  document.getElementById("btn-ts-reset-font")?.addEventListener("click", () => {
+    const sigF = (window.THEME_DEFAULT_FONTS && window.THEME_DEFAULT_FONTS[AppState.theme]) || "avenir";
+    window.applyCanopyFontChoice(sigF);
+    syncFontHighlights();
   });
 
   document.querySelectorAll("[data-wp]").forEach(chip => {
     chip.addEventListener("click", () => {
       AppState.wallpaper.mode = chip.dataset.wp;
       syncChipHighlights();
-      window.applyWallpaperLayer();
+      window.applyThemeAndStyle();
       window.scheduleSaveState();
     });
   });
@@ -1981,7 +2042,7 @@ window.openThemeStudioModal = function() {
       AppState.wallpaper.customName = res.name || "Custom Wallpaper";
       document.getElementById("wp-active-caption").textContent = `Custom Image: ${AppState.wallpaper.customName}`;
       syncChipHighlights();
-      window.applyWallpaperLayer();
+      window.applyThemeAndStyle();
       window.scheduleSaveState();
       toast(`Wallpaper set to ${AppState.wallpaper.customName}`);
     }
@@ -1996,7 +2057,7 @@ window.openThemeStudioModal = function() {
       AppState.wallpaper.customName = `macOS Desktop (${res.name || "Wallpaper"})`;
       document.getElementById("wp-active-caption").textContent = AppState.wallpaper.customName;
       syncChipHighlights();
-      window.applyWallpaperLayer();
+      window.applyThemeAndStyle();
       window.scheduleSaveState();
       toast("Imported current macOS Desktop wallpaper");
     }
@@ -2826,6 +2887,8 @@ function purgeCleanedPathsFromReport(cleanedPaths) {
 function buildThemeSwitcherStripHTML() {
   const curTheme = AppState.theme || "aurora";
   const curMode = AppState.colorMode || "dark";
+  const curFont = window.resolveActiveFontId ? window.resolveActiveFontId() : (AppState.fontFamily || "avenir");
+  const sigFont = (window.THEME_DEFAULT_FONTS && window.THEME_DEFAULT_FONTS[curTheme]) || "avenir";
   const themes = [
     { id: "neobrutalism", label: "Neo-Brutal" },
     { id: "glassmorphism", label: "Liquid Glass" },
@@ -2833,9 +2896,16 @@ function buildThemeSwitcherStripHTML() {
     { id: "aurora", label: "Aurora" },
     { id: "cinema", label: "Cinema" }
   ];
+  const fontOpts = ["avenir", "rounded", "swiss", "mono", "editorial"].map(fId => {
+    const f = window.FONT_PRESETS?.[fId];
+    if (!f) return "";
+    const star = fId === sigFont ? " ★" : "";
+    return `<option value="${esc(fId)}"${curFont === fId ? " selected" : ""}>Aa ${esc(f.name)}${star}</option>`;
+  }).join("");
   return `
-    <div class="cp-theme-strip" role="group" aria-label="Studio & Pulse Design Language">
+    <div class="cp-theme-strip" role="group" aria-label="Studio & Pulse Design Language & Typography">
       ${themes.map(t => `<button type="button" class="cp-theme-chip${curTheme === t.id ? " active" : ""}" data-cp-theme="${t.id}">${t.label}</button>`).join("")}
+      <select id="cp-font-select" class="cp-font-select" aria-label="Mix & Match Typography" title="Mix & Match Typography (★ = Theme Default)">${fontOpts}</select>
       <button type="button" class="cp-theme-chip" id="btn-cp-flip-mode" title="Flip Dark / Light Polarity">${curMode === "light" ? "☾ Dark" : "☀ Light"}</button>
     </div>`;
 }
@@ -3941,24 +4011,22 @@ function bindPulseInteractions(body, allDrives, activeDrive, scopedCats) {
   }
   window.wakePulseInteractiveBackdrop && window.wakePulseInteractiveBackdrop();
 
-  /* Live Theme & Dark/Light Mode Continuity Switcher */
+  /* Live Theme, Typography & Dark/Light Mode Continuity Switcher */
   body.querySelectorAll("[data-cp-theme]").forEach(btn => {
     btn.addEventListener("click", () => {
       const th = btn.dataset.cpTheme;
-      AppState.theme = th;
-      if (th === "glassmorphism" && (!AppState.wallpaper || AppState.wallpaper.mode === "none")) {
-        AppState.wallpaper = { ...(AppState.wallpaper || {}), mode: AppState.colorMode === "light" ? "pastel-prism" : "misty-highlands" };
-      }
-      window.applyThemeAndStyle && window.applyThemeAndStyle();
-      window.scheduleSaveState && window.scheduleSaveState();
-      CanopyBridge.call("syncMenuBarTheme", { theme: AppState.theme, mode: AppState.colorMode }).catch(() => {});
+      window.applyCanopyThemeChoice(th);
       renderCanopyStudio();
     });
   });
 
+  document.getElementById("cp-font-select")?.addEventListener("change", (ev) => {
+    window.applyCanopyFontChoice(ev.target.value);
+    renderCanopyStudio();
+  });
+
   document.getElementById("btn-cp-flip-mode")?.addEventListener("click", () => {
     window.toggleDarkLightMode && window.toggleDarkLightMode();
-    CanopyBridge.call("syncMenuBarTheme", { theme: AppState.theme, mode: AppState.colorMode }).catch(() => {});
     renderCanopyStudio();
   });
 
@@ -4212,10 +4280,10 @@ const OMNI_COMMANDS = [
   { id: "lock", title: "Lock / Unlock Canvas Movement", sub: "Scroll Hovered or Selected Folder Without Moving Canvas · ⌘L", run: () => window.toggleCanvasLock() },
   { id: "note", title: "Add Spatial Sticky Note to Canvas", sub: "Canvas Annotation · ⌥⌘N", run: () => window.addSpatialNote({ style: "note" }) },
   { id: "zone", title: "Add Spatial Zone Frame Header", sub: "Canvas Section Divider", run: () => window.addSpatialNote({ style: "zone", title: "PRODUCTION ZONE" }) },
-  { id: "th_glass", title: "Switch Theme: Frosted Glassmorphism", sub: "Translucent Wallpaper Refraction", run: () => { AppState.theme = "glassmorphism"; if (!AppState.wallpaper || AppState.wallpaper.mode === "none") AppState.wallpaper.mode = AppState.colorMode === "light" ? "pastel-prism" : "misty-highlands"; window.applyThemeAndStyle(); window.scheduleSaveState(); } },
-  { id: "th_brutal", title: "Switch Theme: Neo-Brutalism", sub: "Bold Ink Borders & Hard Shadows", run: () => { AppState.theme = "neobrutalism"; AppState.colorMode = "light"; window.applyThemeAndStyle(); window.scheduleSaveState(); } },
-  { id: "th_bento", title: "Switch Theme: Editorial Bento", sub: "Swiss Grid · Tangerine & Iris", run: () => { AppState.theme = "bento"; AppState.colorMode = "light"; window.applyThemeAndStyle(); window.scheduleSaveState(); } },
-  { id: "th_aurora", title: "Switch Theme: Canopy Aurora", sub: "Emerald & Cyan Spatial Studio", run: () => { AppState.theme = "aurora"; AppState.colorMode = "dark"; window.applyThemeAndStyle(); window.scheduleSaveState(); } },
+  { id: "th_glass", title: "Switch Theme: Frosted Glassmorphism", sub: "Translucent Wallpaper Refraction · SF Rounded", run: () => window.applyCanopyThemeChoice("glassmorphism") },
+  { id: "th_brutal", title: "Switch Theme: Neo-Brutalism", sub: "Bold Ink Borders & Hard Shadows · SF Mono", run: () => window.applyCanopyThemeChoice("neobrutalism", { mode: "light" }) },
+  { id: "th_bento", title: "Switch Theme: Editorial Bento", sub: "Swiss Grid · Helvetica Neue", run: () => window.applyCanopyThemeChoice("bento", { mode: "light" }) },
+  { id: "th_aurora", title: "Switch Theme: Canopy Aurora", sub: "Emerald & Cyan Spatial Studio · Avenir Next", run: () => window.applyCanopyThemeChoice("aurora", { mode: "dark" }) },
   { id: "mode_flip", title: "Toggle Dark / Light Appearance Mode", sub: "Instant Theme Polarity Flip", run: () => window.toggleDarkLightMode() },
   { id: "wire_metro", title: "Wire Geometry: 90° Metro Circuit Traces", sub: "Architectural Orthogonal Lines", run: () => { AppState.wireStyle = "metro"; window.syncSurfaceAndWireLabels(); window.scheduleWiresRedraw(); window.scheduleSaveState(); } },
   { id: "wire_bezier", title: "Wire Geometry: Organic Bezier Branches", sub: "Curved Spatial Threads", run: () => { AppState.wireStyle = "bezier"; window.syncSurfaceAndWireLabels(); window.scheduleWiresRedraw(); window.scheduleSaveState(); } },
@@ -5875,53 +5943,74 @@ window.runCanopySelfTest = async function() {
     document.getElementById("settings-update-dot").classList.add("hidden");
     AppState.updateStatus.available = false;
 
-    // Verify Theme Studio has 5 theme families, Dark/Light controls, and Wallpaper controls!
+    // Verify Theme Studio has 5 theme families, 5 paired fonts (Mix & Match), Dark/Light controls, and Wallpaper controls!
     window.openThemeStudioModal();
     const themeTiles = document.querySelectorAll(".theme-tile");
+    const fontTiles = document.querySelectorAll("[data-font-choice]");
     const modeBtns = document.querySelectorAll("[data-cmode]");
     const wpChips = document.querySelectorAll("[data-wp]");
-    assert(themeTiles.length === 5 && modeBtns.length === 2 && wpChips.length === 5, `Theme Studio renders 5 design families, 2 appearance modes & 5 wallpaper presets`);
+    assert(
+      themeTiles.length === 5 && fontTiles.length === 5 && modeBtns.length === 2 && wpChips.length === 5,
+      `Theme Studio renders 5 design families, 5 paired typography cards, 2 appearance modes & 5 wallpaper presets`
+    );
+
+    // Verify Theme -> Default Font pairing AND Mix-and-Match font override + Reset
+    document.querySelector('.theme-tile[data-th="aurora"]')?.click();
+    assert(document.documentElement.getAttribute("data-font") === "avenir", "Canopy Aurora paired with default Avenir Next");
+    document.querySelector('[data-font-choice="editorial"]')?.click();
+    const resetFontBtn = document.getElementById("btn-ts-reset-font");
+    assert(
+      document.documentElement.getAttribute("data-theme") === "aurora" &&
+      document.documentElement.getAttribute("data-font") === "editorial" &&
+      resetFontBtn && !resetFontBtn.classList.contains("hidden"),
+      "Mix & Match verified: paired New York Serif onto Canopy Aurora"
+    );
+    resetFontBtn?.click();
+    assert(document.documentElement.getAttribute("data-font") === "avenir", "Match Theme Default restored Avenir Next on Canopy Aurora");
     closeModals();
 
     const snapDir = "/tmp";
 
-    // 1. Frosted Glassmorphism (Dark + Misty Highlands Wallpaper)
-    AppState.theme = "glassmorphism";
-    AppState.colorMode = "dark";
+    // 1. Frosted Glassmorphism (Dark + Misty Highlands Wallpaper · SF Rounded)
+    window.applyCanopyThemeChoice("glassmorphism", { mode: "dark" });
     AppState.wallpaper = { mode: "misty-highlands", customUrl: "", customName: "", blur: 3, dim: 22 };
     window.applyThemeAndStyle();
     await new Promise(r => setTimeout(r, 280));
-    assert(document.documentElement.getAttribute("data-theme") === "glassmorphism" && document.body.classList.contains("has-wallpaper"), "Frosted Glassmorphism + Misty Highlands wallpaper active");
+    assert(
+      document.documentElement.getAttribute("data-theme") === "glassmorphism" &&
+      document.documentElement.getAttribute("data-font") === "rounded" &&
+      document.body.classList.contains("has-wallpaper"),
+      "Frosted Glassmorphism + SF Rounded + Misty Highlands wallpaper active"
+    );
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_theme_glassmorphism.png` });
 
-    // 2. Neo-Brutalism (Light Mode — bold borders, hard offset shadows, candy-pop headers)
-    AppState.theme = "neobrutalism";
-    AppState.colorMode = "light";
+    // 2. Neo-Brutalism (Light Mode · SF Mono)
     AppState.wallpaper.mode = "none";
-    window.applyThemeAndStyle();
+    window.applyCanopyThemeChoice("neobrutalism", { mode: "light" });
     await new Promise(r => setTimeout(r, 260));
-    assert(document.documentElement.getAttribute("data-theme") === "neobrutalism" && document.documentElement.getAttribute("data-mode") === "light", "Neo-Brutalism Light mode active");
+    assert(
+      document.documentElement.getAttribute("data-theme") === "neobrutalism" &&
+      document.documentElement.getAttribute("data-font") === "mono" &&
+      document.documentElement.getAttribute("data-mode") === "light",
+      "Neo-Brutalism Light + SF Mono active"
+    );
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_theme_neobrutalism_light.png` });
 
-    // 3. Neo-Brutalism (Dark Mode)
+    // 3. Neo-Brutalism (Dark Mode · SF Mono)
     AppState.colorMode = "dark";
     window.applyThemeAndStyle();
     await new Promise(r => setTimeout(r, 220));
     assert(document.documentElement.getAttribute("data-mode") === "dark", "Neo-Brutalism Dark mode active");
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_theme_neobrutalism_dark.png` });
 
-    // 4. Editorial Bento (Light Mode + Theme Studio Modal open for visual verification)
-    AppState.theme = "bento";
-    AppState.colorMode = "light";
-    window.applyThemeAndStyle();
+    // 4. Editorial Bento (Light Mode · Helvetica Neue)
+    window.applyCanopyThemeChoice("bento", { mode: "light" });
     await new Promise(r => setTimeout(r, 240));
+    assert(document.documentElement.getAttribute("data-font") === "swiss", "Editorial Bento + Helvetica Neue active");
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_theme_bento_light.png` });
 
-    // 5. Snapshot Theme Studio modal over Frosted Glassmorphism Light + Pastel Prism wallpaper
-    AppState.theme = "glassmorphism";
-    AppState.colorMode = "light";
-    AppState.wallpaper.mode = "pastel-prism";
-    window.applyThemeAndStyle();
+    // 5. Snapshot Theme & Typography Studio modal over Canopy Aurora Dark
+    window.applyCanopyThemeChoice("aurora", { mode: "dark" });
     window.openThemeStudioModal();
     await new Promise(r => setTimeout(r, 260));
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_theme_studio_modal.png` });
@@ -5949,12 +6038,9 @@ window.runCanopySelfTest = async function() {
       `Verified real .dmg Move to Trash executed & confirmed gone on disk (cleaned=${cleanDmgRes.cleanedCount}, stillThere=${stillThere})`
     );
 
-    // 7. Test 5-Theme Native Canopy Pulse, Original Theme-Adaptive Icons, Real Kernel Data & Theme-Synced Menu Bar!
-    AppState.theme = "neobrutalism";
-    AppState.colorMode = "light";
+    // 7. Test 5-Theme Native Canopy Pulse, 5 Theme-Paired Fonts, Real Kernel Data & World-Class Menu Bar!
     AppState.wallpaper = { mode: "none", customUrl: "", customName: "", blur: 0, dim: 0 };
-    window.applyThemeAndStyle();
-    await CanopyBridge.call("syncMenuBarTheme", { theme: "neobrutalism", mode: "light" });
+    window.applyCanopyThemeChoice("neobrutalism", { mode: "light" });
 
     await window.openCanopyStudio("overview", "all", true);
     await new Promise(r => setTimeout(r, 750));
@@ -5975,18 +6061,19 @@ window.runCanopySelfTest = async function() {
     const navIconRect = document.querySelector("#pulse-sidebar-nav .cp-nav-ico svg")?.getBoundingClientRect() || { width: 0 };
     const overviewCards = document.querySelectorAll("#studio-body .cp-card");
     const bgCanvas = document.getElementById("pulse-interactive-bg");
+    const fontSelectEl = document.getElementById("cp-font-select");
     const studioPageEl = document.getElementById("studio-page");
     studioPageEl?.dispatchEvent(new PointerEvent("pointermove", { clientX: 640, clientY: 230, bubbles: true }));
     studioPageEl?.dispatchEvent(new PointerEvent("pointerdown", { clientX: 640, clientY: 230, bubbles: true }));
     await new Promise(r => setTimeout(r, 90));
     const bodyText = document.getElementById("studio-body")?.innerText || "";
     assert(
-      navItems.length === 9 && navIconRect.width >= 16 && overviewCards.length === 4 && !!bgCanvas && bgCanvas.width > 400 && !bodyText.includes("°C"),
-      `Pulse Overview rendered 9 minimal fine-line rail icons (${Math.round(navIconRect.width)}px), interactive canvas (${bgCanvas?.width}x${bgCanvas?.height}px), 4 live instruments & zero fake °C`
+      navItems.length === 9 && navIconRect.width >= 16 && overviewCards.length === 4 && !!bgCanvas && bgCanvas.width > 400 && !!fontSelectEl && fontSelectEl.options.length === 5 && !bodyText.includes("°C"),
+      `Pulse Overview rendered 9 minimal fine-line rail icons (${Math.round(navIconRect.width)}px), 5-font mix selector, interactive canvas (${bgCanvas?.width}x${bgCanvas?.height}px), 4 live instruments & zero fake °C`
     );
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_brutal_light.png` });
 
-    // Capture Neo-Brutalism Light Dual-Pane Menu Bar (storage & devices)
+    // Capture Neo-Brutalism Light Dual-Pane Menu Bar (storage & devices · SF Mono)
     for (const lens of ["storage", "devices"]) {
       const mbSnap = await CanopyBridge.call("takeMenuBarSnapshot", { lens, path: `${snapDir}/canopy_mb_brutal_${lens}.png` });
       assert(!!mbSnap.ok, `Captured Neo-Brutalism Light Dual-Pane Menu Bar (${lens})`);
@@ -6000,55 +6087,59 @@ window.runCanopySelfTest = async function() {
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_sweep_brutal.png` });
 
     // Switch to Neo-Brutalism Dark & inspect Apps Complete Uninstaller Workbench
-    AppState.theme = "neobrutalism";
-    AppState.colorMode = "dark";
-    window.applyThemeAndStyle();
+    window.applyCanopyThemeChoice("neobrutalism", { mode: "dark" });
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="curator"]')?.click();
     await new Promise(r => setTimeout(r, 520));
     assert(activeStorageTab === "curator" && document.querySelectorAll("#studio-body .cp-row").length >= 3, "Apps Complete Uninstaller workbench rendered in Neo-Brutalism Dark");
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_apps_brutal_dark.png` });
 
-    // Switch to Frosted Glassmorphism Dark + Misty Highlands Wallpaper & inspect Pulse Overview + Cloud & Drives
-    AppState.theme = "glassmorphism";
-    AppState.colorMode = "dark";
+    // Switch to Frosted Glassmorphism Dark + Misty Highlands Wallpaper (SF Rounded) & inspect Pulse Overview + Menu Bar
     AppState.wallpaper = { mode: "misty-highlands", customUrl: "", customName: "", blur: 3, dim: 22 };
-    window.applyThemeAndStyle();
+    window.applyCanopyThemeChoice("glassmorphism", { mode: "dark" });
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="overview"]')?.click();
     await new Promise(r => setTimeout(r, 380));
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_glass_dark.png` });
+    const mbGlass = await CanopyBridge.call("takeMenuBarSnapshot", { lens: "network", path: `${snapDir}/canopy_mb_glass_network.png` });
+    assert(!!mbGlass.ok, "Captured Liquid Glass + Misty Highlands Wallpaper Dual-Pane Menu Bar (network · SF Rounded)");
 
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="cloud"]')?.click();
     await new Promise(r => setTimeout(r, 380));
     assert(activeStorageTab === "cloud" && document.querySelectorAll("#studio-body .cp-card").length >= 2, "Cloud & Drives workbench rendered over live wallpaper glass");
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_cloud_glass.png` });
 
-    // Switch to Editorial Swiss Bento Light & inspect 15-Tool Toolbox Grid + Dual-Pane Menu Bar
-    AppState.theme = "bento";
-    AppState.colorMode = "light";
+    // Switch to Editorial Swiss Bento Light (Helvetica Neue) & inspect 15-Tool Toolbox Grid + Dual-Pane Menu Bar
     AppState.wallpaper.mode = "none";
-    window.applyThemeAndStyle();
-    await CanopyBridge.call("syncMenuBarTheme", { theme: "bento", mode: "light" });
+    window.applyCanopyThemeChoice("bento", { mode: "light" });
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="atelier"]')?.click();
     await new Promise(r => setTimeout(r, 420));
     const toolCards = document.querySelectorAll("#studio-body .cp-tool-card");
     assert(activeStorageTab === "atelier" && toolCards.length === 15, `Swiss Bento Toolbox rendered all ${toolCards.length} precision utilities`);
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_toolbox_bento.png` });
     const mbBento = await CanopyBridge.call("takeMenuBarSnapshot", { lens: "cpu", path: `${snapDir}/canopy_mb_bento_cpu.png` });
-    assert(!!mbBento.ok, "Captured Swiss Bento Light Dual-Pane Menu Bar (cpu)");
+    assert(!!mbBento.ok, "Captured Swiss Bento Light Dual-Pane Menu Bar (cpu · Helvetica Neue)");
 
-    // Switch to Cinema Console Dark & capture Pulse Overview
-    AppState.theme = "cinema";
-    AppState.colorMode = "dark";
-    window.applyThemeAndStyle();
+    // Switch to Cinema Console Dark (New York Editorial Serif) & capture Pulse Overview + Dual-Pane Menu Bar
+    window.applyCanopyThemeChoice("cinema", { mode: "dark" });
+    assert(document.documentElement.getAttribute("data-font") === "editorial", "Cinema Console paired with default New York Serif");
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="overview"]')?.click();
     await new Promise(r => setTimeout(r, 360));
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_cinema_dark.png` });
+    const mbCinema = await CanopyBridge.call("takeMenuBarSnapshot", { lens: "memory", path: `${snapDir}/canopy_mb_cinema_memory.png` });
+    assert(!!mbCinema.ok, "Captured Cinema Console Dark Dual-Pane Menu Bar (memory · New York Serif)");
 
-    // Switch to Canopy Aurora Dark & capture Dual-Pane Menu Bar (memory & network)
-    AppState.theme = "aurora";
-    AppState.colorMode = "dark";
-    window.applyThemeAndStyle();
-    await CanopyBridge.call("syncMenuBarTheme", { theme: "aurora", mode: "dark" });
+    // Capture Exact Single-Pane Aurora Light Menu Bar (Before/After Verification for Naresh's Screenshot!)
+    window.applyCanopyThemeChoice("aurora", { mode: "light" });
+    const mbAuroraLightSingle = await CanopyBridge.call("takeMenuBarSnapshot", { lens: "none", path: `${snapDir}/canopy_mb_aurora_light_single.png` });
+    assert(!!mbAuroraLightSingle.ok, "Captured Canopy Aurora Light Single-Pane Menu Bar (Avenir Next)");
+
+    // Switch to Canopy Aurora Dark & test Mix-and-Match font in Pulse + Dual-Pane Menu Bar
+    window.applyCanopyThemeChoice("aurora", { mode: "dark" });
+    window.applyCanopyFontChoice("editorial");
+    renderCanopyStudio();
+    await new Promise(r => setTimeout(r, 300));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_aurora_mixed_serif.png` });
+    window.applyCanopyFontChoice("avenir");
+    renderCanopyStudio();
     for (const lens of ["memory", "network"]) {
       const mbSnap = await CanopyBridge.call("takeMenuBarSnapshot", { lens, path: `${snapDir}/canopy_mb_aurora_${lens}.png` });
       assert(!!mbSnap.ok, `Captured Canopy Aurora Dual-Pane Menu Bar (${lens})`);
@@ -6099,10 +6190,7 @@ window.runCanopySelfTest = async function() {
     // Return to Spatial Studio Canvas, switch to Neo-Brutalism Light & test ⌘K Cinema Timecode Calculator + Floating ⌥Space Panel
     window.switchToCanvasPage();
     assert(AppState.activePage === "canvas", "Returned cleanly from Canopy Pulse to Spatial Studio");
-    AppState.theme = "neobrutalism";
-    AppState.colorMode = "light";
-    window.applyThemeAndStyle();
-    await CanopyBridge.call("syncMenuBarTheme", { theme: "neobrutalism", mode: "light" });
+    window.applyCanopyThemeChoice("neobrutalism", { mode: "light" });
     await window.openOmniPalette("360 frames at 24fps", "all");
     await new Promise(r => setTimeout(r, 300));
     const bigAns = document.querySelector("#omni-preview-pane .omni-pv-bignum")?.innerText || "";
