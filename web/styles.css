@@ -2940,15 +2940,17 @@ html[data-theme="cinema"][data-mode="light"] .mode-seg-btn.active {
    PILLAR 2: CANOPY STUDIO — FULL-PAGE VISUAL STORAGE, CLOUD & LOCAL AI
    ========================================================================== */
 
-/* Sidebar 2-Pillar Segmented Switcher (Studio vs Pulse) */
+/* Sidebar 2-Pillar Liquid Spring Segmented Switcher (Studio vs Pulse) */
 .sidebar-pillar-nav {
-  margin: 6px 10px 7px;
-  padding: 3px;
-  height: 36px;
+  position: relative;
+  margin: 6px 10px 8px;
+  padding: 3.5px;
+  height: 38px;
   box-sizing: border-box;
-  border-radius: 10px;
-  background: var(--bg-col-bar);
+  border-radius: 11.5px;
+  background: color-mix(in srgb, var(--bg-col-bar) 88%, rgba(0, 0, 0, 0.04));
   border: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 3px;
@@ -2956,48 +2958,189 @@ html[data-theme="cinema"][data-mode="light"] .mode-seg-btn.active {
   overflow: hidden;
 }
 html[data-theme="neobrutalism"] .sidebar-pillar-nav {
+  border-radius: 9px;
   border: 2px solid var(--border-strong);
+  background: var(--bg-card);
   box-shadow: 2.5px 2.5px 0px var(--border-strong);
 }
+html[data-theme="bento"] .sidebar-pillar-nav {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-pill) 92%, rgba(0, 0, 0, 0.03));
+}
+
+/* Physical Sliding Pill Glider Thumb */
+.pillar-nav-glider {
+  position: absolute;
+  top: 3.5px;
+  bottom: 3.5px;
+  left: 3.5px;
+  width: calc(50% - 5px);
+  border-radius: 8.5px;
+  background: color-mix(in srgb, var(--accent-primary) 17%, var(--bg-card));
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 42%, var(--border-strong));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 2px 8px rgba(0, 0, 0, 0.12);
+  transform: translateX(0);
+  transition:
+    transform 360ms cubic-bezier(0.22, 1.14, 0.36, 1),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+  pointer-events: none;
+  z-index: 0;
+}
+.sidebar-pillar-nav.is-pulse .pillar-nav-glider,
+body.in-canopy-studio .sidebar-pillar-nav .pillar-nav-glider {
+  transform: translateX(calc(100% + 3px));
+}
+@keyframes cpGliderElastic {
+  0%   { scale: 1 1; }
+  42%  { scale: 1.045 0.965; }
+  100% { scale: 1 1; }
+}
+.sidebar-pillar-nav.glider-moving .pillar-nav-glider {
+  animation: cpGliderElastic 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Theme-Specific Glider Materials */
+html[data-theme="glassmorphism"] .pillar-nav-glider {
+  background: var(--bg-card-top);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border-color: var(--border-strong);
+}
+html[data-theme="bento"][data-mode="light"] .pillar-nav-glider {
+  background: #ffffff;
+  border-color: rgba(249, 115, 22, 0.42);
+  box-shadow: 0 2px 7px rgba(17, 24, 39, 0.09);
+}
+html[data-theme="neobrutalism"][data-mode="light"] .pillar-nav-glider {
+  border-radius: 6px;
+  background: #fde047;
+  border: 1.9px solid #111111;
+  box-shadow: 1.5px 1.5px 0px #111111;
+}
+html[data-theme="neobrutalism"][data-mode="dark"] .pillar-nav-glider {
+  border-radius: 6px;
+  background: #facc15;
+  border: 1.8px solid #111111;
+  box-shadow: none;
+}
+
 .pillar-nav-btn {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 0 6px;
+  gap: 6.5px;
+  padding: 0 8px;
   height: 100%;
-  border-radius: 7px;
-  border: 1px solid transparent;
-  background: transparent;
+  border-radius: 8.5px;
+  border: none;
+  background: transparent !important;
   color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 700;
+  font-family: "Avenir Next", "Plus Jakarta Sans", "SF Pro Rounded", "SF Pro Display", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition: color 200ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pillar-nav-btn:hover {
+.pillar-nav-btn:hover:not(.active) {
   color: var(--text-primary);
-  background: var(--row-hover);
+}
+.pillar-nav-btn:active {
+  transform: scale(0.965);
 }
 .pillar-nav-btn.active {
-  background: color-mix(in srgb, var(--accent-primary) 20%, var(--bg-card));
   color: var(--text-primary);
-  border-color: color-mix(in srgb, var(--accent-primary) 50%, var(--border-strong));
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+  font-weight: 680;
 }
+html[data-theme="neobrutalism"] .pillar-nav-btn {
+  font-weight: 700;
+  letter-spacing: 0.025em;
+}
+html[data-theme="neobrutalism"] .pillar-nav-btn.active {
+  color: #111111;
+  font-weight: 800;
+}
+.pillar-nav-label {
+  line-height: 1;
+  transform: translateY(0.4px);
+}
+
 .pillar-nav-icon {
-  width: 14px;
-  height: 14px;
+  width: 15.5px;
+  height: 15.5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  opacity: 0.78;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, color 200ms ease;
 }
-.pillar-nav-icon svg { width: 14px; height: 14px; }
+.pillar-nav-icon svg {
+  width: 15.5px;
+  height: 15.5px;
+  display: block;
+  overflow: visible;
+}
+.pillar-nav-btn:hover .pillar-nav-icon {
+  opacity: 1;
+  transform: scale(1.08);
+}
+.pillar-nav-btn.active .pillar-nav-icon {
+  opacity: 1;
+  color: var(--accent-primary);
+}
+html[data-theme="neobrutalism"] .pillar-nav-btn.active .pillar-nav-icon {
+  color: #111111;
+}
+
+/* Tailored Icon Micro-Choreography When Switching Between Studio & Pulse */
+.pillar-svg-studio rect,
+.pillar-svg-studio path {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pillar-nav-btn:hover .pillar-node-a,
+.pillar-nav-btn.active .pillar-node-a {
+  transform: translate(-0.6px, -0.6px);
+}
+.pillar-nav-btn:hover .pillar-node-b,
+.pillar-nav-btn.active .pillar-node-b {
+  transform: translate(0.6px, 0.6px);
+}
+
+@keyframes cpPillarPulseSweep {
+  0%   { stroke-dasharray: 28; stroke-dashoffset: 28; opacity: 0.55; }
+  100% { stroke-dasharray: 28; stroke-dashoffset: 0; opacity: 1; }
+}
+.pillar-nav-btn.active .pillar-pulse-wave,
+.studio-top-btn.active .pillar-pulse-wave {
+  animation: cpPillarPulseSweep 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Directional Cross-Pillar Stage & Left-Rail Glide Transitions */
+@keyframes cpPillarEnterRight {
+  from { opacity: 0; transform: translateX(14px) scale(0.994); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes cpPillarEnterLeft {
+  from { opacity: 0; transform: translateX(-14px) scale(0.994); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+.pillar-enter-from-right {
+  animation: cpPillarEnterRight 310ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+.pillar-enter-from-left {
+  animation: cpPillarEnterLeft 310ms cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
 
 /* Top-bar Canopy Studio Pillar Button */
 .studio-top-btn {
@@ -4155,7 +4298,7 @@ html[data-theme="neobrutalism"][data-mode="light"] .cp-tool-ico {
   animation: cpAppBootTopbar 320ms cubic-bezier(0.16, 1, 0.3, 1) 35ms both;
 }
 #canvas-stage {
-  animation: cpAppBootStage 380ms cubic-bezier(0.16, 1, 0.3, 1) 55ms both;
+  animation: cpAppBootStage 380ms cubic-bezier(0.16, 1, 0.3, 1) 55ms backwards;
 }
 .cp-enter-top {
   animation: cpTopRise 290ms cubic-bezier(0.16, 1, 0.3, 1) both;

@@ -2619,14 +2619,55 @@ window.refreshStudioCalmActivity = function() {
   hEl.textContent = v?.cpuPercent !== undefined ? `CPU ${v.cpuPercent}% · RAM ${v.ramUsedPercent || 0}%` : "Live Kernel";
 };
 
+let __lastPillarState = null;
+let __pillarAnimCleanupTimer = null;
+
 function syncPillarNavigationUI() {
   const isPulse = AppState.activePage === "studio";
+  const didSwitch = __lastPillarState !== null && __lastPillarState !== isPulse;
+  __lastPillarState = isPulse;
+
   document.body.classList.toggle("in-canopy-studio", isPulse);
   if (isPulse) {
     renderPulseSidebarRail();
   }
-  document.getElementById("canvas-stage")?.classList.toggle("hidden", isPulse);
-  document.getElementById("studio-page")?.classList.toggle("hidden", !isPulse);
+
+  const pillarNav = document.getElementById("sidebar-pillar-nav");
+  if (pillarNav) {
+    pillarNav.classList.toggle("is-pulse", isPulse);
+    if (didSwitch) {
+      pillarNav.classList.remove("glider-moving");
+      void pillarNav.offsetWidth; // trigger crisp spring stretch
+      pillarNav.classList.add("glider-moving");
+    }
+  }
+
+  const canvasStage = document.getElementById("canvas-stage");
+  const studioPage = document.getElementById("studio-page");
+  const studioRail = document.getElementById("studio-sidebar-scroll");
+  const pulseRail = document.getElementById("pulse-sidebar-nav");
+
+  canvasStage?.classList.toggle("hidden", isPulse);
+  studioPage?.classList.toggle("hidden", !isPulse);
+
+  if (didSwitch) {
+    clearTimeout(__pillarAnimCleanupTimer);
+    [canvasStage, studioPage, studioRail, pulseRail].forEach(el => {
+      el?.classList.remove("pillar-enter-from-right", "pillar-enter-from-left");
+    });
+    const inStage = isPulse ? studioPage : canvasStage;
+    const inRail = isPulse ? pulseRail : studioRail;
+    const dirClass = isPulse ? "pillar-enter-from-right" : "pillar-enter-from-left";
+    void (inStage && inStage.offsetWidth);
+    inStage?.classList.add(dirClass);
+    inRail?.classList.add(dirClass);
+    __pillarAnimCleanupTimer = setTimeout(() => {
+      [canvasStage, studioPage, studioRail, pulseRail].forEach(el => {
+        el?.classList.remove("pillar-enter-from-right", "pillar-enter-from-left");
+      });
+      pillarNav?.classList.remove("glider-moving");
+    }, 390);
+  }
 
   document.getElementById("btn-pillar-canvas")?.classList.toggle("active", !isPulse);
   document.getElementById("btn-pillar-canvas")?.setAttribute("aria-selected", String(!isPulse));
@@ -5922,10 +5963,12 @@ window.runCanopySelfTest = async function() {
     const collapseBtn = document.getElementById("btn-collapse-sidebar");
     const pillarNav = document.getElementById("sidebar-pillar-nav");
     const pulseBtn = document.getElementById("btn-pillar-studio");
+    const gliderEl = pillarNav?.querySelector(".pillar-nav-glider");
     const sbRight = sbEl.getBoundingClientRect().right;
+    const gliderDeltaPulse = gliderEl ? Math.abs(gliderEl.getBoundingClientRect().left - pulseBtn.getBoundingClientRect().left) : 99;
     assert(
-      collapseBtn.getBoundingClientRect().right <= sbRight - 6 && pulseBtn.getBoundingClientRect().right <= pillarNav.getBoundingClientRect().right + 1 && pillarNav.getBoundingClientRect().right <= sbRight - 8,
-      "Top-left sidebar alignment verified (collapseBtn & [Studio | Pulse] strictly inside sidebar bounds)"
+      collapseBtn.getBoundingClientRect().right <= sbRight - 6 && pulseBtn.getBoundingClientRect().right <= pillarNav.getBoundingClientRect().right + 1 && pillarNav.getBoundingClientRect().right <= sbRight - 8 && gliderDeltaPulse <= 2.5,
+      `Top-left sidebar alignment & sliding glider verified on Pulse tab (delta=${gliderDeltaPulse.toFixed(1)}px)`
     );
 
     const navItems = document.querySelectorAll("#pulse-sidebar-nav .cp-nav-item");
