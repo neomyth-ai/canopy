@@ -22,15 +22,15 @@
         <button id="btn-collapse-sidebar" class="icon-btn subtle" title="Toggle Sidebar (⌃⌘S)" aria-label="Toggle Sidebar"></button>
       </div>
 
-      <!-- TWO PILLAR WORKSPACE MODES: SPATIAL CANVAS vs CANOPY STUDIO -->
+      <!-- TWO PILLAR WORKSPACE MODES: SPATIAL STUDIO vs CANOPY PULSE -->
       <div id="sidebar-pillar-nav" class="sidebar-pillar-nav" role="tablist" aria-label="Canopy Mode">
-        <button id="btn-pillar-canvas" type="button" class="pillar-nav-btn active" role="tab" aria-selected="true" title="Spatial File Canvas">
+        <button id="btn-pillar-canvas" type="button" class="pillar-nav-btn active" role="tab" aria-selected="true" title="Canopy Studio — Spatial File Workspace">
           <span id="icon-pillar-canvas" class="pillar-nav-icon"></span>
-          <span>Canvas</span>
+          <span>Studio</span>
         </button>
-        <button id="btn-pillar-studio" type="button" class="pillar-nav-btn" role="tab" aria-selected="false" title="Canopy Studio — Visual Drive, Cloud & Local AI Command Center (⇧⌘I)">
+        <button id="btn-pillar-studio" type="button" class="pillar-nav-btn" role="tab" aria-selected="false" title="Canopy Pulse — Live Mac Health, Drives, Cloud &amp; System Care (⇧⌘I)">
           <span id="icon-pillar-studio" class="pillar-nav-icon"></span>
-          <span>Canopy Studio</span>
+          <span>Pulse</span>
         </button>
       </div>
 
@@ -71,7 +71,7 @@
             <span class="sb-chev">▾</span>
           </div>
           <div class="sb-body" id="sb-locations"></div>
-          <button id="btn-sb-storage-center" class="sb-action-btn sb-ai-btn" title="Open Canopy Studio — Visual Storage, Cloud & Local AI Command Center (⇧⌘I)">⚡ Open Canopy Studio</button>
+          <button id="btn-sb-storage-center" class="sb-action-btn sb-ai-btn" title="Open Canopy Pulse — Mac Health, Storage, Cloud &amp; Uninstaller (⇧⌘I)">⚡ Open Pulse</button>
         </section>
 
         <!-- Color Tags -->
@@ -98,6 +98,7 @@
       <header id="toolbar">
         <div class="tb-left">
           <button id="btn-expand-sidebar" class="icon-btn hidden" title="Show Sidebar (⌃⌘S)" aria-label="Show Sidebar"></button>
+          <div id="studio-topbar-nav" class="st-toolbar-pulse-nav hidden"></div>
           <div class="pill-group nav-history-group" role="group" aria-label="Finder History and Enclosing Folder">
             <button id="btn-nav-back" class="pill-btn" title="Back (⌘[)" aria-label="Back" disabled></button>
             <button id="btn-nav-fwd" class="pill-btn" title="Forward (⌘])" aria-label="Forward" disabled></button>
@@ -120,25 +121,25 @@
 
         <!-- RIGHT STUDIO CONTROLS -->
         <div class="tb-right">
-          <!-- View Mode, Columns & Finder Categorize -->
-          <div class="pill-group" role="group" aria-label="Card Display and Finder Grouping">
+          <!-- View Mode, Columns & Finder Categorize (Studio Canvas Only) -->
+          <div id="tb-canvas-view-group" class="pill-group" role="group" aria-label="Card Display and Finder Grouping">
             <button id="btn-view-list" class="pill-btn active" title="Finder List View" aria-label="List View"></button>
             <button id="btn-view-grid" class="pill-btn" title="Thumbnail Contact Grid View" aria-label="Grid View"></button>
             <button id="btn-columns-menu" class="pill-btn" title="Columns & Folder Sizes" aria-label="Columns"></button>
             <button id="btn-group-menu" class="pill-btn" title="Categorize / Group Files (Kind, Date, Size, Tag)" aria-label="Group By"></button>
           </div>
 
-          <!-- Theme Studio & Dark/Light Mode -->
-          <div class="pill-group" role="group" aria-label="Appearance and Themes">
+          <!-- Theme Studio & Dark/Light Mode (Studio Canvas Only) -->
+          <div id="tb-canvas-theme-group" class="pill-group" role="group" aria-label="Appearance and Themes">
             <button id="btn-mode-toggle" class="pill-btn" title="Toggle Dark / Light Mode" aria-label="Toggle Dark or Light Mode"></button>
             <button id="btn-theme-studio" class="pill-btn" title="Theme Studio — Glassmorphism, Neo-Brutalism, Bento & Wallpaper" aria-label="Themes"></button>
           </div>
 
-          <!-- Canopy Studio Pillar Switch, Drop Basket, Compare, Share, Inspector & More -->
+          <!-- Canopy Pulse Pillar Switch, Drop Basket, Compare, Share, Inspector & More -->
           <div class="pill-group" role="group" aria-label="Studio Drawers">
-            <button id="btn-storage-center" class="pill-btn studio-top-btn" title="Switch to Canopy Studio — Visual Storage, Cloud & Local AI Command Center (⇧⌘I)" aria-label="Canopy Studio">
+            <button id="btn-storage-center" class="pill-btn studio-top-btn" title="Switch between Studio &amp; Pulse (⇧⌘I)" aria-label="Canopy Pulse">
               <span id="icon-top-studio" class="btn-svg-wrap"></span>
-              <span class="studio-top-label">Studio</span>
+              <span class="studio-top-label">Pulse</span>
             </button>
             <button id="btn-toggle-shelf" class="pill-btn shelf-toggle-btn" title="Toggle Drop Basket / Shelf — Multi-Drive Staging (⇧⌘B)" aria-label="Toggle Drop Basket">
               <span id="icon-shelf-slot" class="btn-svg-wrap"></span>
@@ -350,28 +351,24 @@
         </div>
       </div>
 
-      <!-- PILLAR 2: CANOPY STUDIO — OBSIDIAN VISUAL BENTO WIDGET COMMAND CENTER -->
-      <section id="studio-page" class="studio-page hidden" aria-label="Canopy Studio Command Center">
+      <!-- PILLAR 2: CANOPY PULSE — OBSIDIAN VISUAL BENTO & SYSTEM CARE COMMAND CENTER -->
+      <section id="studio-page" class="studio-page hidden" aria-label="Canopy Pulse Command Center">
         <div class="st-obsidian-ambient" aria-hidden="true"></div>
 
-        <!-- Minimal Dynamic-Island Top Bar (Zero Paragraph Clutter!) -->
+        <!-- Slim Scope & Live Dynamic-Island Strip (Horizontally Aligned with Sidebar [Studio | Pulse] Bar!) -->
         <header id="studio-calm-bar" class="st-topbar">
-          <div class="st-topbar-left" id="studio-topbar-nav">
-            <span class="st-brand-pill"><i class="st-brand-led"></i><span>Canopy Studio</span></span>
-          </div>
-
           <div class="st-topbar-scopes" id="studio-scope-slot" role="navigation" aria-label="Drive Scope"></div>
 
           <div class="st-topbar-right">
-            <div class="st-live-island" id="studio-live-island" title="100% On-Device Local AI · 0 B Automatic Cloud Downloads · Zero Silent Deletions">
+            <div class="st-live-island" id="studio-live-island" title="100% On-Device · 0 B Automatic Cloud Downloads · Zero Silent Deletions">
               <span id="studio-calm-dot" class="st-live-dot idle"></span>
               <span id="studio-live-headline" class="st-live-status">Idle · 0% CPU</span>
               <span class="st-island-sep"></span>
               <span class="st-island-tag" title="Metadata-only scan: 0 B cloud auto-download">☁ 0B</span>
               <span class="st-island-tag" title="Runs 100% locally on your Mac">⚡ Local</span>
             </div>
-            <button id="btn-studio-rescan" type="button" class="st-top-icon-btn" title="Refresh Drive &amp; Cloud Telemetry" aria-label="Refresh">↻</button>
-            <button id="btn-studio-back-canvas" type="button" class="st-top-canvas-btn" title="Return to Spatial Canvas (Esc)">Canvas ↗</button>
+            <button id="btn-studio-rescan" type="button" class="st-top-icon-btn" title="Refresh Mac Health, Drives &amp; Cloud Telemetry" aria-label="Refresh">↻</button>
+            <button id="btn-studio-back-canvas" type="button" class="st-top-canvas-btn" title="Return to Spatial Studio (Esc)">Studio ↗</button>
           </div>
         </header>
 

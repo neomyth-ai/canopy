@@ -1492,6 +1492,9 @@ enum StorageAI {
         allTopFilesCombined.sort { (($0["size"] as? Int64) ?? 0) > (($1["size"] as? Int64) ?? 0) }
         let globalTopFilesPayload = Array(allTopFilesCombined.prefix(30))
 
+        let vitalsPayload = PulseSystemCare.liveVitals(includeProcesses: true)
+        let totalInstalledAppsBytes = installedApps.reduce(Int64(0)) { $0 + $1.size }
+
         return [
             "ok": true,
             "generatedAt": now,
@@ -1510,8 +1513,11 @@ enum StorageAI {
                 "safeOneClickBytes": safeOneClickBytes,
                 "onlineDriveCount": onlineDriveCount,
                 "cloudAccountCount": cloudAccountCount,
-                "offlineVaultCount": offlineVaultCount
+                "offlineVaultCount": offlineVaultCount,
+                "installedAppsCount": installedApps.count,
+                "installedAppsBytes": totalInstalledAppsBytes
             ],
+            "vitals": vitalsPayload,
             "globalBreakdown": globalBreakdown,
             "globalTreemap": topGlobalTreemap,
             "globalTopFiles": globalTopFilesPayload,

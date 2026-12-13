@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     let indexDB = IndexDB()
     let updater = AutoUpdater()
     let thumbHandler = CanopyThumbSchemeHandler()
+    var menuBarController: PulseMenuBarController?
     let isTestBuild: Bool = (Bundle.main.infoDictionary?["CanopyIsTestBuild"] as? Bool) == true
     lazy var webDir: URL = Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true)
     lazy var stateFileURL: URL = {
@@ -95,7 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0.086, green: 0.090, blue: 0.102, alpha: 1.0)
         window.minSize = NSSize(width: 900, height: 580)
-        window.title = isTestBuild ? "Canopy Test (Local Studio Lab)" : "Canopy"
+        window.title = isTestBuild ? "Canopy Test (Studio & Pulse Lab)" : "Canopy"
+        window.isReleasedWhenClosed = false
         window.delegate = self
 
         let rootView = NSView(frame: NSRect(x: 0, y: 0, width: 1520, height: 940))
@@ -142,6 +144,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         updater.onEvent = { [weak self] ev in
             self?.emitToJS("updateProgress", payload: ev)
         }
+
+        // Install Native macOS Menu Bar Widget (Canopy Pulse Popover)
+        if ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"] == nil {
+            let mb = PulseMenuBarController(indexDB: indexDB, webDir: webDir, isTestBuild: isTestBuild)
+            mb.onOpenMainApp = { [weak self] page, subTab, drivePath in
+                guard let self = self else { return }
+                NSApp.activate(ignoringOtherApps: true)
+                self.window.makeKeyAndOrderFront(nil)
+                var payload: [String: Any] = ["page": page]
+                if let t = subTab { payload["tab"] = t }
+                if let dp = drivePath { payload["drivePath"] = dp }
+                self.emitToJS("menuBarNavigate", payload: payload)
+            }
+            mb.install()
+            self.menuBarController = mb
+        }
+
         if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil && !isTestBuild {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { [weak self] in
                 self?.updater.checkForUpdates(silent: true)
@@ -150,8 +169,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            window?.makeKeyAndOrderFront(nil)
+        }
         return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        // Keep Canopy Pulse Menu Bar Widget alive when main window is closed (except during automated CLI selftests)
+        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] != nil || ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"] != nil {
+            return true
+        }
+        return false
     }
 
     private func refreshWatchTimerSchedule() {
@@ -1017,6 +1047,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 reply(StorageAI.askLocalAI(query: query, driveScope: driveScope, indexDB: self.indexDB))
             }
 
+        case "pulseLiveVitals":
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.liveVitals(includeProcesses: true))
+            }
+
+        case "pulseFreeRAM":
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.optimizeMemory())
+            }
+
+        case "pulseAppsSuite":
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.scanAppsSuite())
+            }
+
+        case "pulseUninstallApp":
+            let appPath = args["appPath"] as? String ?? ""
+            let assoc = args["associatedPaths"] as? [String] ?? []
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.uninstallApplication(appPath: appPath, associatedPaths: assoc))
+            }
+
+        case "pulseResetApp":
+            let appPath = args["appPath"] as? String ?? ""
+            let resetPaths = args["resetPaths"] as? [String] ?? []
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.resetApplication(appPath: appPath, resetPaths: resetPaths))
+            }
+
+        case "pulseSpeedSuite":
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.scanSpeedSuite())
+            }
+
+        case "pulseRunSpeedTask":
+            let taskId = args["taskId"] as? String ?? ""
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.runSpeedTask(taskId: taskId))
+            }
+
+        case "pulseQuitProcess":
+            let pid = Int32(args["pid"] as? Int ?? 0)
+            let force = args["force"] as? Bool ?? false
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.quitUserProcess(pid: pid, force: force))
+            }
+
+        case "pulseRemoveAgent":
+            let path = args["path"] as? String ?? ""
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.removeUserLaunchAgent(path: path))
+            }
+
+        case "pulseProtectionSuite":
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.scanProtectionSuite())
+            }
+
+        case "pulseCleanPrivacy":
+            let catId = args["categoryId"] as? String ?? ""
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.cleanPrivacyTrace(categoryId: catId))
+            }
+
         case "openPrivacySettings":
             if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
                 NSWorkspace.shared.open(u)
@@ -1362,7 +1456,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         // 7. Tools
         let toolsItem = NSMenuItem(); main.addItem(toolsItem)
         let toolsMenu = NSMenu(title: "Tools")
-        toolsMenu.addItem(makeJSItem("Canopy Studio — Storage & Cloud Command Center", cmd: "openStorageCenter", key: "I", mods: [.command, .shift]))
+        toolsMenu.addItem(makeJSItem("Canopy Pulse — Mac Health, Drives & Cloud", cmd: "openStorageCenter", key: "I", mods: [.command, .shift]))
         toolsMenu.addItem(.separator())
         toolsMenu.addItem(makeJSItem("Toggle Drop Basket", cmd: "toggleShelf", key: "B", mods: [.command, .shift]))
         toolsMenu.addItem(makeJSItem("Add Selected to Drop Basket", cmd: "addSelectedToShelf", key: "b"))

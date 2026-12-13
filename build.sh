@@ -49,6 +49,7 @@ FRAMEWORKS=(
   -framework AVFoundation
   -framework PDFKit
   -framework ImageIO
+  -framework IOKit
   -lsqlite3
 )
 

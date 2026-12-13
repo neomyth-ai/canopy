@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Canopy Pulse Menu</title>
+  <style>
+    :root {
+      --bg: #080a10;
+      --card: #121621;
+      --card-hi: #171c2a;
+      --border: rgba(255, 255, 255, 0.085);
+      --border-hi: rgba(255, 255, 255, 0.16);
+      --text: #f8fafc;
+      --sub: #94a3b8;
+      --muted: #64748b;
+      --lime: #b8ff3b;
+      --cyan: #22d3ee;
+      --violet: #a855f7;
+      --amber: #fbbf24;
+      --coral: #fb7185;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+    html, body {
+      width: 364px;
+      height: 530px;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      padding: 13px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background:
+        radial-gradient(240px 150px at 12% 0%, rgba(184, 255, 59, 0.09), transparent 72%),
+        radial-gradient(240px 160px at 90% 10%, rgba(34, 211, 238, 0.09), transparent 72%),
+        var(--bg);
+    }
+
+    .hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+    }
+    .led {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--lime);
+      box-shadow: 0 0 9px var(--lime);
+    }
+    .test-tag {
+      font-size: 8.5px;
+      font-weight: 800;
+      padding: 1.5px 5px;
+      border-radius: 4px;
+      background: rgba(251, 191, 36, 0.16);
+      color: var(--amber);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+    }
+    .open-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: none;
+      background: var(--lime);
+      color: #071104;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: filter 140ms ease, transform 140ms ease;
+    }
+    .open-pill:hover { filter: brightness(1.06); transform: translateY(-1px); }
+
+    /* 2x2 Visual Hardware Bento */
+    .bento-2x2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .tile {
+      border-radius: 16px;
+      background: linear-gradient(165deg, var(--card-hi) 0%, var(--card) 100%);
+      border: 1px solid var(--border);
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 150ms ease, transform 150ms ease;
+    }
+    .tile:hover {
+      border-color: var(--border-hi);
+      transform: translateY(-1px);
+    }
+    .tile-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--sub);
+    }
+    .tile-val {
+      font-size: 19px;
+      font-weight: 850;
+      letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+    .tile-sub {
+      font-size: 10px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bar-track {
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .mini-act {
+      padding: 2.5px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(34, 211, 238, 0.38);
+      background: rgba(34, 211, 238, 0.13);
+      color: var(--cyan);
+      font-size: 9.5px;
+      font-weight: 780;
+      cursor: pointer;
+    }
+    .mini-act:hover {
+      background: var(--cyan);
+      color: #041318;
+    }
+
+    /* Drives & Cloud Stack */
+    .sec-lbl {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 780;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 0 2px;
+    }
+    .drives-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-right: 1px;
+    }
+    .drives-list::-webkit-scrollbar { width: 4px; }
+    .drives-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 99px; }
+
+    .d-row {
+      padding: 8px 10px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+    .d-row:hover {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: var(--border-hi);
+    }
+    .d-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .d-name {
+      font-size: 11.8px;
+      font-weight: 740;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .d-free {
+      font-size: 10.5px;
+      font-weight: 740;
+      color: var(--sub);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .eject-btn {
+      padding: 1px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--sub);
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .eject-btn:hover { color: var(--text); border-color: var(--coral); }
+
+    /* Quick Care Pills */
+    .care-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .care-btn {
+      padding: 7px 4px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 10.2px;
+      font-weight: 720;
+      cursor: pointer;
+      text-align: center;
+      transition: all 140ms ease;
+    }
+    .care-btn:hover {
+      background: rgba(184, 255, 59, 0.14);
+      border-color: rgba(184, 255, 59, 0.42);
+      color: var(--lime);
+    }
+
+    .ftr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+    }
+    .ftr-btn {
+      padding: 4px 9px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--sub);
+      font-size: 10.8px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ftr-btn:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+
+    .toast-bar {
+      position: absolute;
+      bottom: 44px;
+      left: 14px;
+      right: 14px;
+      padding: 7px 11px;
+      border-radius: 10px;
+      background: rgba(12, 18, 12, 0.96);
+      border: 1px solid rgba(184, 255, 59, 0.45);
+      color: var(--lime);
+      font-size: 11px;
+      font-weight: 720;
+      text-align: center;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+    .toast-bar.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="hdr">
+      <div class="brand">
+        <span class="led"></span>
+        <span>Canopy Pulse</span>
+        <span id="mb-test-tag" class="test-tag" style="display:none">TEST</span>
+      </div>
+      <button type="button" class="open-pill" id="btn-open-pulse">Open Pulse ↗</button>
+    </div>
+
+    <div class="bento-2x2">
+      <!-- CPU -->
+      <div class="tile" data-open-tab="speed">
+        <div class="tile-top">
+          <span>CPU Load</span>
+          <span id="mb-cores" style="color:var(--lime)">--</span>
+        </div>
+        <div class="tile-val" id="mb-cpu">--%</div>
+        <div class="bar-track"><div class="bar-fill" id="mb-cpu-bar" style="width:8%;background:var(--lime)"></div></div>
+        <div class="tile-sub" id="mb-top-proc">Apple Silicon</div>
+      </div>
+
+      <!-- RAM -->
+      <div class="tile" data-open-tab="speed">
+        <div class="tile-top">
+          <span>Memory</span>
+          <button type="button" class="mini-act" id="btn-free-ram">Free RAM</button>
+        </div>
+        <div class="tile-val" id="mb-ram">--%</div>
+        <div class="bar-track"><div class="bar-fill" id="mb-ram-bar" style="width:50%;background:var(--cyan)"></div></div>
+        <div class="tile-sub" id="mb-ram-sub">-- / --</div>
+      </div>
+
+      <!-- Network -->
+      <div class="tile" data-open-tab="speed">
+        <div class="tile-top">
+          <span>Network</span>
+          <span style="color:var(--violet)">Live</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <div style="font-size:13px;font-weight:820;font-variant-numeric:tabular-nums">↓ <span id="mb-net-down">0 B/s</span></div>
+          <div style="font-size:11.5px;font-weight:720;color:var(--sub);font-variant-numeric:tabular-nums">↑ <span id="mb-net-up">0 B/s</span></div>
+        </div>
+      </div>
+
+      <!-- Thermal & Uptime -->
+      <div class="tile" data-open-tab="shield">
+        <div class="tile-top">
+          <span id="mb-power-lbl">Thermal</span>
+          <span style="color:var(--lime)">●</span>
+        </div>
+        <div style="font-size:14px;font-weight:820" id="mb-thermal">Cool</div>
+        <div class="tile-sub" id="mb-uptime">Uptime --</div>
+      </div>
+    </div>
+
+    <div class="sec-lbl">
+      <span>Drives &amp; Cloud</span>
+      <span id="mb-drive-cnt">0 mounted</span>
+    </div>
+
+    <div class="drives-list" id="mb-drives"></div>
+
+    <div class="care-strip">
+      <button type="button" class="care-btn" id="act-clean" title="Open Smart Cleanup">✨ Clean</button>
+      <button type="button" class="care-btn" id="act-dns" title="Flush macOS DNS Cache">🌐 DNS</button>
+      <button type="button" class="care-btn" id="act-apps" title="Complete App Uninstaller">🚀 Apps</button>
+      <button type="button" class="care-btn" id="act-shield" title="Protection &amp; Privacy">🛡 Shield</button>
+    </div>
+
+    <div class="ftr">
+      <button type="button" class="ftr-btn" id="btn-open-studio">Spatial Studio ↗</button>
+      <button type="button" class="ftr-btn" id="btn-quit">Quit Canopy</button>
+    </div>
+
+    <div class="toast-bar" id="mb-toast"></div>
+  </div>
+
+  <script>
+    function callMenu(cmd, args = {}) {
+      if (!window.webkit?.messageHandlers?.pulseMenu) return Promise.resolve({});
+      return window.webkit.messageHandlers.pulseMenu.postMessage({ cmd, args }).then(raw => {
+        try { return typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return {}; }
+      });
+    }
+
+    function fmtBytes(b) {
+      if (!b || b <= 0) return "0 B";
+      const u = ["B", "KB", "MB", "GB", "TB"];
+      let n = Number(b), i = 0;
+      while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+      return `${n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1).replace(/\.0$/, "")} ${u[i]}`;
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("mb-toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2300);
+    }
+
+    window.__onMenuBarSnapshot = function(snap) {
+      if (!snap) return;
+      document.getElementById("mb-test-tag").style.display = snap.isTestBuild ? "inline-block" : "none";
+      const v = snap.vitals || {};
+      const cpu = Number(v.cpuPercent) || 0;
+      const ram = Number(v.ramUsedPercent) || 0;
+      document.getElementById("mb-cpu").textContent = `${cpu}%`;
+      document.getElementById("mb-cpu-bar").style.width = `${Math.min(100, Math.max(5, cpu))}%`;
+      document.getElementById("mb-cpu-bar").style.background = cpu >= 80 ? "var(--coral)" : (cpu >= 55 ? "var(--amber)" : "var(--lime)");
+      document.getElementById("mb-cores").textContent = v.coreCount ? `${v.coreCount}C` : "";
+      const topP = (v.topProcesses || [])[0];
+      document.getElementById("mb-top-proc").textContent = topP ? `Top: ${topP.name} (${topP.cpuPercent}%)` : (v.chipBrand || "Apple Silicon");
+
+      document.getElementById("mb-ram").textContent = `${ram}%`;
+      document.getElementById("mb-ram-bar").style.width = `${Math.min(100, Math.max(5, ram))}%`;
+      document.getElementById("mb-ram-bar").style.background = ram >= 86 ? "var(--coral)" : (ram >= 74 ? "var(--amber)" : "var(--cyan)");
+      document.getElementById("mb-ram-sub").textContent = `${fmtBytes(v.ramUsedBytes)} / ${fmtBytes(v.ramTotalBytes)}`;
+
+      document.getElementById("mb-net-down").textContent = v.netDownFormatted || "0 B/s";
+      document.getElementById("mb-net-up").textContent = v.netUpFormatted || "0 B/s";
+
+      if (v.hasBattery) {
+        document.getElementById("mb-power-lbl").textContent = v.isCharging ? "Charging" : "Battery";
+        document.getElementById("mb-thermal").textContent = `${v.batteryPercent}%`;
+        document.getElementById("mb-uptime").textContent = `${v.thermalLabel || "Cool"} · ${v.uptimeFormatted || ""}`;
+      } else {
+        document.getElementById("mb-power-lbl").textContent = "Thermal";
+        document.getElementById("mb-thermal").textContent = (v.thermalLabel || "Cool").split("·")[0].trim();
+        document.getElementById("mb-uptime").textContent = `Up ${v.uptimeFormatted || "--"}`;
+      }
+
+      const drives = snap.drives || [];
+      document.getElementById("mb-drive-cnt").textContent = `${drives.length} active`;
+      const dBox = document.getElementById("mb-drives");
+      dBox.innerHTML = drives.map(d => {
+        const col = d.isCloud ? "var(--cyan)" : (d.usedPercent >= 86 ? "var(--coral)" : (d.usedPercent >= 74 ? "var(--amber)" : "var(--lime)"));
+        return `
+          <div class="d-row" data-dpath="${esc(d.path)}">
+            <div class="d-top">
+              <span class="d-name">${esc(d.name)}${d.sub && d.isCloud ? ` <span style="color:var(--muted);font-weight:500">· ${esc(d.sub.split("@")[0])}</span>` : ""}</span>
+              <div style="display:flex;align-items:center;gap:5px">
+                <span class="d-free">${esc(d.freeFormatted)}</span>
+                ${d.isEjectable ? `<button type="button" class="eject-btn" data-eject="${esc(d.path)}" title="Safely Eject">⏏</button>` : ""}
+              </div>
+            </div>
+            ${!d.isCloud ? `<div class="bar-track"><div class="bar-fill" style="width:${d.usedPercent}%;background:${col}"></div></div>` : ""}
+          </div>`;
+      }).join("");
+
+      dBox.querySelectorAll("[data-eject]").forEach(btn => {
+        btn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          const r = await callMenu("ejectDrive", { path: btn.dataset.eject });
+          if (r.message) showToast(r.message);
+        });
+      });
+      dBox.querySelectorAll(".d-row").forEach(row => {
+        row.addEventListener("click", () => {
+          callMenu("openApp", { page: "studio", drivePath: row.dataset.dpath });
+        });
+      });
+    };
+
+    document.getElementById("btn-free-ram").addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const btn = ev.currentTarget;
+      btn.textContent = "…";
+      const r = await callMenu("freeRAM");
+      btn.textContent = "Free RAM";
+      showToast(r.freedFormatted ? `⚡ Freed ${r.freedFormatted} RAM` : "⚡ Memory Optimized");
+    });
+
+    document.getElementById("act-dns").addEventListener("click", async () => {
+      const r = await callMenu("runTask", { taskId: "flush_dns" });
+      showToast(r.message || "Flushed DNS cache");
+    });
+    document.getElementById("act-clean").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "cleanup" }));
+    document.getElementById("act-apps").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "apps" }));
+    document.getElementById("act-shield").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "shield" }));
+    document.getElementById("btn-open-pulse").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "overview" }));
+    document.getElementById("btn-open-studio").addEventListener("click", () => callMenu("openApp", { page: "studio" }));
+    document.getElementById("btn-quit").addEventListener("click", () => callMenu("quit"));
+    document.querySelectorAll("[data-open-tab]").forEach(tile => {
+      tile.addEventListener("click", (ev) => {
+        if (ev.target.closest("button")) return;
+        callMenu("openApp", { page: "pulse", tab: tile.dataset.openTab });
+      });
+    });
+
+    callMenu("snapshot").then(window.__onMenuBarSnapshot);
+  </script>
+</body>
+</html>

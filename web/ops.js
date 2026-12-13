@@ -2052,15 +2052,21 @@ function closeModals() {
   hideAllModalCards();
 }
 
-/* ==================== PILLAR 2: CANOPY STUDIO — OBSIDIAN VISUAL BENTO WIDGET COMMAND CENTER ==================== */
+/* ==================== PILLAR 2: CANOPY PULSE — OBSIDIAN VISUAL BENTO & CLEANMYMAC SUITE ==================== */
 let lastStorageReport = null;
-let activeStorageTab = "overview"; // "overview" | "drives" | "media" | "hogs" | "cleanup" | "timeline" | "ai"
+let activeStorageTab = "overview"; // "overview" | "drives" | "cleanup" | "speed" | "apps" | "shield" | "media" | "hogs" | "timeline" | "ai"
 let activeMediaFilter = "all";
 let activeAgeFilter = "all";
+let activeAppsMode = "all"; // "all" | "unused" | "orphans"
+let appsSearchQuery = "";
+let expandedAppPaths = new Set();
 let walletFrontDriveId = null;
 let expandedStorageCats = new Set(["trash", "installers", "caches", "cloudcache"]);
-let storageCatSelections = new Map(); // catId -> Set<path>
+let storageCatSelections = new Map();
 let lastLocalAIAnswer = null;
+let cachedAppsSuite = null;
+let cachedSpeedSuite = null;
+let cachedProtectionSuite = null;
 let studioIsScanning = false;
 let liveTransferSnapshot = null;
 let liveCloudSnapshot = null;
@@ -2093,7 +2099,7 @@ const STUDIO_MEDIA_SHORT = {
 function normalizeStudioView(v) {
   if (!v) return "overview";
   if (v === "explorer") return "drives";
-  if (["overview", "drives", "media", "hogs", "cleanup", "timeline", "ai"].includes(v)) return v;
+  if (["overview", "drives", "cleanup", "speed", "apps", "shield", "media", "hogs", "timeline", "ai"].includes(v)) return v;
   return "overview";
 }
 
@@ -2101,22 +2107,43 @@ window.stepBackStudioView = function() {
   if (activeStorageTab !== "overview") {
     activeStorageTab = "overview";
     renderCanopyStudio(true);
-    const sc = document.getElementById("studio-scroll");
-    if (sc) sc.scrollTo({ top: 0, behavior: "smooth" });
+    document.getElementById("studio-scroll")?.scrollTo({ top: 0, behavior: "smooth" });
     return true;
   }
   return false;
 };
 
-function drillIntoStudioWidget(viewName, opts = {}) {
-  activeStorageTab = normalizeStudioView(viewName);
+async function ensurePulseSubSuiteLoaded(viewName, force = false) {
+  if (viewName === "apps" && (force || !cachedAppsSuite)) {
+    const res = await CanopyBridge.call("pulseAppsSuite");
+    if (res && res.ok) cachedAppsSuite = res;
+  } else if (viewName === "speed" && (force || !cachedSpeedSuite)) {
+    const res = await CanopyBridge.call("pulseSpeedSuite");
+    if (res && res.ok) {
+      cachedSpeedSuite = res;
+      if (lastStorageReport && res.vitals) lastStorageReport.vitals = res.vitals;
+    }
+  } else if (viewName === "shield" && (force || !cachedProtectionSuite)) {
+    const res = await CanopyBridge.call("pulseProtectionSuite");
+    if (res && res.ok) cachedProtectionSuite = res;
+  }
+}
+
+async function drillIntoStudioWidget(viewName, opts = {}) {
+  const next = normalizeStudioView(viewName);
+  activeStorageTab = next;
   if (opts.mediaKind) activeMediaFilter = opts.mediaKind;
   if (opts.ageId) activeAgeFilter = opts.ageId;
   if (opts.catId) expandedStorageCats.add(opts.catId);
+  if (opts.appsMode) activeAppsMode = opts.appsMode;
   if (opts.driveId !== undefined) AppState.studioDriveScope = opts.driveId;
+
+  if ((next === "apps" && !cachedAppsSuite) || (next === "speed" && !cachedSpeedSuite) || (next === "shield" && !cachedProtectionSuite)) {
+    renderCanopyStudio(false);
+    await ensurePulseSubSuiteLoaded(next, false);
+  }
   renderCanopyStudio(true);
-  const sc = document.getElementById("studio-scroll");
-  if (sc) sc.scrollTo({ top: 0, behavior: "smooth" });
+  document.getElementById("studio-scroll")?.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function animateStudioTelemetry(rootEl) {
@@ -2142,31 +2169,23 @@ function animateStudioTelemetry(rootEl) {
 
   if (!intEls.length && !byteEls.length && !arcEls.length) return;
   const t0 = performance.now();
-  const dur = 520;
+  const dur = 500;
 
   const tick = (now) => {
     const p = Math.min(1, (now - t0) / dur);
     const ease = 1 - Math.pow(1 - p, 4);
-    for (const item of intEls) {
-      item.el.textContent = `${Math.round(item.target * ease)}${item.suffix}`;
-    }
-    for (const item of byteEls) {
-      item.el.textContent = window.formatBytes(Math.round(item.target * ease), false);
-    }
+    for (const item of intEls) item.el.textContent = `${Math.round(item.target * ease)}${item.suffix}`;
+    for (const item of byteEls) item.el.textContent = window.formatBytes(Math.round(item.target * ease), false);
     for (const arc of arcEls) {
       const cur = arc.circ - (arc.circ - arc.targetOffset) * ease;
       arc.el.setAttribute("stroke-dashoffset", cur.toFixed(2));
     }
-    if (p < 1) {
-      studioAnimRAF = requestAnimationFrame(tick);
-    } else {
-      studioAnimRAF = null;
-    }
+    if (p < 1) studioAnimRAF = requestAnimationFrame(tick);
+    else studioAnimRAF = null;
   };
   studioAnimRAF = requestAnimationFrame(tick);
 }
 
-/* Polar helper for Semi-Circular & Radial SVG Instruments (0 deg = 3 o'clock, -180 deg = 9 o'clock) */
 function polarPt(cx, cy, r, deg) {
   const rad = (deg * Math.PI) / 180;
   return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
@@ -2180,47 +2199,54 @@ function svgArcPath(cx, cy, r, startDeg, endDeg) {
   return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} ${sweep} ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
 }
 
-/* Instrument 1: Apple-Watch Semicircular Color-Zone Health Gauge with Indicator Needle (Ref #1) */
-function buildAppleHealthGaugeSVG(score) {
-  const clamped = Math.min(100, Math.max(5, Number(score) || 90));
+/* Apple-Watch Semicircular Gauge with Needle (Used for Live RAM Pressure & Health) */
+function buildAppleSemiGaugeSVG(pct, invertRisk = false) {
+  const clamped = Math.min(98, Math.max(4, Number(pct) || 50));
   const cx = 64;
-  const cy = 54;
-  const r = 42;
+  const cy = 53;
+  const r = 41;
   const z1 = svgArcPath(cx, cy, r, -180, -126);
   const z2 = svgArcPath(cx, cy, r, -120, -60);
   const z3 = svgArcPath(cx, cy, r, -54, 0);
-  // Needle angle: -180 (score 0) to 0 (score 100)
   const needleDeg = -180 + (clamped / 100) * 180;
-  const inner = polarPt(cx, cy, r - 9, needleDeg);
-  const outer = polarPt(cx, cy, r + 9, needleDeg);
+  const inner = polarPt(cx, cy, r - 8.5, needleDeg);
+  const outer = polarPt(cx, cy, r + 8.5, needleDeg);
+
+  // For RAM usage (invertRisk=true): left=Cyan (low load), mid=Amber, right=Coral (high pressure)
+  const c1 = invertRisk ? "#22d3ee" : "#fb7185";
+  const c2 = "#fbbf24";
+  const c3 = invertRisk ? "#fb7185" : "#b8ff3b";
+  const op1 = invertRisk ? (clamped < 65 ? 0.95 : 0.34) : (clamped < 55 ? 0.95 : 0.32);
+  const op2 = clamped >= (invertRisk ? 65 : 55) && clamped < 84 ? 0.95 : 0.36;
+  const op3 = clamped >= 84 ? 0.96 : 0.34;
 
   return `
-    <svg viewBox="0 0 128 62" style="width:100%;max-width:132px;height:auto;display:block;margin:6px auto 0;overflow:visible">
-      <path d="${z1}" fill="none" stroke="#fb7185" stroke-opacity="${clamped < 55 ? 0.95 : 0.32}" stroke-width="13" stroke-linecap="round" />
-      <path d="${z2}" fill="none" stroke="#fbbf24" stroke-opacity="${clamped >= 55 && clamped < 78 ? 0.95 : 0.36}" stroke-width="13" stroke-linecap="round" />
-      <path d="${z3}" fill="none" stroke="#b8ff3b" stroke-opacity="${clamped >= 78 ? 0.96 : 0.34}" stroke-width="13" stroke-linecap="round" />
+    <svg viewBox="0 0 128 60" style="width:100%;max-width:128px;height:auto;display:block;margin:4px auto 0;overflow:visible">
+      <path d="${z1}" fill="none" stroke="${c1}" stroke-opacity="${op1}" stroke-width="12.5" stroke-linecap="round" />
+      <path d="${z2}" fill="none" stroke="${c2}" stroke-opacity="${op2}" stroke-width="12.5" stroke-linecap="round" />
+      <path d="${z3}" fill="none" stroke="${c3}" stroke-opacity="${op3}" stroke-width="12.5" stroke-linecap="round" />
       <line x1="${inner.x.toFixed(1)}" y1="${inner.y.toFixed(1)}" x2="${outer.x.toFixed(1)}" y2="${outer.y.toFixed(1)}"
-            stroke="#090c12" stroke-width="6.5" stroke-linecap="round" />
+            stroke="#090c12" stroke-width="6.2" stroke-linecap="round" />
       <line x1="${inner.x.toFixed(1)}" y1="${inner.y.toFixed(1)}" x2="${outer.x.toFixed(1)}" y2="${outer.y.toFixed(1)}"
-            stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" />
+            stroke="#ffffff" stroke-width="3.0" stroke-linecap="round" />
     </svg>`;
 }
 
-/* Instrument 2: Signature 180-deg Half-Circle Diagonal-Hatched Media Arc Gauge (Ref #4) */
+/* Signature 180-deg Half-Circle Diagonal-Hatched Media Arc Gauge */
 function buildHalfArchMediaSVG(breakdown, centerVal, centerSub, uid = "ov") {
   const list = (breakdown || []).filter(b => (Number(b.bytes) || 0) > 0).slice(0, 6);
   const total = list.reduce((a, b) => a + (Number(b.bytes) || 0), 0);
   const cx = 150;
-  const cy = 144;
-  const r = 108;
-  const sw = 34;
+  const cy = 142;
+  const r = 106;
+  const sw = 33;
   const hatchId = `stLimeHatch_${uid}`;
 
   if (total <= 0 || list.length === 0) {
     const bgArc = svgArcPath(cx, cy, r, -180, 0);
     return `
       <div class="st-arch-stage">
-        <svg class="st-arch-svg" viewBox="0 0 300 162">
+        <svg class="st-arch-svg" viewBox="0 0 300 158">
           <path d="${bgArc}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="${sw}" stroke-linecap="round" />
         </svg>
         <div class="st-arch-center">
@@ -2230,7 +2256,6 @@ function buildHalfArchMediaSVG(breakdown, centerVal, centerSub, uid = "ov") {
       </div>`;
   }
 
-  // Distribute 180 degrees with crisp 2-deg gaps and minimum 7-deg visible slice
   const gapDeg = list.length > 1 ? 2.0 : 0;
   const availDeg = 180 - gapDeg * (list.length - 1);
   const rawAngles = list.map(b => Math.max(7, ((Number(b.bytes) || 0) / total) * availDeg));
@@ -2260,7 +2285,7 @@ function buildHalfArchMediaSVG(breakdown, centerVal, centerSub, uid = "ov") {
 
   return `
     <div class="st-arch-stage" id="st-arch-stage-${uid}" data-def-val="${esc(centerVal)}" data-def-sub="${esc(centerSub)}">
-      <svg class="st-arch-svg" viewBox="0 0 300 162">
+      <svg class="st-arch-svg" viewBox="0 0 300 158">
         <defs>
           <pattern id="${hatchId}" width="8" height="8" patternTransform="rotate(42)" patternUnits="userSpaceOnUse">
             <rect width="8" height="8" fill="#b8ff3b" />
@@ -2277,7 +2302,7 @@ function buildHalfArchMediaSVG(breakdown, centerVal, centerSub, uid = "ov") {
     </div>`;
 }
 
-/* Instrument 3: Smooth Neon-Lime Catmull-Rom Spline Wave with Hover Crosshair (Ref #2 + #1) */
+/* Smooth 12-Month Neon-Lime Spline Wave */
 function buildSplineWaveHTML(monthlySeries, activeDrive, uid = "ov") {
   const baseSeries = Array.isArray(monthlySeries) && monthlySeries.length > 0
     ? monthlySeries
@@ -2296,7 +2321,7 @@ function buildSplineWaveHTML(monthlySeries, activeDrive, uid = "ov") {
 
   const maxB = Math.max(1, ...ptsData.map(p => p.bytes));
   const w = 460;
-  const h = 142;
+  const h = 144;
   const padL = 10;
   const padR = 10;
   const padT = 32;
@@ -2312,7 +2337,6 @@ function buildSplineWaveHTML(monthlySeries, activeDrive, uid = "ov") {
     return { x, y, ...p };
   });
 
-  // Smooth Catmull-Rom to Cubic Bezier conversion
   let lineD = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
   for (let i = 0; i < coords.length - 1; i++) {
     const p0 = coords[Math.max(0, i - 1)];
@@ -2327,7 +2351,6 @@ function buildSplineWaveHTML(monthlySeries, activeDrive, uid = "ov") {
   }
   const areaD = `${lineD} L ${coords[coords.length - 1].x.toFixed(1)} ${baseY} L ${coords[0].x.toFixed(1)} ${baseY} Z`;
 
-  // Default highlight on peak or latest active month
   let peakIdx = coords.length - 1;
   for (let i = 0; i < coords.length; i++) {
     if (coords[i].bytes >= coords[peakIdx].bytes) peakIdx = i;
@@ -2351,18 +2374,15 @@ function buildSplineWaveHTML(monthlySeries, activeDrive, uid = "ov") {
               stroke="rgba(255,255,255,0.18)" stroke-width="1.1" stroke-dasharray="3 4" />
         <path d="${areaD}" fill="url(#stLimeArea_${uid})" />
         <path d="${lineD}" fill="none" stroke="#b8ff3b" stroke-width="2.6" stroke-linecap="round" class="st-spline-stroke" />
-
-        <line id="st-spline-xhair-${uid}" x1="${pk.x.toFixed(1)}" y1="${padT - 4}" x2="${pk.x.toFixed(1)}" y2="${baseY}"
+        <line id="st-spline-xhair-${uid}" x1="${pk.x.toFixed(1)}" y1="${padT - 3}" x2="${pk.x.toFixed(1)}" y2="${baseY}"
               stroke="rgba(255,255,255,0.34)" stroke-width="1.1" />
         <circle id="st-spline-dot-${uid}" cx="${pk.x.toFixed(1)}" cy="${pk.y.toFixed(1)}" r="4.6"
                 fill="#b8ff3b" stroke="#080b10" stroke-width="2" />
-
         ${coords.map((c, idx) => (idx % 2 === 0 || idx === coords.length - 1)
           ? `<text x="${c.x.toFixed(1)}" y="${h - 4}" text-anchor="middle" font-size="9.2" font-weight="680" fill="#64748b">${esc(c.label)}</text>`
           : ""
         ).join("")}
-
-        ${coords.map((c, idx) => `
+        ${coords.map(c => `
           <rect class="st-spline-hit"
                 data-sp-uid="${uid}"
                 data-sp-x="${c.x.toFixed(1)}"
@@ -2376,7 +2396,6 @@ function buildSplineWaveHTML(monthlySeries, activeDrive, uid = "ov") {
     </div>`;
 }
 
-/* Instrument 4: 5 Apple-Watch Glowing Capsule Equalizers + 7x4 Neon-Lime Activity Heatmap (Ref #1 + #2) */
 function buildAgeAndHeatmapHTML(ageBuckets, heatmapGrid, activeDrive) {
   const buckets = Array.isArray(ageBuckets) && ageBuckets.length > 0 ? ageBuckets : [];
   const driveAge = activeDrive && Array.isArray(activeDrive.ageBytes) && activeDrive.ageBytes.length === buckets.length
@@ -2404,9 +2423,7 @@ function buildAgeAndHeatmapHTML(ageBuckets, heatmapGrid, activeDrive) {
 
   let maxCell = 1;
   for (let d = 0; d < 7; d++) {
-    for (let s = 0; s < 4; s++) {
-      maxCell = Math.max(maxCell, Number(hmSource[d]?.[s]) || 0);
-    }
+    for (let s = 0; s < 4; s++) maxCell = Math.max(maxCell, Number(hmSource[d]?.[s]) || 0);
   }
 
   const slotNames = ["Night", "Morning", "Afternoon", "Evening"];
@@ -2432,16 +2449,16 @@ function buildAgeAndHeatmapHTML(ageBuckets, heatmapGrid, activeDrive) {
     </div>`;
 }
 
-/* Instrument 5: 3D Overlapping Apple-Wallet Drive & Cloud Stack (Ref #3 Right Column) */
+/* 3D Overlapping Apple-Wallet Drive & Cloud Stack */
 function buildWalletStackHTML(allDrives, activeDrive) {
   if (!allDrives || !allDrives.length) return "";
-  let frontDrive = activeDrive
+  const frontDrive = activeDrive
     || allDrives.find(d => d.id === walletFrontDriveId)
     || allDrives.find(d => d.isCloud)
     || allDrives[0];
 
   const backDrives = allDrives.filter(d => d.id !== frontDrive.id).slice(0, 5);
-  const ordered = [...backDrives, frontDrive]; // Front card renders LAST in DOM so it overlaps cleanly on top!
+  const ordered = [...backDrives, frontDrive];
 
   const cardsHTML = ordered.map((d) => {
     const isFront = d.id === frontDrive.id;
@@ -2471,10 +2488,10 @@ function buildWalletStackHTML(allDrives, activeDrive) {
       : (!isOnline ? `${window.formatBytes(d.indexedBytes || 0, false)}` : `${window.formatBytes(d.freeBytes || 0, false)} Free`);
 
     const subLine = isCloud
-      ? `${window.formatBytes(d.cloudLocalBytes || 0, false)} on Mac · ${window.formatBytes(d.cloudOnlineOnlyBytes || 0, false)} online-only`
+      ? `${window.formatBytes(d.cloudLocalBytes || 0, false)} Mac · ${window.formatBytes(d.cloudOnlineOnlyBytes || 0, false)} cloud`
       : (!isOnline
           ? "Offline Vault · Searchable via ⌘K"
-          : `${window.formatBytes(d.usedBytes || 0, false)} of ${window.formatBytes(d.totalBytes || 0, false)} (${d.subtitle || "Disk"})`);
+          : `${window.formatBytes(d.usedBytes || 0, false)} / ${window.formatBytes(d.totalBytes || 0, false)}`);
 
     const barPct = isCloud
       ? (d.cloudTotalBytes > 0 ? Math.min(100, Math.max(4, Math.round(((d.cloudLocalBytes || 0) / d.cloudTotalBytes) * 100))) : 6)
@@ -2496,13 +2513,13 @@ function buildWalletStackHTML(allDrives, activeDrive) {
         <div class="st-pass-frost">
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
             <span class="st-pass-big">${esc(bigMetric)}</span>
-            <span style="font-size:10px;font-weight:760;opacity:0.86">${isCloud ? "Cloud Catalog" : (!isOnline ? "Vault" : "Available")}</span>
+            <span style="font-size:10px;font-weight:760;opacity:0.86">${isCloud ? "Catalog" : (!isOnline ? "Vault" : "Free")}</span>
           </div>
           <div class="st-pass-bar"><span style="width:${barPct}%;background:${isCloud ? "#fbbf24" : "#b8ff3b"}"></span></div>
           <div class="st-pass-sub">${esc(subLine)}</div>
           <div class="st-pass-btns">
             <button type="button" class="st-pass-btn" data-pass-inspect="${esc(d.id)}">Details ↗</button>
-            <button type="button" class="st-pass-btn sc-open-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">Canvas</button>
+            <button type="button" class="st-pass-btn sc-open-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">Studio</button>
           </div>
         </div>
       </div>`;
@@ -2538,7 +2555,6 @@ function buildTreemapRects(items, x0, y0, w, h) {
   return [...buildTreemapRects(left, x0, y0, w, hTop), ...buildTreemapRects(right, x0, y0 + hTop, w, h - hTop)];
 }
 
-/* Minimal Dynamic-Island Live Activity Status */
 window.refreshStudioCalmActivity = function() {
   const dot = document.getElementById("studio-calm-dot");
   const hEl = document.getElementById("studio-live-headline");
@@ -2564,26 +2580,27 @@ window.refreshStudioCalmActivity = function() {
   }
   if (AppState.indexStatus && AppState.indexStatus.isIndexing) {
     dot.className = "st-live-dot busy";
-    hEl.textContent = "Indexing Vault…";
+    hEl.textContent = "Indexing…";
     return;
   }
+  const cpuPct = lastStorageReport?.vitals?.cpuPercent;
   dot.className = "st-live-dot idle";
-  hEl.textContent = "Idle · 0% CPU";
+  hEl.textContent = cpuPct !== undefined ? `Live · CPU ${cpuPct}%` : "Idle · 0% CPU";
 };
 
 function syncPillarNavigationUI() {
-  const isStudio = AppState.activePage === "studio";
-  document.body.classList.toggle("in-canopy-studio", isStudio);
-  document.getElementById("canvas-stage")?.classList.toggle("hidden", isStudio);
-  document.getElementById("studio-page")?.classList.toggle("hidden", !isStudio);
+  const isPulse = AppState.activePage === "studio";
+  document.body.classList.toggle("in-canopy-studio", isPulse);
+  document.getElementById("canvas-stage")?.classList.toggle("hidden", isPulse);
+  document.getElementById("studio-page")?.classList.toggle("hidden", !isPulse);
 
-  document.getElementById("btn-pillar-canvas")?.classList.toggle("active", !isStudio);
-  document.getElementById("btn-pillar-canvas")?.setAttribute("aria-selected", String(!isStudio));
-  document.getElementById("btn-pillar-studio")?.classList.toggle("active", isStudio);
-  document.getElementById("btn-pillar-studio")?.setAttribute("aria-selected", String(isStudio));
-  document.getElementById("btn-storage-center")?.classList.toggle("active", isStudio);
+  document.getElementById("btn-pillar-canvas")?.classList.toggle("active", !isPulse);
+  document.getElementById("btn-pillar-canvas")?.setAttribute("aria-selected", String(!isPulse));
+  document.getElementById("btn-pillar-studio")?.classList.toggle("active", isPulse);
+  document.getElementById("btn-pillar-studio")?.setAttribute("aria-selected", String(isPulse));
+  document.getElementById("btn-storage-center")?.classList.toggle("active", isPulse);
 
-  if (!isStudio) {
+  if (!isPulse) {
     window.scheduleWiresRedraw && window.scheduleWiresRedraw();
   } else {
     window.refreshStudioCalmActivity();
@@ -2636,8 +2653,13 @@ window.openCanopyStudio = async function(initialTab = null, driveScope = null, f
   try {
     if (forceRefresh || !lastStorageReport) {
       studioIsScanning = true;
+      if (forceRefresh) {
+        cachedAppsSuite = null;
+        cachedSpeedSuite = null;
+        cachedProtectionSuite = null;
+      }
       window.refreshStudioCalmActivity();
-      body.innerHTML = `<div class="sc-loading">⚡ Scanning drives &amp; cloud storage locally…</div>`;
+      body.innerHTML = `<div class="sc-loading">⚡ Scanning Mac vitals, drives &amp; cloud storage locally…</div>`;
       const res = await Promise.race([
         CanopyBridge.call("storageDashboard"),
         new Promise(resolve => setTimeout(() => resolve({ error: "Scan timed out after 12s." }), 12000))
@@ -2651,20 +2673,28 @@ window.openCanopyStudio = async function(initialTab = null, driveScope = null, f
         return;
       }
       lastStorageReport = res;
+      window.refreshStudioCalmActivity();
       storageCatSelections.clear();
       (res.categories || []).forEach(cat => {
         const sel = new Set();
-        (cat.items || []).forEach(it => {
-          if (it.preselected) sel.add(it.path);
-        });
+        (cat.items || []).forEach(it => { if (it.preselected) sel.add(it.path); });
         storageCatSelections.set(cat.id, sel);
       });
+      // Pre-warm CleanMyMac sub-suites quietly in background so clicking Apps / Speed / Shield opens in 0 ms!
+      setTimeout(() => {
+        ensurePulseSubSuiteLoaded("speed", false);
+        ensurePulseSubSuiteLoaded("apps", false);
+        ensurePulseSubSuiteLoaded("shield", false);
+      }, 150);
+    }
+    if (["apps", "speed", "shield"].includes(activeStorageTab)) {
+      await ensurePulseSubSuiteLoaded(activeStorageTab, forceRefresh);
     }
     renderCanopyStudio();
   } catch (err) {
     studioIsScanning = false;
     window.refreshStudioCalmActivity();
-    body.innerHTML = `<div class="sc-loading"><div>Studio Error: ${esc(err?.message || String(err))}</div><div style="margin-top:12px"><button type="button" id="btn-sc-retry" class="st-btn-primary">↻ Retry</button></div></div>`;
+    body.innerHTML = `<div class="sc-loading"><div>Pulse Error: ${esc(err?.message || String(err))}</div><div style="margin-top:12px"><button type="button" id="btn-sc-retry" class="st-btn-primary">↻ Retry</button></div></div>`;
     document.getElementById("btn-sc-retry")?.addEventListener("click", () => window.openCanopyStudio(activeStorageTab, AppState.studioDriveScope, true));
   }
 };
@@ -2686,26 +2716,33 @@ function renderStudioTopNavigation(allDrives, activeDrive) {
   const scopeSlot = document.getElementById("studio-scope-slot");
 
   if (navSlot) {
+    const lenses = [
+      { id: "drives", label: "Drives" },
+      { id: "cleanup", label: "Junk" },
+      { id: "speed", label: "Speed" },
+      { id: "apps", label: "Apps" },
+      { id: "shield", label: "Shield" },
+      { id: "media", label: "Media" },
+      { id: "hogs", label: "Space" },
+      { id: "timeline", label: "Timeline" },
+      { id: "ai", label: "AI" }
+    ];
     if (activeStorageTab === "overview") {
-      navSlot.innerHTML = `<span class="st-brand-pill"><i class="st-brand-led"></i><span>Canopy Studio</span></span>`;
-    } else {
-      const lenses = [
-        { id: "drives", label: "Drives" },
-        { id: "media", label: "Media" },
-        { id: "hogs", label: "Space Hogs" },
-        { id: "cleanup", label: "Cleanup" },
-        { id: "timeline", label: "Timeline" },
-        { id: "ai", label: "Local AI" }
-      ];
       navSlot.innerHTML = `
-        <button type="button" class="st-back-overview-btn" data-drill-view="overview" title="Back to Visual Dashboard (Esc)">← Overview</button>
+        <span class="st-brand-pill"><i class="st-brand-led"></i><span>Pulse</span></span>
+        <div class="st-lens-switcher" role="tablist">
+          ${lenses.slice(0, 5).map(l => `<button type="button" class="st-lens-tab" data-drill-view="${l.id}">${l.label}</button>`).join("")}
+        </div>`;
+    } else {
+      navSlot.innerHTML = `
+        <button type="button" class="st-back-overview-btn" data-drill-view="overview" title="Back to Pulse Overview (Esc)">← Overview</button>
         <div class="st-lens-switcher" role="tablist">
           ${lenses.map(l => `<button type="button" class="st-lens-tab${activeStorageTab === l.id ? " active" : ""}" data-drill-view="${l.id}">${l.label}</button>`).join("")}
         </div>`;
-      navSlot.querySelectorAll("[data-drill-view]").forEach(btn => {
-        btn.addEventListener("click", () => drillIntoStudioWidget(btn.dataset.drillView));
-      });
     }
+    navSlot.querySelectorAll("[data-drill-view]").forEach(btn => {
+      btn.addEventListener("click", () => drillIntoStudioWidget(btn.dataset.drillView));
+    });
   }
 
   if (scopeSlot) {
@@ -2741,6 +2778,7 @@ function renderCanopyStudio(shouldAnimate = true) {
   try {
     activeStorageTab = normalizeStudioView(activeStorageTab);
     const sum = rep.summary || {};
+    const vitals = rep.vitals || {};
     const allDrives = rep.drives || [];
     const rawCats = rep.categories || [];
     const insights = rep.insights || [];
@@ -2764,7 +2802,6 @@ function renderCanopyStudio(shouldAnimate = true) {
           .filter(c => c.items.length > 0)
       : rawCats;
 
-    const score = Number(sum.healthScore) || 92;
     const safeBytes = Number(sum.safeOneClickBytes) || 0;
     const reclaimBytes = activeDrive
       ? scopedCats.reduce((a, c) => a + (Number(c.totalBytes) || 0), 0)
@@ -2776,7 +2813,6 @@ function renderCanopyStudio(shouldAnimate = true) {
     const cloudCachedBytes = activeDrive && activeDrive.isCloud
       ? (Number(activeDrive.cloudLocalBytes) || 0)
       : (Number(sum.totalCloudCachedBytes) || 0);
-    const cloudOnlineOnlyBytes = Math.max(0, cloudCatalogBytes - cloudCachedBytes);
 
     const physCap = activeDrive && !activeDrive.isCloud
       ? (Number(activeDrive.totalBytes) || 0)
@@ -2791,9 +2827,15 @@ function renderCanopyStudio(shouldAnimate = true) {
 
     const breakdownSource = activeDrive ? (activeDrive.breakdown || []) : (rep.globalBreakdown || []);
     const breakdownTotal = breakdownSource.reduce((a, b) => a + (Number(b.bytes) || 0), 0);
-
     const treemapSource = activeDrive ? (activeDrive.topFolders || []) : (rep.globalTreemap || []);
     const arrowSVG = CanopyIcons.arrowUpRight;
+
+    const ramUsedBytes = Number(vitals.ramUsedBytes) || 0;
+    const ramTotalBytes = Number(vitals.ramTotalBytes) || (16 * 1024 * 1024 * 1024);
+    const ramUsedPct = Number(vitals.ramUsedPercent) || 56;
+    const cpuPct = Number(vitals.cpuPercent) || 6;
+    const installedAppsCount = Number(sum.installedAppsCount) || 0;
+    const installedAppsBytes = Number(sum.installedAppsBytes) || 0;
 
     const renderDriveBadge = (it) => {
       if (!it.driveName) return "";
@@ -2818,15 +2860,14 @@ function renderCanopyStudio(shouldAnimate = true) {
           ${renderDriveBadge(it)}
           <span class="sc-file-size">${window.formatBytes(it.size || 0, false)}</span>
           <button type="button" class="sc-mini-act" data-fql="${esc(it.path)}" title="Quick Look">Preview</button>
-          <button type="button" class="sc-mini-act" data-fcanvas="${esc(it.path)}" data-fparent="${esc(it.parentPath || "")}" title="Open on Spatial Canvas">↗ Canvas</button>
+          <button type="button" class="sc-mini-act" data-fcanvas="${esc(it.path)}" data-fparent="${esc(it.parentPath || "")}" title="Open in Spatial Studio">↗ Studio</button>
           <button type="button" class="sc-mini-act" data-fbasket="${esc(it.path)}" title="Stage in Drop Basket">+ Basket</button>
           ${!selectable ? `<button type="button" class="sc-mini-act" data-ftrash="${esc(it.path)}" title="Move to Trash">Trash</button>` : ""}
         </div>`).join("");
     };
 
-    /* ==================== MAIN OVERVIEW: ZERO-CLUTTER VISUAL BENTO WIDGET DASHBOARD ==================== */
+    /* ==================== MAIN PULSE OVERVIEW: UNIFIED 12-COLUMN SWISS BENTO GRID ==================== */
     if (activeStorageTab === "overview") {
-      // Hero Widget Metrics (Adapts cleanly whether viewing All Disks or a specific Cloud / Physical Drive)
       const isCloudHero = !!(activeDrive && activeDrive.isCloud);
       const heroEyebrow = isCloudHero
         ? `${activeDrive.name} · Cloud`
@@ -2839,24 +2880,7 @@ function renderCanopyStudio(shouldAnimate = true) {
         ? (cloudCatalogBytes > 0 ? Math.min(96, Math.max(8, Math.round((cloudCachedBytes / cloudCatalogBytes) * 100))) : 10)
         : Math.min(96, Math.max(8, physPct));
 
-      // Stepped mini bars for Reclaimable widget (up to 5 cleanup categories)
-      const catBytesSorted = [...scopedCats].sort((a, b) => (Number(b.totalBytes) || 0) - (Number(a.totalBytes) || 0)).slice(0, 5);
-      const maxCatB = Math.max(1, Number(catBytesSorted[0]?.totalBytes) || 1);
-      const stepSteps = [0.28, 0.46, 0.65, 0.84, 1.0];
-      const stepBarsHTML = stepSteps.map((fallbackH, idx) => {
-        const c = catBytesSorted[stepSteps.length - 1 - idx];
-        const hPct = c
-          ? Math.min(100, Math.max(22, Math.round(Math.pow((Number(c.totalBytes) || 1) / maxCatB, 0.45) * 100)))
-          : Math.round(fallbackH * 55);
-        return `<span class="st-step-bar${idx === stepSteps.length - 1 && reclaimBytes > 0 ? " hi" : ""}" style="height:${hPct}%"></span>`;
-      }).join("");
-
-      // Dual Cloud Capsule ratios
-      const cTotSafe = Math.max(1, cloudCatalogBytes);
-      const macCacheW = cloudCachedBytes > 0 ? Math.min(100, Math.max(12, Math.round((cloudCachedBytes / cTotSafe) * 100))) : 6;
-      const cloudOnlyW = cloudOnlineOnlyBytes > 0 ? Math.min(100, Math.max(18, Math.round((cloudOnlineOnlyBytes / cTotSafe) * 100))) : 88;
-
-      // Widget 5: Half-Circle Hatched Media Split + Docked Circular Icon Pucks
+      // Half-Circle Hatched Media Split + Docked Circular Icon Pucks
       const archSVG = buildHalfArchMediaSVG(
         breakdownSource,
         window.formatBytes(breakdownTotal, false),
@@ -2881,14 +2905,14 @@ function renderCanopyStudio(shouldAnimate = true) {
           </button>`;
       }).join("");
 
-      // Widget 6: 6 Thick Violet Pill Columns (Top Space-Consuming Folders / Apps)
-      const topSixFolders = treemapSource.slice(0, 6);
-      const maxPillarB = Math.max(1, Number(topSixFolders[0]?.bytes) || 1);
-      const firstFolder = topSixFolders[0];
-      const pillarsColsHTML = topSixFolders.map((f, idx) => {
+      // 5 Thick Violet Pill Columns (Space Lens Preview)
+      const topFiveFolders = treemapSource.slice(0, 5);
+      const maxPillarB = Math.max(1, Number(topFiveFolders[0]?.bytes) || 1);
+      const firstFolder = topFiveFolders[0];
+      const pillarsColsHTML = topFiveFolders.map((f, idx) => {
         const hPct = Math.min(100, Math.max(32, Math.round(Math.pow((Number(f.bytes) || 1) / maxPillarB, 0.42) * 100)));
         const rawShort = (f.label || "").split("/").pop().replace(/\(.*\)/, "").trim() || "Folder";
-        const cleanShort = rawShort.length > 10 ? rawShort.slice(0, 9) + "…" : rawShort;
+        const cleanShort = rawShort.length > 9 ? rawShort.slice(0, 8) + "…" : rawShort;
         return `
           <div class="st-pillar-col${idx === 0 ? " is-active" : ""}"
                data-pillar-idx="${idx}"
@@ -2903,14 +2927,9 @@ function renderCanopyStudio(shouldAnimate = true) {
           </div>`;
       }).join("");
 
-      // Widget 7: 12-Month Neon-Lime Spline Wave
       const splineHTML = buildSplineWaveHTML(rep.monthlySeries, activeDrive, "ov");
-
-      // Widget 8: File Age Equalizer + 7x4 Lime Activity Heatmap
-      const pulseHTML = buildAgeAndHeatmapHTML(rep.ageBuckets, rep.heatmap, activeDrive);
-
-      // Right Rail: Wallet Stack + Cleanup Radar Quick Rows
       const walletHTML = buildWalletStackHTML(allDrives, activeDrive);
+
       const puckPalette = ["#b8ff3b", "#22d3ee", "#a855f7", "#fbbf24", "#fb7185"];
       const radarPucks = scopedCats.slice(0, 5).map((c, idx) => `
         <span class="st-overlap-puck" data-drill-cat="${esc(c.id)}"
@@ -2919,7 +2938,7 @@ function renderCanopyStudio(shouldAnimate = true) {
           ${CanopyIcons[c.icon] || CanopyIcons.spark}
         </span>`).join("");
 
-      const radarRows = scopedCats.slice(0, 4).map((c, idx) => {
+      const radarRows = scopedCats.slice(0, 3).map((c, idx) => {
         const shortCat = c.id === "trash" ? "Mac Trash"
           : c.id === "installers" ? "Used Installers"
           : c.id === "caches" ? "App Caches"
@@ -2941,166 +2960,168 @@ function renderCanopyStudio(shouldAnimate = true) {
           </div>`;
       }).join("");
 
-      const healthTintClass = score >= 82 ? "tint-lime" : (score >= 64 ? "tint-amber" : "tint-coral");
-      const healthPuckClass = score >= 82 ? "lime" : (score >= 64 ? "amber" : "coral");
-
       body.innerHTML = `
-        <div class="st-overview-shell">
-          <!-- LEFT & CENTER 12-COL VISUAL BENTO STAGE -->
-          <div class="st-bento-grid">
+        <div class="st-bento-12">
 
-            <!-- 1. HERO MINT-LIME HEADROOM WIDGET -->
-            <div class="st-widget st-hero-mint st-col-6 st-anim-card" style="--stagger-i:0" data-drill-target="drives">
-              <div class="st-w-hdr">
-                <span class="st-w-eyebrow">${esc(heroEyebrow)}</span>
-                <span class="st-expand-arrow">${arrowSVG}</span>
-              </div>
-
-              <div class="st-hero-big-row">
-                <span class="st-hero-num" data-anim-bytes="${heroBigBytes}">${window.formatBytes(heroBigBytes, false)}</span>
-                <span class="st-hero-badge">${esc(heroPillText)}</span>
-              </div>
-
-              <div class="st-puck-track" title="${isCloudHero ? "Mac Cache vs Online Cloud" : `${physPct}% Disk Used`}">
-                <div class="st-puck-fill" style="width:${sliderPct}%"><span class="st-puck-knob"></span></div>
-              </div>
-
-              <div class="st-hero-actions">
-                <button type="button" id="btn-sc-oneclick" class="st-hero-btn-dark" ${safeBytes <= 0 ? "data-fallback-cleanup='1'" : ""}>
-                  ⚡ ${safeBytes > 0 ? `Clean ${window.formatBytes(safeBytes, false)}` : "Cleanup"}
-                </button>
-                <button type="button" class="st-hero-btn-light" data-drill-btn="drives">
-                  Drives · ${allDrives.length} ↗
-                </button>
-              </div>
+          <!-- ROW 1, COLS 1-5: MINT-LIME SMART CARE & HEADROOM HERO -->
+          <div class="st-widget st-hero-mint st-col-5 st-anim-card" style="--stagger-i:0" data-drill-target="drives">
+            <div class="st-w-hdr">
+              <span class="st-w-eyebrow">${esc(heroEyebrow)}</span>
+              <span class="st-expand-arrow">${arrowSVG}</span>
             </div>
 
-            <!-- 2. TINTED LIME RECLAIMABLE MICRO-WIDGET -->
-            <div class="st-widget st-tinted-tile tint-lime st-col-2 st-anim-card" style="--stagger-i:1;--w-accent:#b8ff3b" data-drill-target="cleanup">
-              <div class="st-w-hdr">
-                <span class="st-puck-icon lime">${CanopyIcons.spark}</span>
-                <span class="st-expand-arrow">${arrowSVG}</span>
-              </div>
-              <div class="st-step-bars">${stepBarsHTML}</div>
-              <div class="st-micro-metric">
-                <div class="st-micro-label">Reclaimable</div>
-                <div class="st-micro-val" data-anim-bytes="${reclaimBytes}">${window.formatBytes(reclaimBytes, false)}</div>
-              </div>
+            <div class="st-hero-big-row">
+              <span class="st-hero-num" data-anim-bytes="${heroBigBytes}">${window.formatBytes(heroBigBytes, false)}</span>
+              <span class="st-hero-badge">${esc(heroPillText)}</span>
             </div>
 
-            <!-- 3. TINTED CYAN CLOUD CACHE MICRO-WIDGET -->
-            <div class="st-widget st-tinted-tile tint-cyan st-col-2 st-anim-card" style="--stagger-i:2;--w-accent:#22d3ee" data-drill-target="drives" data-prefer-cloud="1">
-              <div class="st-w-hdr">
-                <span class="st-puck-icon cyan">${CanopyIcons.cloud}</span>
-                <span class="st-expand-arrow">${arrowSVG}</span>
-              </div>
-              <div class="st-dual-capsules" title="Amber: On Mac SSD · Cyan: 0 B Online-Only">
-                <div class="st-mini-cap-row">
-                  <span class="st-mini-cap-dot" style="background:#fbbf24"></span>
-                  <div class="st-mini-cap-track"><div class="st-mini-cap-fill" style="width:${macCacheW}%;background:#fbbf24"></div></div>
-                </div>
-                <div class="st-mini-cap-row">
-                  <span class="st-mini-cap-dot" style="background:#22d3ee"></span>
-                  <div class="st-mini-cap-track"><div class="st-mini-cap-fill" style="width:${cloudOnlyW}%;background:#22d3ee"></div></div>
-                </div>
-              </div>
-              <div class="st-micro-metric">
-                <div class="st-micro-label">Cloud on Mac</div>
-                <div class="st-micro-val" data-anim-bytes="${cloudCachedBytes}">${window.formatBytes(cloudCachedBytes, false)}</div>
-              </div>
+            <div class="st-puck-track" title="${isCloudHero ? "Mac Cache vs Online Cloud" : `${physPct}% Disk Used`}">
+              <div class="st-puck-fill" style="width:${sliderPct}%"><span class="st-puck-knob"></span></div>
             </div>
 
-            <!-- 4. TINTED APPLE-WATCH GAUGE HEALTH MICRO-WIDGET -->
-            <div class="st-widget st-tinted-tile ${healthTintClass} st-col-2 st-anim-card" style="--stagger-i:3;--w-accent:#fbbf24" data-drill-target="ai">
-              <div class="st-w-hdr">
-                <span class="st-puck-icon ${healthPuckClass}">${CanopyIcons.commandCenter}</span>
-                <span class="st-expand-arrow">${arrowSVG}</span>
-              </div>
-              ${buildAppleHealthGaugeSVG(score)}
-              <div class="st-micro-metric">
-                <div class="st-micro-label">AI Health</div>
-                <div class="st-micro-val"><span data-anim-int="${score}">${score}</span><span style="font-size:12px;color:var(--obs-sub);font-weight:650">/100</span></div>
-              </div>
+            <div class="st-hero-actions">
+              <button type="button" id="btn-sc-oneclick" class="st-hero-btn-dark">
+                ⚡ Smart Care${safeBytes > 0 ? ` · ${window.formatBytes(safeBytes, false)}` : ""}
+              </button>
+              <button type="button" class="st-hero-btn-light" data-drill-btn="drives">
+                Drives · ${allDrives.length} ↗
+              </button>
             </div>
-
-            <!-- 5. HALF-CIRCLE HATCHED MEDIA SPLIT GAUGE WIDGET (REF #4) -->
-            <div class="st-widget st-arch-widget st-col-6 st-anim-card" style="--stagger-i:4;--w-accent:#b8ff3b" data-drill-target="media">
-              <div class="st-w-hdr">
-                <span class="st-w-title">Media Split</span>
-                <span class="st-expand-arrow">${arrowSVG}</span>
-              </div>
-              ${archSVG}
-              <div class="st-arch-dock">${mediaPucksHTML}</div>
-            </div>
-
-            <!-- 6. THICK VIOLET PILL-COLUMN TOP FOLDERS WIDGET (REF #3) -->
-            <div class="st-widget st-pillars-widget st-col-6 st-anim-card" style="--stagger-i:5;--w-accent:#c084fc" data-drill-target="hogs">
-              <div class="st-w-hdr">
-                <span class="st-w-title">Top Space Hogs</span>
-                <span class="st-expand-arrow">${arrowSVG}</span>
-              </div>
-              <div class="st-pillars-stage">
-                ${firstFolder ? `
-                  <div class="st-pillar-floating-tip" id="st-pillar-tip">
-                    <span class="st-tip-dot">↗</span>
-                    <span class="st-tip-name" id="st-pillar-tip-name">${esc(firstFolder.label)}</span>
-                    <span class="st-tip-val" id="st-pillar-tip-val">${esc(window.formatBytes(firstFolder.bytes, false))}</span>
-                  </div>
-                ` : ""}
-                <div class="st-pillars-row">
-                  ${pillarsColsHTML || `<div style="grid-column:span 6;text-align:center;color:var(--obs-muted);font-size:12px">Indexing folders…</div>`}
-                </div>
-              </div>
-            </div>
-
-            <!-- 7. NEON-LIME 12-MONTH SPLINE WAVE WIDGET (REF #2 + #1) -->
-            <div class="st-widget st-spline-widget st-col-7 st-anim-card" style="--stagger-i:6;--w-accent:#b8ff3b" data-drill-target="timeline">
-              <div class="st-w-hdr">
-                <div style="display:flex;align-items:center;gap:8px">
-                  <span class="st-w-title">Storage Pulse</span>
-                  <span class="st-trend-pill">12M</span>
-                </div>
-                <span class="st-expand-arrow">${arrowSVG}</span>
-              </div>
-              ${splineHTML}
-            </div>
-
-            <!-- 8. APPLE-WATCH FILE AGE CAPSULES + 7x4 LIME HEATMAP WIDGET (REF #1 + #2) -->
-            <div class="st-widget st-pulse-widget st-col-5 st-anim-card" style="--stagger-i:7;--w-accent:#22d3ee" data-drill-target="timeline">
-              <div class="st-w-hdr">
-                <span class="st-w-title">File Age &amp; Activity</span>
-                <span class="st-expand-arrow">${arrowSVG}</span>
-              </div>
-              ${pulseHTML}
-            </div>
-
           </div>
 
-          <!-- RIGHT RAIL: 3D WALLET STACK OF DRIVES & CLOUD + CLEANUP RADAR -->
-          <aside class="st-right-rail">
-            <div class="st-wallet-panel st-anim-card" style="--stagger-i:2">
-              <div class="st-w-hdr">
-                <span class="st-w-title">Drives &amp; Cloud <span style="font-size:11px;color:var(--obs-muted);font-weight:700">${allDrives.length}</span></span>
-                <div style="display:flex;gap:5px;align-items:center">
-                  ${activeDrive ? `<button type="button" class="st-btn-ghost" style="padding:3px 8px;font-size:10px" data-reset-scope="1">All</button>` : ""}
-                  <button type="button" class="st-expand-arrow" data-drill-btn="drives" title="Inspect All Drives &amp; Cloud">${arrowSVG}</button>
-                </div>
-              </div>
-              ${walletHTML}
+          <!-- ROW 1, COLS 6-7: CLEANMYMAC LIVE MEMORY (RAM) WIDGET -->
+          <div class="st-widget st-tinted-tile tint-cyan st-col-2 st-anim-card" style="--stagger-i:1;--w-accent:#22d3ee" data-drill-target="speed">
+            <div class="st-w-hdr">
+              <span class="st-puck-icon cyan">${CanopyIcons.commandCenter}</span>
+              <button type="button" class="st-free-ram-chip" id="btn-ov-free-ram" title="Free Up Purgeable RAM">Free RAM</button>
             </div>
+            ${buildAppleSemiGaugeSVG(ramUsedPct, true)}
+            <div class="st-micro-metric">
+              <div class="st-micro-label">Memory · ${ramUsedPct}%</div>
+              <div class="st-micro-val">${window.formatBytes(ramUsedBytes, false)}</div>
+            </div>
+          </div>
 
-            <div class="st-radar-panel st-anim-card" style="--stagger-i:5">
-              <div class="st-w-hdr">
-                <span class="st-w-title">Cleanup Radar <span style="font-size:11px;color:var(--obs-muted);font-weight:700">${scopedCats.length}</span></span>
-                <button type="button" class="st-btn-ghost" style="padding:3px 9px;font-size:10.5px" data-drill-btn="cleanup">Review ›</button>
-              </div>
-              ${radarPucks ? `<div class="st-overlap-pucks">${radarPucks}</div>` : ""}
-              <div class="st-radar-rows">
-                ${radarRows || `<div style="font-size:11.5px;color:var(--obs-sub);padding:8px 2px">✓ Zero clutter detected</div>`}
+          <!-- ROW 1, COLS 8-9: CLEANMYMAC COMPLETE APP UNINSTALLER WIDGET -->
+          <div class="st-widget st-tinted-tile tint-violet st-col-2 st-anim-card" style="--stagger-i:2;--w-accent:#a855f7" data-drill-target="apps">
+            <div class="st-w-hdr">
+              <span class="st-puck-icon violet">${CanopyIcons.apps}</span>
+              <span class="st-expand-arrow">${arrowSVG}</span>
+            </div>
+            <div class="st-step-bars">
+              <span class="st-step-bar" style="height:34%;background:rgba(168,85,247,0.32)"></span>
+              <span class="st-step-bar" style="height:52%;background:rgba(168,85,247,0.45)"></span>
+              <span class="st-step-bar" style="height:74%;background:rgba(168,85,247,0.65)"></span>
+              <span class="st-step-bar" style="height:100%;background:#c084fc;box-shadow:0 0 10px rgba(192,132,252,0.55)"></span>
+            </div>
+            <div class="st-micro-metric">
+              <div class="st-micro-label">Uninstaller · ${installedAppsCount}</div>
+              <div class="st-micro-val" data-anim-bytes="${installedAppsBytes}">${window.formatBytes(installedAppsBytes, false)}</div>
+            </div>
+          </div>
+
+          <!-- ROWS 1-2, COLS 10-12: 3D WALLET STACK OF DRIVES & CLOUD -->
+          <div class="st-wallet-tall st-anim-card" style="--stagger-i:3">
+            <div class="st-w-hdr">
+              <span class="st-w-title">Drives &amp; Cloud <span style="font-size:11px;color:var(--obs-muted);font-weight:700">${allDrives.length}</span></span>
+              <div style="display:flex;gap:5px;align-items:center">
+                ${activeDrive ? `<button type="button" class="st-btn-ghost" style="padding:3px 8px;font-size:10px" data-reset-scope="1">All</button>` : ""}
+                <button type="button" class="st-expand-arrow" data-drill-btn="drives" title="Inspect All Drives &amp; Cloud">${arrowSVG}</button>
               </div>
             </div>
-          </aside>
+            ${walletHTML}
+          </div>
+
+          <!-- ROW 2, COLS 1-5: SIGNATURE HALF-CIRCLE HATCHED MEDIA SPLIT GAUGE -->
+          <div class="st-widget st-arch-widget st-col-5 st-anim-card" style="--stagger-i:4;--w-accent:#b8ff3b" data-drill-target="media">
+            <div class="st-w-hdr">
+              <span class="st-w-title">Media Split</span>
+              <span class="st-expand-arrow">${arrowSVG}</span>
+            </div>
+            ${archSVG}
+            <div class="st-arch-dock">${mediaPucksHTML}</div>
+          </div>
+
+          <!-- ROW 2, COLS 6-9: THICK VIOLET PILL-COLUMN SPACE LENS CHART -->
+          <div class="st-widget st-pillars-widget st-col-4 st-anim-card" style="--stagger-i:5;--w-accent:#c084fc" data-drill-target="hogs">
+            <div class="st-w-hdr">
+              <span class="st-w-title">Space Lens</span>
+              <span class="st-expand-arrow">${arrowSVG}</span>
+            </div>
+            <div class="st-pillars-stage">
+              ${firstFolder ? `
+                <div class="st-pillar-floating-tip" id="st-pillar-tip">
+                  <span class="st-tip-dot">↗</span>
+                  <span class="st-tip-name" id="st-pillar-tip-name">${esc(firstFolder.label)}</span>
+                  <span class="st-tip-val" id="st-pillar-tip-val">${esc(window.formatBytes(firstFolder.bytes, false))}</span>
+                </div>
+              ` : ""}
+              <div class="st-pillars-row" style="grid-template-columns:repeat(${Math.max(1, topFiveFolders.length)}, minmax(0, 1fr))">
+                ${pillarsColsHTML || `<div style="text-align:center;color:var(--obs-muted);font-size:12px">Indexing…</div>`}
+              </div>
+            </div>
+          </div>
+
+          <!-- ROW 3, COLS 1-5: 12-MONTH NEON-LIME STORAGE PULSE SPLINE -->
+          <div class="st-widget st-spline-widget st-col-5 st-anim-card" style="--stagger-i:6;--w-accent:#b8ff3b" data-drill-target="timeline">
+            <div class="st-w-hdr">
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="st-w-title">Storage Pulse</span>
+                <span class="st-trend-pill">12M</span>
+              </div>
+              <span class="st-expand-arrow">${arrowSVG}</span>
+            </div>
+            ${splineHTML}
+          </div>
+
+          <!-- ROW 3, COLS 6-8: CLEANMYMAC PROTECTION SHIELD & LIVE CPU VITALS -->
+          <div class="st-widget st-tinted-tile tint-lime st-col-3 st-anim-card" style="--stagger-i:7;--w-accent:#b8ff3b" data-drill-target="shield">
+            <div class="st-w-hdr">
+              <span class="st-w-title">${CanopyIcons.shieldCheck} Shield &amp; Vitals</span>
+              <span class="st-expand-arrow">${arrowSVG}</span>
+            </div>
+            <div class="st-shield-2x2">
+              <div class="st-shield-chip"><span>SIP</span><span class="st-shield-dot"></span></div>
+              <div class="st-shield-chip"><span>Gatekeeper</span><span class="st-shield-dot"></span></div>
+              <div class="st-shield-chip"><span>Agents</span><span class="st-shield-dot"></span></div>
+              <div class="st-shield-chip"><span>Privacy</span><span class="st-shield-dot"></span></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px">
+              <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--obs-sub)">
+                <span>CPU · ${esc((vitals.thermalLabel || "Cool").split("·")[0].trim())}</span>
+                <strong style="color:var(--obs-lime)">${cpuPct}%</strong>
+              </div>
+              <div class="st-fbar-track"><div class="st-fbar-fill" style="width:${Math.min(100, Math.max(6, cpuPct))}%;background:#b8ff3b"></div></div>
+            </div>
+          </div>
+
+          <!-- ROW 3, COLS 9-12: SYSTEM JUNK & CLEANUP RADAR -->
+          <div class="st-widget st-col-4 st-anim-card" style="--stagger-i:8;--w-accent:#fbbf24" data-drill-target="cleanup">
+            <div class="st-w-hdr">
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="st-w-title">System Junk</span>
+                <span class="st-trend-pill">${window.formatBytes(reclaimBytes, false)}</span>
+              </div>
+              <span class="st-expand-arrow">${arrowSVG}</span>
+            </div>
+            ${radarPucks ? `<div class="st-overlap-pucks" style="margin:6px 0 4px">${radarPucks}</div>` : ""}
+            <div class="st-radar-rows">
+              ${radarRows || `<div style="font-size:11.5px;color:var(--obs-sub);padding:8px 2px">✓ Zero clutter detected</div>`}
+            </div>
+          </div>
+
         </div>`;
+
+      // Instant 1-Click Free RAM right from Overview Tile
+      document.getElementById("btn-ov-free-ram")?.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        const btn = ev.currentTarget;
+        btn.textContent = "…";
+        const r = await CanopyBridge.call("pulseFreeRAM");
+        if (r && r.vitals && lastStorageReport) lastStorageReport.vitals = r.vitals;
+        toast(r.message || "⚡ Memory Optimized");
+        renderCanopyStudio(false);
+      });
 
       // Wire Interactive Hover on Half-Circle Media Arch + Docked Pucks
       const archStage = document.getElementById("st-arch-stage-ov");
@@ -3147,16 +3168,13 @@ function renderCanopyStudio(shouldAnimate = true) {
         });
       });
 
-      // Wire Interactive Hover Crosshair on 12-Month Neon-Lime Spline
       wireSplineCrosshair(body);
 
-      // Wire Wallet Card Promotion & Reset
       body.querySelectorAll("[data-wallet-pick]").forEach(card => {
         card.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          const pickedId = card.dataset.walletPick;
-          walletFrontDriveId = pickedId;
-          AppState.studioDriveScope = pickedId;
+          walletFrontDriveId = card.dataset.walletPick;
+          AppState.studioDriveScope = walletFrontDriveId;
           renderCanopyStudio(true);
         });
       });
@@ -3172,18 +3190,10 @@ function renderCanopyStudio(shouldAnimate = true) {
           drillIntoStudioWidget("drives", { driveId: btn.dataset.passInspect });
         });
       });
-
-      // Wire Specific Sub-Element Drills (Cleanup Radar rows/pucks, File-Age bars, Explicit buttons)
       body.querySelectorAll("[data-drill-cat]").forEach(el => {
         el.addEventListener("click", (ev) => {
           ev.stopPropagation();
           drillIntoStudioWidget("cleanup", { catId: el.dataset.drillCat });
-        });
-      });
-      body.querySelectorAll("[data-drill-age]").forEach(el => {
-        el.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          drillIntoStudioWidget("timeline", { ageId: el.dataset.drillAge });
         });
       });
       body.querySelectorAll("[data-drill-btn]").forEach(btn => {
@@ -3192,17 +3202,10 @@ function renderCanopyStudio(shouldAnimate = true) {
           drillIntoStudioWidget(btn.dataset.drillBtn);
         });
       });
-
-      // Wire Whole-Widget Click-to-Discover Transitions
       body.querySelectorAll("[data-drill-target]").forEach(w => {
         w.addEventListener("click", (ev) => {
           if (ev.target.closest("button, a, input")) return;
-          const targetView = w.dataset.drillTarget;
-          if (w.dataset.drillDrive) {
-            drillIntoStudioWidget(targetView, { driveId: w.dataset.drillDrive });
-          } else {
-            drillIntoStudioWidget(targetView);
-          }
+          drillIntoStudioWidget(w.dataset.drillTarget, w.dataset.drillDrive ? { driveId: w.dataset.drillDrive } : {});
         });
       });
 
@@ -3211,7 +3214,7 @@ function renderCanopyStudio(shouldAnimate = true) {
       return;
     }
 
-    /* ==================== IN-PAGE WIDGET DRILL-DOWN VIEWS ==================== */
+    /* ==================== IN-PAGE WIDGET DRILL-DOWN MODULES ==================== */
     let drillHTML = "";
 
     if (activeStorageTab === "drives") {
@@ -3293,7 +3296,7 @@ function renderCanopyStudio(shouldAnimate = true) {
             ${legendHTML}
             <div class="sc-drive-actions">
               <button type="button" class="st-btn-ghost" data-focus-drive="${esc(d.id)}" style="flex:1">${activeDrive && activeDrive.id === d.id ? "✓ Scoped" : "Scope"}</button>
-              <button type="button" class="st-btn-ghost sc-open-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}" style="flex:1">↗ Canvas</button>
+              <button type="button" class="st-btn-ghost sc-open-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}" style="flex:1">↗ Studio</button>
               ${isCloud && (Number(d.cloudLocalBytes) || 0) > 25e6 ? `<button type="button" class="st-btn-ghost" data-cloud-evict-focus="${esc(d.id)}">Free Cache</button>` : ""}
               ${isOnline && d.isEjectable ? `<button type="button" class="st-btn-ghost sc-eject-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">Eject</button>` : ""}
             </div>
@@ -3312,22 +3315,284 @@ function renderCanopyStudio(shouldAnimate = true) {
             </div>
             <div style="display:flex;gap:8px">
               ${activeDrive ? `<button type="button" class="st-btn-ghost" data-top-scope-inline="all">Show All (${allDrives.length})</button>` : ""}
-              <button type="button" class="st-btn-primary" data-drill-inline="hogs">Space Map ↗</button>
+              <button type="button" class="st-btn-primary" data-drill-inline="hogs">Space Lens ↗</button>
             </div>
           </div>
-
           ${cloudList.length > 0 ? `<div class="sc-drives-grid">${cloudList.map((d, i) => renderDriveDetailCard(d, i + 1)).join("")}</div>` : ""}
           ${physList.length > 0 ? `<div class="sc-drives-grid">${physList.map((d, i) => renderDriveDetailCard(d, i)).join("")}</div>` : ""}
         </div>`;
 
-    } else if (activeStorageTab === "media") {
-      if (activeMediaFilter !== "all" && !breakdownSource.some(b => b.kind === activeMediaFilter)) {
-        activeMediaFilter = "all";
+    } else if (activeStorageTab === "speed") {
+      if (!cachedSpeedSuite) {
+        body.innerHTML = `<div class="sc-loading">⚡ Sampling CPU, Memory Pressure, Heavy Processes &amp; Startup Agents…</div>`;
+        return;
       }
-      const selectedBucket = activeMediaFilter === "all"
-        ? (breakdownSource[0]?.kind || "video")
-        : activeMediaFilter;
+      const sv = cachedSpeedSuite.vitals || vitals;
+      const tasks = cachedSpeedSuite.tasks || [];
+      const procs = sv.topProcesses || [];
+      const agents = cachedSpeedSuite.launchAgents || [];
 
+      drillHTML = `
+        <div class="st-drill-stage">
+          <div class="st-drill-banner">
+            <div>
+              <div class="st-drill-title">${CanopyIcons.commandCenter} Speed, RAM &amp; Startup Optimization</div>
+              <div class="st-drill-sub">${esc(sv.chipBrand || "Apple Silicon")} · ${sv.coreCount || 8} Cores · Up ${esc(sv.uptimeFormatted || "--")}</div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button type="button" class="st-btn-ghost" id="btn-speed-refresh">↻ Refresh Live</button>
+              <button type="button" class="st-btn-primary" data-run-speed="free_ram">⚡ Free Up RAM</button>
+            </div>
+          </div>
+
+          <div class="st-vitals-4col">
+            <div class="st-vital-card">
+              <div style="font-size:11px;color:var(--obs-sub);font-weight:700">CPU Load</div>
+              <div style="font-size:24px;font-weight:860;color:var(--obs-lime)">${sv.cpuPercent || 0}%</div>
+              <div class="st-fbar-track"><div class="st-fbar-fill" style="width:${Math.min(100, Math.max(5, sv.cpuPercent || 5))}%;background:#b8ff3b"></div></div>
+              <div style="font-size:10.5px;color:var(--obs-muted)">${esc(sv.thermalLabel || "Cool · Nominal")}</div>
+            </div>
+
+            <div class="st-vital-card">
+              <div style="font-size:11px;color:var(--obs-sub);font-weight:700">Memory (${esc(sv.ramPressure || "Nominal")})</div>
+              <div style="font-size:24px;font-weight:860;color:var(--obs-cyan)">${window.formatBytes(sv.ramUsedBytes || 0, false)}</div>
+              <div class="st-fbar-track"><div class="st-fbar-fill" style="width:${sv.ramUsedPercent || 50}%;background:#22d3ee"></div></div>
+              <div style="font-size:10.5px;color:var(--obs-muted)">${window.formatBytes(sv.ramAvailableBytes || 0, false)} free of ${window.formatBytes(sv.ramTotalBytes || 0, false)}</div>
+            </div>
+
+            <div class="st-vital-card">
+              <div style="font-size:11px;color:var(--obs-sub);font-weight:700">Memory Split</div>
+              <div style="font-size:12px;font-weight:720;color:var(--obs-text)">App: ${window.formatBytes(sv.ramAppBytes || 0, false)}</div>
+              <div style="font-size:11.5px;color:var(--obs-sub)">Wired: ${window.formatBytes(sv.ramWiredBytes || 0, false)}</div>
+              <div style="font-size:10.5px;color:var(--obs-muted)">Compressed: ${window.formatBytes(sv.ramCompressedBytes || 0, false)}</div>
+            </div>
+
+            <div class="st-vital-card">
+              <div style="font-size:11px;color:var(--obs-sub);font-weight:700">Live Network</div>
+              <div style="font-size:17px;font-weight:840;color:var(--obs-text)">↓ ${esc(sv.netDownFormatted || "0 B/s")}</div>
+              <div style="font-size:13px;font-weight:740;color:var(--obs-sub)">↑ ${esc(sv.netUpFormatted || "0 B/s")}</div>
+              <div style="font-size:10.5px;color:var(--obs-muted)">Active Ethernet / Wi-Fi</div>
+            </div>
+          </div>
+
+          <div class="st-two-col">
+            <!-- Maintenance Tasks -->
+            <div class="st-panel">
+              <div class="st-w-title">1-Click Maintenance Scripts</div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                ${tasks.map(t => `
+                  <div class="sc-file-row" style="padding:10px 12px">
+                    <div class="sc-file-main">
+                      <div class="sc-file-name">${esc(t.title)}</div>
+                      <div class="sc-file-reason">${esc(t.subtitle)}</div>
+                    </div>
+                    <span class="st-tag-pill" style="color:${t.accent || "#b8ff3b"}">${esc(t.badge || "")}</span>
+                    <button type="button" class="st-btn-primary" style="padding:5px 12px" data-run-speed="${esc(t.id)}">Run</button>
+                  </div>`).join("")}
+              </div>
+            </div>
+
+            <!-- Heavy CPU & RAM Consumers -->
+            <div class="st-panel">
+              <div class="st-w-hdr">
+                <span class="st-w-title">Heavy Apps &amp; Processes</span>
+                <span style="font-size:11px;color:var(--obs-muted)">Live CPU &amp; RAM</span>
+              </div>
+              <div class="sc-items-scroll" style="max-height:265px">
+                ${procs.map(p => `
+                  <div class="sc-file-row">
+                    ${p.appPath ? `<img class="st-app-icon" style="width:24px;height:24px" src="canopy-thumb://icon?path=${encodeURIComponent(p.appPath)}&size=48" alt="" />` : `<span style="width:24px;text-align:center;color:var(--obs-muted)">⚙</span>`}
+                    <div class="sc-file-main">
+                      <div class="sc-file-name">${esc(p.name)}</div>
+                      <div class="sc-file-reason">PID ${p.pid}</div>
+                    </div>
+                    <span class="st-tag-pill" style="color:#b8ff3b">${p.cpuPercent}% CPU</span>
+                    <span class="sc-file-size">${esc(p.memFormatted)}</span>
+                    <button type="button" class="sc-mini-act" data-quit-pid="${p.pid}" data-quit-name="${esc(p.name)}" data-quit-force="0">Quit</button>
+                    <button type="button" class="st-danger-btn" style="padding:3px 7px;font-size:10px" data-quit-pid="${p.pid}" data-quit-name="${esc(p.name)}" data-quit-force="1">Force</button>
+                  </div>`).join("")}
+              </div>
+            </div>
+          </div>
+
+          <!-- Startup LaunchAgents -->
+          <div class="st-panel">
+            <div class="st-w-hdr">
+              <span class="st-w-title">Login Items &amp; Background LaunchAgents (${agents.length})</span>
+              <span style="font-size:11px;color:var(--obs-sub)">${cachedSpeedSuite.brokenAgentCount || 0} broken items</span>
+            </div>
+            <div class="sc-items-scroll" style="max-height:240px">
+              ${agents.map(ag => `
+                <div class="sc-file-row">
+                  <div class="sc-file-main">
+                    <div class="sc-file-name">${esc(ag.label)}</div>
+                    <div class="sc-file-reason">${esc(ag.scope)}${ag.execPath ? ` · ${esc(ag.execPath)}` : ""}</div>
+                  </div>
+                  ${ag.isBroken ? `<span class="st-tag-pill unused">Broken Target</span>` : `<span class="st-tag-pill" style="color:#b8ff3b">${ag.runAtLoad ? "Startup" : "On-Demand"}</span>`}
+                  <button type="button" class="sc-mini-act" data-reveal-agent="${esc(ag.path)}">Reveal</button>
+                  ${ag.canRemove ? `<button type="button" class="st-danger-btn" data-remove-agent="${esc(ag.path)}" data-agent-lbl="${esc(ag.label)}">Remove</button>` : ""}
+                </div>`).join("")}
+            </div>
+          </div>
+        </div>`;
+
+    } else if (activeStorageTab === "apps") {
+      if (!cachedAppsSuite) {
+        body.innerHTML = `<div class="sc-loading">⚡ Mapping installed applications &amp; hidden ~/Library support leftovers…</div>`;
+        return;
+      }
+      const allApps = cachedAppsSuite.apps || [];
+      const orphans = cachedAppsSuite.orphans || [];
+      const qLow = (appsSearchQuery || "").trim().toLowerCase();
+
+      const filteredApps = allApps.filter(a => {
+        if (activeAppsMode === "unused" && !a.isUnused) return false;
+        if (qLow && !(a.name || "").toLowerCase().includes(qLow) && !(a.bundleId || "").toLowerCase().includes(qLow)) return false;
+        return true;
+      });
+
+      drillHTML = `
+        <div class="st-drill-stage">
+          <div class="st-drill-banner">
+            <div>
+              <div class="st-drill-title">${CanopyIcons.apps} Complete App Uninstaller &amp; Leftovers</div>
+              <div class="st-drill-sub">${cachedAppsSuite.totalAppsCount || 0} Apps (${window.formatBytes(cachedAppsSuite.totalAppsBytes || 0, false)}) · ${cachedAppsSuite.unusedAppsCount || 0} Unused 60d+ · ${orphans.length} Orphaned Leftovers</div>
+            </div>
+            <div style="display:flex;gap:7px;align-items:center">
+              <div class="st-lens-switcher">
+                <button type="button" class="st-lens-tab${activeAppsMode === "all" ? " active" : ""}" data-apps-mode="all">All (${allApps.length})</button>
+                <button type="button" class="st-lens-tab${activeAppsMode === "unused" ? " active" : ""}" data-apps-mode="unused">Unused 60d+ (${cachedAppsSuite.unusedAppsCount || 0})</button>
+                <button type="button" class="st-lens-tab${activeAppsMode === "orphans" ? " active" : ""}" data-apps-mode="orphans">Leftovers (${orphans.length})</button>
+              </div>
+            </div>
+          </div>
+
+          ${activeAppsMode === "orphans" ? `
+            <div class="st-panel">
+              <div class="st-w-hdr">
+                <span class="st-w-title">Orphaned Leftovers from Deleted Apps (${window.formatBytes(cachedAppsSuite.orphanTotalBytes || 0, false)})</span>
+                <span style="font-size:11px;color:var(--obs-sub)">Safe to move to Trash</span>
+              </div>
+              <div class="sc-items-scroll" style="max-height:420px">
+                ${orphans.length > 0 ? orphans.map(o => `
+                  <div class="sc-file-row">
+                    <div class="sc-file-main">
+                      <div class="sc-file-name">${esc(o.name)}</div>
+                      <div class="sc-file-reason">${esc(o.reason)} · ${esc(o.path)}</div>
+                    </div>
+                    <span class="sc-file-size">${window.formatBytes(o.size || 0, false)}</span>
+                    <button type="button" class="sc-mini-act" data-reveal-agent="${esc(o.path)}">Reveal</button>
+                    <button type="button" class="st-danger-btn" data-trash-orphan="${esc(o.path)}">Move to Trash</button>
+                  </div>`).join("") : `<div style="padding:20px;color:var(--obs-sub)">✓ Zero orphaned app leftovers detected in ~/Library.</div>`}
+              </div>
+            </div>
+          ` : `
+            <div class="st-panel">
+              <div class="sc-ai-input-row">
+                <input id="st-apps-filter-input" type="text" class="text-input" value="${esc(appsSearchQuery)}" placeholder="Filter installed applications by name or bundle ID…" />
+              </div>
+              <div class="sc-items-scroll" style="max-height:460px">
+                ${filteredApps.map(app => {
+                  const isExp = expandedAppPaths.has(app.path);
+                  const assoc = app.associated || [];
+                  return `
+                    <div style="display:flex;flex-direction:column;gap:4px">
+                      <div class="st-app-row">
+                        <img class="st-app-icon" src="canopy-thumb://icon?path=${encodeURIComponent(app.path)}&size=64" alt="" />
+                        <div class="sc-file-main">
+                          <div class="sc-file-name">${esc(app.name)} ${app.version ? `<span style="font-size:10.5px;color:var(--obs-muted);font-weight:500">v${esc(app.version)}</span>` : ""}</div>
+                          <div class="st-app-meta-pills" style="margin-top:2px">
+                            <span class="st-tag-pill">App: ${window.formatBytes(app.appBytes || 0, false)}</span>
+                            <span class="st-tag-pill" style="color:#22d3ee">+ Library: ${window.formatBytes(app.supportBytes || 0, false)} (${app.associatedCount || 0})</span>
+                            ${app.isUnused ? `<span class="st-tag-pill unused">Unused ${app.idleDays}d</span>` : ""}
+                          </div>
+                        </div>
+                        <span class="sc-file-size" style="font-size:13px">${window.formatBytes(app.totalBytes || 0, false)}</span>
+                        ${assoc.length > 0 ? `<button type="button" class="sc-mini-act" data-exp-app="${esc(app.path)}">${isExp ? "Files ▴" : "Files ▾"}</button>` : ""}
+                        ${!app.isProtected && (app.resetBytes || 0) > 0 ? `<button type="button" class="sc-mini-act" data-reset-app="${esc(app.path)}" title="Clear caches & saved state while keeping app installed">Reset</button>` : ""}
+                        ${!app.isProtected ? `<button type="button" class="st-danger-btn" data-uninst-app="${esc(app.path)}">Uninstall</button>` : `<span class="st-tag-pill">Protected</span>`}
+                      </div>
+                      ${isExp && assoc.length > 0 ? `
+                        <div style="margin-left:44px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,0.3);border:1px solid var(--obs-border);display:flex;flex-direction:column;gap:4px">
+                          ${assoc.map(a => `
+                            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--obs-sub)">
+                              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><strong style="color:var(--obs-cyan)">[${esc(a.kind)}]</strong> ${esc(a.path)}</span>
+                              <span style="flex-shrink:0;margin-left:8px;color:var(--obs-text);font-weight:700">${window.formatBytes(a.size || 0, false)}</span>
+                            </div>`).join("")}
+                        </div>
+                      ` : ""}
+                    </div>`;
+                }).join("")}
+              </div>
+            </div>
+          `}
+        </div>`;
+
+    } else if (activeStorageTab === "shield") {
+      if (!cachedProtectionSuite) {
+        body.innerHTML = `<div class="sc-loading">⚡ Auditing macOS Security Shields, Persistence Agents &amp; Privacy Traces…</div>`;
+        return;
+      }
+      const shields = cachedProtectionSuite.shields || [];
+      const susp = cachedProtectionSuite.suspiciousItems || [];
+      const priv = cachedProtectionSuite.privacy || [];
+
+      drillHTML = `
+        <div class="st-drill-stage">
+          <div class="st-drill-banner">
+            <div>
+              <div class="st-drill-title">${CanopyIcons.shieldCheck} Protection Shield &amp; Privacy Trace Cleaner</div>
+              <div class="st-drill-sub">${susp.length === 0 ? "0 suspicious LaunchAgent persistence threats detected" : `${susp.length} persistence item(s) flagged for review`}</div>
+            </div>
+            <button type="button" class="st-btn-ghost" id="btn-shield-rescan">↻ Re-Audit</button>
+          </div>
+
+          <div class="st-vitals-4col">
+            ${shields.map(s => `
+              <div class="st-vital-card" style="border-color:${s.ok ? "rgba(184,255,59,0.26)" : "rgba(251,191,36,0.4)"}">
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <span style="font-size:11.5px;font-weight:700;color:var(--obs-sub)">${esc(s.title)}</span>
+                  <span class="st-shield-dot${s.ok ? "" : " warn"}"></span>
+                </div>
+                <div style="font-size:19px;font-weight:840;color:${s.ok ? "var(--obs-lime)" : "var(--obs-amber)"}">${esc(s.status)}</div>
+              </div>`).join("")}
+          </div>
+
+          ${susp.length > 0 ? `
+            <div class="st-panel">
+              <div class="st-w-title" style="color:var(--obs-amber)">Flagged Persistence Agents</div>
+              ${susp.map(it => `
+                <div class="sc-file-row">
+                  <div class="sc-file-main">
+                    <div class="sc-file-name">${esc(it.name)}</div>
+                    <div class="sc-file-reason">${esc(it.reason)}</div>
+                  </div>
+                  <button type="button" class="sc-mini-act" data-reveal-agent="${esc(it.path)}">Reveal</button>
+                </div>`).join("")}
+            </div>` : ""}
+
+          <div class="st-panel">
+            <div class="st-w-hdr">
+              <span class="st-w-title">Privacy Trace Cleaner</span>
+              <span style="font-size:11px;color:var(--obs-sub)">Clears local activity logs without touching personal files</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              ${priv.map(p => `
+                <div class="sc-file-row" style="padding:10px 12px">
+                  <div class="sc-file-main">
+                    <div class="sc-file-name">${esc(p.title)}</div>
+                    <div class="sc-file-reason">${esc(p.subtitle)}</div>
+                  </div>
+                  <span class="sc-file-size">${esc(p.metric)}</span>
+                  <button type="button" class="st-btn-primary" style="padding:5px 12px" data-clean-priv="${esc(p.id)}" ${!p.canClean ? "disabled style='opacity:0.4;pointer-events:none'" : ""}>Clean</button>
+                </div>`).join("")}
+            </div>
+          </div>
+        </div>`;
+
+    } else if (activeStorageTab === "media") {
+      if (activeMediaFilter !== "all" && !breakdownSource.some(b => b.kind === activeMediaFilter)) activeMediaFilter = "all";
+      const selectedBucket = activeMediaFilter === "all" ? (breakdownSource[0]?.kind || "video") : activeMediaFilter;
       const mediaFilesPool = activeDrive
         ? (activeDrive.topFiles || []).filter(f => !selectedBucket || f.kind === selectedBucket)
         : ((rep.mediaTopFiles && rep.mediaTopFiles[selectedBucket]) || []);
@@ -3342,9 +3607,7 @@ function renderCanopyStudio(shouldAnimate = true) {
       drillHTML = `
         <div class="st-drill-stage">
           <div class="st-two-col">
-            <div class="st-panel" style="align-items:center;justify-content:center">
-              ${archDetailSVG}
-            </div>
+            <div class="st-panel" style="align-items:center;justify-content:center">${archDetailSVG}</div>
             <div class="st-panel">
               <div class="st-w-title">Select Media Type</div>
               <div class="st-filter-tiles">
@@ -3372,7 +3635,7 @@ function renderCanopyStudio(shouldAnimate = true) {
               <span style="font-size:11px;color:var(--obs-sub)">${mediaFilesPool.length} shown</span>
             </div>
             <div class="sc-items-scroll">
-              ${mediaFilesPool.length > 0 ? renderFileRows(mediaFilesPool, null, false) : `<div style="padding:18px;color:var(--obs-muted);font-size:12px">No large files in this category for the current scope.</div>`}
+              ${mediaFilesPool.length > 0 ? renderFileRows(mediaFilesPool, null, false) : `<div style="padding:18px;color:var(--obs-muted);font-size:12px">No large files in this category.</div>`}
             </div>
           </div>
         </div>`;
@@ -3387,8 +3650,8 @@ function renderCanopyStudio(shouldAnimate = true) {
           <div class="st-two-col">
             <div class="st-panel">
               <div class="st-w-hdr">
-                <span class="st-w-title">Visual Space Treemap</span>
-                <span style="font-size:11px;color:var(--obs-sub)">Click block → Canvas</span>
+                <span class="st-w-title">Space Lens Treemap</span>
+                <span style="font-size:11px;color:var(--obs-sub)">Click block → Studio</span>
               </div>
               <div class="st-treemap-surface">
                 ${rects.map((r, idx) => {
@@ -3500,14 +3763,13 @@ function renderCanopyStudio(shouldAnimate = true) {
         <div class="st-drill-stage">
           <div class="st-drill-banner">
             <div>
-              <div class="st-drill-title">${CanopyIcons.spark} Smart Cleanup · ${window.formatBytes(reclaimBytes, false)}</div>
-              <div class="st-drill-sub">Zero silent deletions · Review &amp; reclaim safely</div>
+              <div class="st-drill-title">${CanopyIcons.spark} System Junk &amp; Clutter · ${window.formatBytes(reclaimBytes, false)}</div>
+              <div class="st-drill-sub">Zero silent deletions · Trash, Caches, Cloud Local Copies, Duplicates &amp; Large Files</div>
             </div>
-            <button type="button" id="btn-sc-oneclick" class="st-btn-primary" ${safeBytes <= 0 ? "disabled style='opacity:0.45;pointer-events:none'" : ""}>
-              ⚡ 1-Click Safe Care${safeBytes > 0 ? ` (${window.formatBytes(safeBytes, false)})` : ""}
+            <button type="button" id="btn-sc-oneclick" class="st-btn-primary">
+              ⚡ Smart Care${safeBytes > 0 ? ` (${window.formatBytes(safeBytes, false)} + RAM)` : " (Optimize RAM)"}
             </button>
           </div>
-
           ${scopedCats.length > 0
             ? `<div class="sc-cat-list">${scopedCats.map(renderCategoryCard).join("")}</div>`
             : `<div class="sc-loading">✓ Zero reclaimable clutter found.</div>`}
@@ -3528,11 +3790,8 @@ function renderCanopyStudio(shouldAnimate = true) {
               </div>
               ${buildSplineWaveHTML(rep.monthlySeries, activeDrive, "detail")}
             </div>
-
             <div class="st-panel">
-              <div class="st-w-hdr">
-                <span class="st-w-title">File Age &amp; Weekday Heatmap</span>
-              </div>
+              <div class="st-w-hdr"><span class="st-w-title">File Age &amp; Weekday Heatmap</span></div>
               ${buildAgeAndHeatmapHTML(buckets, rep.heatmap, activeDrive)}
             </div>
           </div>
@@ -3549,7 +3808,6 @@ function renderCanopyStudio(shouldAnimate = true) {
                   <div style="font-size:10.5px;color:var(--obs-sub)">${esc(b.label)}</div>
                 </div>`).join("")}
             </div>
-
             <div class="sc-items-scroll" style="margin-top:6px">
               ${ageFiles.length > 0 ? renderFileRows(ageFiles, null, false) : `<div style="padding:16px;color:var(--obs-muted);font-size:12px">No large files in this age bracket.</div>`}
             </div>
@@ -3557,7 +3815,6 @@ function renderCanopyStudio(shouldAnimate = true) {
         </div>`;
 
     } else {
-      // "ai" Local AI Advisor Drill-Down
       drillHTML = `
         <div class="st-drill-stage">
           <div class="sc-ai-query-card">
@@ -3624,20 +3881,141 @@ function renderCanopyStudio(shouldAnimate = true) {
       });
     }
 
+    // Wire Speed Module Listeners
+    document.getElementById("btn-speed-refresh")?.addEventListener("click", async () => {
+      await ensurePulseSubSuiteLoaded("speed", true);
+      renderCanopyStudio(false);
+    });
+    body.querySelectorAll("[data-run-speed]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const tid = btn.dataset.runSpeed;
+        const orig = btn.textContent;
+        btn.textContent = "…";
+        btn.disabled = true;
+        const r = await CanopyBridge.call("pulseRunSpeedTask", { taskId: tid });
+        toast(r.message || "Completed task");
+        await ensurePulseSubSuiteLoaded("speed", true);
+        renderCanopyStudio(false);
+        btn.textContent = orig;
+      });
+    });
+    body.querySelectorAll("[data-quit-pid]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const pid = Number(btn.dataset.quitPid);
+        const nm = btn.dataset.quitName || `PID ${pid}`;
+        const force = btn.dataset.quitForce === "1";
+        if (!confirm(`${force ? "Force Quit" : "Quit"} “${nm}”?`)) return;
+        const r = await CanopyBridge.call("pulseQuitProcess", { pid, force });
+        toast(r.message || "Sent quit signal", !r.ok);
+        await ensurePulseSubSuiteLoaded("speed", true);
+        renderCanopyStudio(false);
+      });
+    });
+    body.querySelectorAll("[data-reveal-agent]").forEach(btn => {
+      btn.addEventListener("click", () => CanopyBridge.call("reveal", { paths: [btn.dataset.revealAgent] }));
+    });
+    body.querySelectorAll("[data-remove-agent]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        if (!confirm(`Unload and move LaunchAgent “${btn.dataset.agentLbl}” to Trash?`)) return;
+        const r = await CanopyBridge.call("pulseRemoveAgent", { path: btn.dataset.removeAgent });
+        toast(r.message || "Moved to Trash", !r.ok);
+        await ensurePulseSubSuiteLoaded("speed", true);
+        renderCanopyStudio(false);
+      });
+    });
+
+    // Wire Apps Uninstaller Listeners
+    body.querySelectorAll("[data-apps-mode]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeAppsMode = btn.dataset.appsMode;
+        renderCanopyStudio(false);
+      });
+    });
+    const appSearchInp = document.getElementById("st-apps-filter-input");
+    if (appSearchInp) {
+      appSearchInp.addEventListener("keydown", ev => ev.stopPropagation());
+      appSearchInp.addEventListener("input", () => {
+        appsSearchQuery = appSearchInp.value;
+        const pos = appSearchInp.selectionStart;
+        renderCanopyStudio(false);
+        const nextInp = document.getElementById("st-apps-filter-input");
+        if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+      });
+    }
+    body.querySelectorAll("[data-exp-app]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const p = btn.dataset.expApp;
+        if (expandedAppPaths.has(p)) expandedAppPaths.delete(p);
+        else expandedAppPaths.add(p);
+        renderCanopyStudio(false);
+      });
+    });
+    body.querySelectorAll("[data-uninst-app]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const p = btn.dataset.uninstApp;
+        const appObj = (cachedAppsSuite?.apps || []).find(a => a.path === p);
+        if (!appObj) return;
+        const assocPaths = (appObj.associated || []).map(x => x.path);
+        const lines = assocPaths.slice(0, 8).map(x => `• ${x}`).join("\n");
+        if (!confirm(`Completely Uninstall “${appObj.name}” (${window.formatBytes(appObj.totalBytes, false)}) to Trash?\n\nIncludes app bundle + ${assocPaths.length} Library support/cache item(s):\n${lines || "• App bundle only"}`)) return;
+        const r = await CanopyBridge.call("pulseUninstallApp", { appPath: p, associatedPaths: assocPaths });
+        toast(r.message || "Moved to Trash", !r.ok);
+        await ensurePulseSubSuiteLoaded("apps", true);
+        renderCanopyStudio(false);
+      });
+    });
+    body.querySelectorAll("[data-reset-app]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const p = btn.dataset.resetApp;
+        const appObj = (cachedAppsSuite?.apps || []).find(a => a.path === p);
+        if (!appObj) return;
+        const resetPaths = (appObj.associated || []).filter(x => x.isResettable).map(x => x.path);
+        if (!confirm(`Reset “${appObj.name}” caches & saved window states (${window.formatBytes(appObj.resetBytes, false)}) to Trash?\n\nThe application itself stays installed.`)) return;
+        const r = await CanopyBridge.call("pulseResetApp", { appPath: p, resetPaths });
+        toast(r.message || "App reset", !r.ok);
+        await ensurePulseSubSuiteLoaded("apps", true);
+        renderCanopyStudio(false);
+      });
+    });
+    body.querySelectorAll("[data-trash-orphan]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const p = btn.dataset.trashOrphan;
+        if (!confirm(`Move orphaned leftover folder “${p.split("/").pop()}” to Trash?`)) return;
+        const r = await CanopyBridge.call("storageCleanup", { actionMode: "trash", paths: [p] });
+        toast(r.message || "Moved to Trash");
+        await ensurePulseSubSuiteLoaded("apps", true);
+        renderCanopyStudio(false);
+      });
+    });
+
+    // Wire Shield & Privacy Listeners
+    document.getElementById("btn-shield-rescan")?.addEventListener("click", async () => {
+      await ensurePulseSubSuiteLoaded("shield", true);
+      renderCanopyStudio(false);
+    });
+    body.querySelectorAll("[data-clean-priv]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const cid = btn.dataset.cleanPriv;
+        if (!confirm("Clean this local privacy activity trace? (Personal files & documents are never touched.)")) return;
+        const r = await CanopyBridge.call("pulseCleanPrivacy", { categoryId: cid });
+        toast(r.message || "Privacy trace cleaned", !r.ok);
+        await ensurePulseSubSuiteLoaded("shield", true);
+        renderCanopyStudio(false);
+      });
+    });
+
     body.querySelectorAll("[data-pick-media]").forEach(tile => {
       tile.addEventListener("click", () => {
         activeMediaFilter = tile.dataset.pickMedia;
         renderCanopyStudio(false);
       });
     });
-
     body.querySelectorAll("[data-pick-age],[data-drill-age]").forEach(tile => {
       tile.addEventListener("click", () => {
         activeAgeFilter = tile.dataset.pickAge || tile.dataset.drillAge;
         renderCanopyStudio(false);
       });
     });
-
     body.querySelectorAll("[data-drill-inline]").forEach(btn => {
       btn.addEventListener("click", () => drillIntoStudioWidget(btn.dataset.drillInline));
     });
@@ -3649,7 +4027,7 @@ function renderCanopyStudio(shouldAnimate = true) {
     wireSharedStudioActions(body, rawCats, scopedCats, allDrives, activeDrive);
     if (shouldAnimate) animateStudioTelemetry(body);
   } catch (err) {
-    body.innerHTML = `<div class="sc-loading"><div>Render Error: ${esc(err?.message || String(err))}</div><div style="margin-top:12px"><button type="button" id="btn-sc-retry" class="st-btn-primary">↻ Reload Studio</button></div></div>`;
+    body.innerHTML = `<div class="sc-loading"><div>Render Error: ${esc(err?.message || String(err))}</div><div style="margin-top:12px"><button type="button" id="btn-sc-retry" class="st-btn-primary">↻ Reload Pulse</button></div></div>`;
     document.getElementById("btn-sc-retry")?.addEventListener("click", () => window.openCanopyStudio("overview", "all", true));
   }
 }
@@ -3671,15 +4049,11 @@ function wireSplineCrosshair(rootEl) {
 }
 
 function wireSharedStudioActions(body, rawCats, scopedCats, allDrives, activeDrive) {
-  // 1-Click Safe Care
+  // 1-Click Smart Care (Cleans Safe Junk + Optimizes RAM Together!)
   const oneClickBtn = document.getElementById("btn-sc-oneclick");
   if (oneClickBtn) {
     oneClickBtn.addEventListener("click", async (ev) => {
       ev.stopPropagation();
-      if (oneClickBtn.dataset.fallbackCleanup === "1") {
-        drillIntoStudioWidget("cleanup");
-        return;
-      }
       const safePlan = [];
       let planBytes = 0;
       for (const c of rawCats) {
@@ -3691,25 +4065,25 @@ function wireSharedStudioActions(body, rawCats, scopedCats, allDrives, activeDri
           safePlan.push({ cat: c, paths: safeItems.map(x => x.path), bytes: b });
         }
       }
-      if (!safePlan.length) {
-        drillIntoStudioWidget("cleanup");
-        return;
-      }
       const summaryLines = safePlan.map(p => `• ${p.cat.title}: ${p.paths.length} item(s) (${window.formatBytes(p.bytes, false)})`).join("\n");
-      if (!confirm(`Run Canopy Studio 1-Click Safe Care (${window.formatBytes(planBytes, false)})?\n\n${summaryLines}\n\nPersonal files & logins remain untouched.`)) return;
+      const msg = safePlan.length
+        ? `Run Canopy Pulse Smart Care?\n\n${summaryLines}\n• Memory: Free Up Purgeable RAM\n\nPersonal files & logins remain untouched.`
+        : `Run Canopy Pulse Smart Care (Optimize RAM & Flush DNS Cache)?`;
+      if (!confirm(msg)) return;
 
       let totalFreed = 0;
       for (const step of safePlan) {
         const r = await CanopyBridge.call("storageCleanup", { actionMode: step.cat.actionMode, paths: step.paths });
         totalFreed += Number(r.freedBytes) || 0;
       }
-      toast(`✨ Reclaimed ${window.formatBytes(totalFreed || planBytes, false)} safely!`);
+      const ramRes = await CanopyBridge.call("pulseFreeRAM");
+      const ramTxt = ramRes?.freedFormatted ? ` + ${ramRes.freedFormatted} RAM` : "";
+      toast(`⚡ Smart Care complete: ${window.formatBytes(totalFreed || planBytes, false)} disk${ramTxt}!`);
       Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
       await window.openCanopyStudio(activeStorageTab, AppState.studioDriveScope, true);
     });
   }
 
-  // Open Folder / Treemap Block on Spatial Canvas
   body.querySelectorAll("[data-open-folder]").forEach(el => {
     el.addEventListener("click", async (ev) => {
       ev.stopPropagation();
@@ -3730,7 +4104,6 @@ function wireSharedStudioActions(body, rawCats, scopedCats, allDrives, activeDri
     });
   });
 
-  // Drive Focus / Open on Canvas / Eject / Free Cloud Cache
   body.querySelectorAll("[data-focus-drive]").forEach(btn => {
     btn.addEventListener("click", () => {
       const targetId = btn.dataset.focusDrive;
@@ -3762,7 +4135,6 @@ function wireSharedStudioActions(body, rawCats, scopedCats, allDrives, activeDri
     });
   });
 
-  // Insight Actions & Local AI Search
   body.querySelectorAll("[data-ins-act]").forEach(btn => {
     btn.addEventListener("click", () => {
       const act = btn.dataset.insAct || "";
@@ -3808,7 +4180,6 @@ function wireSharedStudioActions(body, rawCats, scopedCats, allDrives, activeDri
     renderCanopyStudio(false);
   });
 
-  // Cleanup Category Accordions & Checkboxes
   body.querySelectorAll("[data-toggle-cat]").forEach(hdr => {
     hdr.addEventListener("click", () => {
       const cid = hdr.dataset.toggleCat;
@@ -3874,7 +4245,6 @@ function wireSharedStudioActions(body, rawCats, scopedCats, allDrives, activeDri
     });
   });
 
-  // Per-File Actions (Quick Look, Reveal on Canvas, Drop Basket, Trash)
   body.querySelectorAll("[data-fql]").forEach(btn => {
     btn.addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -3931,8 +4301,12 @@ let omniActiveIndex = 0;
 let currentOmniActions = [];
 
 const OMNI_COMMANDS = [
-  { id: "storage_ai", title: "Open Canopy Studio — Visual Storage, Cloud & Local AI", sub: "Full-Page Drive & Cloud Command Center · ⇧⌘I", run: () => window.openCanopyStudio("overview", null, false) },
-  { id: "canvas_view", title: "Switch to 2D Spatial Canvas", sub: "Interactive Spatial Folder Graph", run: () => window.switchToCanvasPage() },
+  { id: "storage_ai", title: "Open Canopy Pulse — Mac Health, Drives, Cloud & CleanMyMac Suite", sub: "Full-Page System & Storage Command Center · ⇧⌘I", run: () => window.openCanopyStudio("overview", null, false) },
+  { id: "pulse_ram", title: "Pulse: Free Up RAM & Optimize Memory", sub: "1-Click Purgeable Memory Relief", run: async () => { const r = await CanopyBridge.call("pulseFreeRAM"); toast(r.message || "⚡ Memory Optimized"); } },
+  { id: "pulse_apps", title: "Pulse: Complete App Uninstaller & Leftovers", sub: "Remove Apps + Hidden ~/Library Support Files", run: () => window.openCanopyStudio("apps", null, false) },
+  { id: "pulse_speed", title: "Pulse: Speed, Heavy Processes & Login Agents", sub: "Flush DNS, Quit Heavy Apps & Manage Startup Items", run: () => window.openCanopyStudio("speed", null, false) },
+  { id: "pulse_shield", title: "Pulse: Protection Shield & Privacy Trace Cleaner", sub: "SIP, Gatekeeper, Persistence Audit & Privacy Cleanup", run: () => window.openCanopyStudio("shield", null, false) },
+  { id: "canvas_view", title: "Switch to Canopy Studio — 2D Spatial Workspace", sub: "Interactive Spatial Folder Graph", run: () => window.switchToCanvasPage() },
   { id: "lock", title: "Lock / Unlock Canvas Movement", sub: "Scroll Hovered or Selected Folder Without Moving Canvas · ⌘L", run: () => window.toggleCanvasLock() },
   { id: "note", title: "Add Spatial Sticky Note to Canvas", sub: "Canvas Annotation · ⌥⌘N", run: () => window.addSpatialNote({ style: "note" }) },
   { id: "zone", title: "Add Spatial Zone Frame Header", sub: "Canvas Section Divider", run: () => window.addSpatialNote({ style: "zone", title: "PRODUCTION ZONE" }) },
@@ -4378,6 +4752,17 @@ window.handleUpdateProgressEvent = function(payload) {
 window.__canopyEvent = function(event, payload) {
   if (event === "indexProgress") updateIndexStatusBar(payload);
   else if (event === "updateProgress") window.handleUpdateProgressEvent(payload);
+  else if (event === "menuBarNavigate") {
+    const pg = payload && payload.page;
+    if (pg === "studio") {
+      window.switchToCanvasPage();
+      if (payload.drivePath) {
+        window.openOrFocusRootCard(payload.drivePath);
+      }
+    } else {
+      window.openCanopyStudio((payload && payload.tab) || "overview", null, false);
+    }
+  }
   else if (event === "volumesChanged") {
     AppState.sidebar = payload;
     window.renderSidebar();
@@ -5637,9 +6022,18 @@ window.runCanopySelfTest = async function() {
     const deskWp = await CanopyBridge.call("useDesktopWallpaper");
     assert(!!deskWp.ok || !!deskWp.error, `macOS Desktop wallpaper bridge responded cleanly (${deskWp.ok ? deskWp.name : deskWp.error})`);
 
-    // 6. Test Full-Page Canopy Studio Obsidian Bento Visual Widgets & In-Page Click-to-Discover Drill-Downs!
+    // 6. Test Canopy Pulse Unified 12-Col Bento, Top-Left Alignment, CleanMyMac Modules & Drill-Downs!
     await window.openCanopyStudio("overview", "all", true);
     await new Promise(r => setTimeout(r, 700));
+    const sbEl = document.getElementById("sidebar");
+    const collapseBtn = document.getElementById("btn-collapse-sidebar");
+    const pillarNav = document.getElementById("sidebar-pillar-nav");
+    const pulseBtn = document.getElementById("btn-pillar-studio");
+    const sbRight = sbEl.getBoundingClientRect().right;
+    assert(
+      collapseBtn.getBoundingClientRect().right <= sbRight - 6 && pulseBtn.getBoundingClientRect().right <= pillarNav.getBoundingClientRect().right + 1 && pillarNav.getBoundingClientRect().right <= sbRight - 8,
+      `Top-left sidebar alignment verified (collapseBtn & [Studio | Pulse] strictly inside sidebar bounds)`
+    );
     const studioPageVisible = !document.getElementById("studio-page").classList.contains("hidden");
     const heroMintEl = document.querySelector("#studio-body .st-hero-mint");
     const archSvgEl = document.querySelector("#studio-body .st-arch-svg");
@@ -5648,31 +6042,31 @@ window.runCanopySelfTest = async function() {
     const walletCards = document.querySelectorAll("#studio-body .st-drive-pass");
     assert(
       studioPageVisible && !!heroMintEl && !!archSvgEl && pillarCols.length >= 1 && !!splineSvgEl && walletCards.length >= 1,
-      `Canopy Studio Obsidian Overview rendered Hero Mint, Half-Arch Media Gauge, ${pillarCols.length} Pillar Columns, Spline Wave & ${walletCards.length} Wallet Drive Cards`
+      `Canopy Pulse 12-Col Bento rendered Hero Smart Care, RAM, Uninstaller, Half-Arch Media, ${pillarCols.length} Pillars, Spline, Shield & ${walletCards.length} Wallet Cards`
     );
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_obsidian_overview.png` });
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_overview.png` });
 
-    // Click Media Split Widget -> Verify In-Page Drill-Down Transition
-    document.querySelector('#studio-body [data-drill-target="media"]')?.click();
-    await new Promise(r => setTimeout(r, 380));
-    assert(activeStorageTab === "media" && document.querySelectorAll("#studio-body .st-filter-tile").length >= 1, "Canopy Studio Media Split in-page drill-down rendered");
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_drill_media.png` });
+    // Drill into CleanMyMac Speed & RAM Module
+    document.querySelector('#studio-topbar-nav [data-drill-view="speed"]')?.click();
+    await new Promise(r => setTimeout(r, 650));
+    assert(activeStorageTab === "speed" && document.querySelectorAll("#studio-body .st-vital-card").length === 4, "Canopy Pulse Speed, RAM & Startup module rendered");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_speed.png` });
 
-    // Switch via Top Lens Switcher to Space Hogs Treemap -> Verify Treemap & Ranked Bars
-    document.querySelector('#studio-topbar-nav [data-drill-view="hogs"]')?.click();
-    await new Promise(r => setTimeout(r, 380));
-    assert(activeStorageTab === "hogs" && document.querySelectorAll("#studio-body .st-treemap-tile").length >= 1, "Canopy Studio Space Hogs Treemap drill-down rendered");
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_drill_hogs.png` });
+    // Drill into CleanMyMac Complete App Uninstaller Module
+    document.querySelector('#studio-topbar-nav [data-drill-view="apps"]')?.click();
+    await new Promise(r => setTimeout(r, 850));
+    assert(activeStorageTab === "apps" && document.querySelectorAll("#studio-body .st-app-row").length >= 1, "Canopy Pulse Complete App Uninstaller & Leftovers module rendered");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_apps.png` });
 
-    // Switch via Top Lens Switcher to Drives & Cloud -> Verify Dual-Track Cloud & Physical Drive Cards
-    document.querySelector('#studio-topbar-nav [data-drill-view="drives"]')?.click();
-    await new Promise(r => setTimeout(r, 380));
-    assert(activeStorageTab === "drives" && document.querySelectorAll("#studio-body .sc-drive-card").length >= 1, "Canopy Studio Drives & Cloud drill-down rendered");
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_studio_drill_drives.png` });
+    // Drill into CleanMyMac Protection Shield & Privacy Module
+    document.querySelector('#studio-topbar-nav [data-drill-view="shield"]')?.click();
+    await new Promise(r => setTimeout(r, 600));
+    assert(activeStorageTab === "shield" && document.querySelectorAll("#studio-body .st-vital-card").length === 4, "Canopy Pulse Protection Shield & Privacy module rendered");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_shield.png` });
 
     // Test Step-Back to Overview
     const steppedBack = window.stepBackStudioView();
-    assert(steppedBack && activeStorageTab === "overview", "Stepped back smoothly from drilled widget to Studio Overview");
+    assert(steppedBack && activeStorageTab === "overview", "Stepped back smoothly from drilled module to Pulse Overview");
 
     // Test Ask Local AI natural-language query
     const aiRes = await CanopyBridge.call("storageAskAI", { query: "installed apps on macintosh hd" });

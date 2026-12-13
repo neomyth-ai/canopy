@@ -404,8 +404,8 @@ body.has-wallpaper #canvas-viewport {
 
 /* ==================== LEFT SIDEBAR ==================== */
 #sidebar {
-  width: 226px;
-  min-width: 226px;
+  width: 242px;
+  min-width: 242px;
   height: 100%;
   background: var(--bg-sidebar);
   backdrop-filter: blur(18px) saturate(165%);
@@ -423,23 +423,26 @@ html[data-theme="neobrutalism"] #sidebar {
   border-right: 2.5px solid var(--border-strong);
 }
 
-#sidebar.collapsed { margin-left: -226px; }
+#sidebar.collapsed { margin-left: -242px; }
 
 .sidebar-traffic-spacer {
   height: 46px;
   min-height: 46px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px 0 78px;
+  gap: 6px;
+  padding: 0 10px 0 74px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
 html[data-theme="neobrutalism"] .sidebar-traffic-spacer {
-  border-bottom: 2px solid var(--border-strong);
+  border-bottom: 2.5px solid var(--border-strong);
 }
 
-.brand-lockup { display: inline-flex; align-items: center; gap: 7px; }
+.brand-lockup { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+#btn-collapse-sidebar { flex-shrink: 0; }
 .brand-logo { width: 20px; height: 20px; display: inline-flex; flex-shrink: 0; }
 .brand-title-col { display: flex; flex-direction: column; line-height: 1.08; }
 .brand-title { font-size: 13.5px; font-weight: 760; letter-spacing: -0.015em; color: var(--text-primary); }
@@ -2474,37 +2477,44 @@ html[data-theme="cinema"][data-mode="light"] .mode-seg-btn.active {
    PILLAR 2: CANOPY STUDIO — FULL-PAGE VISUAL STORAGE, CLOUD & LOCAL AI
    ========================================================================== */
 
-/* Sidebar 2-Pillar Segmented Switcher (Canvas vs Canopy Studio) */
+/* Sidebar 2-Pillar Segmented Switcher (Studio vs Pulse) */
 .sidebar-pillar-nav {
-  margin: 4px 10px 8px;
+  margin: 6px 10px 7px;
   padding: 3px;
+  height: 36px;
+  box-sizing: border-box;
   border-radius: 10px;
   background: var(--bg-col-bar);
   border: 1px solid var(--border-strong);
   display: grid;
-  grid-template-columns: 1fr 1.25fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 3px;
   flex-shrink: 0;
+  overflow: hidden;
 }
 html[data-theme="neobrutalism"] .sidebar-pillar-nav {
   border: 2px solid var(--border-strong);
   box-shadow: 2.5px 2.5px 0px var(--border-strong);
 }
 .pillar-nav-btn {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 6px 8px;
+  gap: 5px;
+  padding: 0 6px;
+  height: 100%;
   border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   font-size: 11.5px;
-  font-weight: 680;
+  font-weight: 700;
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pillar-nav-btn:hover {
   color: var(--text-primary);
@@ -2542,8 +2552,41 @@ html[data-theme="neobrutalism"] .sidebar-pillar-nav {
   border: 1px solid color-mix(in srgb, var(--accent-primary) 55%, var(--border-strong)) !important;
 }
 
-/* ==================== CANOPY STUDIO — OBSIDIAN VISUAL BENTO WIDGET COMMAND CENTER ==================== */
-/* Seamless Full-Window Obsidian Chrome Immersion While Inside Canopy Studio */
+/* ==================== CANOPY PULSE — OBSIDIAN VISUAL BENTO & SYSTEM CARE COMMAND CENTER ==================== */
+/* Seamless Full-Window Obsidian Chrome Immersion & Laser-Aligned Top Dividers While Inside Pulse */
+body.in-canopy-studio {
+  --obs-bg: #07080c;
+  --obs-surface: #0f1219;
+  --obs-card: #12151e;
+  --obs-card-hi: #171b27;
+  --obs-pill: rgba(255, 255, 255, 0.055);
+  --obs-pill-hi: rgba(255, 255, 255, 0.11);
+  --obs-border: rgba(255, 255, 255, 0.075);
+  --obs-border-hi: rgba(255, 255, 255, 0.16);
+  --obs-text: #f8fafc;
+  --obs-sub: #94a3b8;
+  --obs-muted: #64748b;
+  --obs-lime: #b8ff3b;
+  --obs-mint: #72f6c5;
+  --obs-cyan: #22d3ee;
+  --obs-violet: #a855f7;
+  --obs-amber: #fbbf24;
+  --obs-coral: #fb7185;
+  color-scheme: dark;
+}
+body.in-canopy-studio .sidebar-scroll::-webkit-scrollbar,
+body.in-canopy-studio .studio-scroll::-webkit-scrollbar,
+body.in-canopy-studio .sc-items-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+  background: transparent;
+}
+body.in-canopy-studio .sidebar-scroll::-webkit-scrollbar-thumb,
+body.in-canopy-studio .studio-scroll::-webkit-scrollbar-thumb,
+body.in-canopy-studio .sc-items-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.13);
+  border-radius: 99px;
+}
 body.in-canopy-studio #sidebar,
 body.in-canopy-studio #toolbar,
 body.in-canopy-studio #statusbar {
@@ -2553,6 +2596,35 @@ body.in-canopy-studio #statusbar {
   color: #e2e8f0 !important;
   box-shadow: none !important;
 }
+body.in-canopy-studio #sidebar {
+  border-right: 1px solid rgba(255, 255, 255, 0.075) !important;
+}
+body.in-canopy-studio .sidebar-traffic-spacer,
+body.in-canopy-studio #toolbar {
+  height: 46px !important;
+  min-height: 46px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075) !important;
+  box-shadow: none !important;
+}
+body.in-canopy-studio .sidebar-neomyth-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.075) !important;
+}
+/* Hide Studio/Canvas-only breadcrumbs & view toggles when inside Pulse so the top bar is 100% unified! */
+body.in-canopy-studio .nav-history-group,
+body.in-canopy-studio #breadcrumb-bar,
+body.in-canopy-studio #tb-canvas-view-group,
+body.in-canopy-studio #tb-canvas-theme-group {
+  display: none !important;
+}
+body.in-canopy-studio #studio-topbar-nav {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+body.in-canopy-studio #toolbar .tb-left {
+  max-width: none !important;
+  overflow: visible !important;
+}
 body.in-canopy-studio .brand-title,
 body.in-canopy-studio .sb-item,
 body.in-canopy-studio .tb-title,
@@ -2560,6 +2632,11 @@ body.in-canopy-studio .pill-btn,
 body.in-canopy-studio .icon-btn,
 body.in-canopy-studio #global-search {
   color: #e2e8f0 !important;
+}
+body.in-canopy-studio .sb-item.active {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: none !important;
 }
 body.in-canopy-studio .sb-header,
 body.in-canopy-studio .drive-cap-label,
@@ -2648,16 +2725,19 @@ body.app-inactive #studio-page *::after {
   }
 }
 
-/* ==================== MINIMAL DYNAMIC-ISLAND TOP BAR ==================== */
+/* ==================== MINIMAL DYNAMIC-ISLAND TOP BAR (HORIZONTALLY ALIGNED WITH SIDEBAR PILLAR BAR!) ==================== */
 .st-topbar {
   position: relative;
   z-index: 4;
+  height: 49px;
+  min-height: 49px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 20px;
-  background: rgba(8, 10, 15, 0.82);
+  padding: 0 20px;
+  background: rgba(8, 10, 15, 0.86);
   backdrop-filter: blur(22px) saturate(165%);
   -webkit-backdrop-filter: blur(22px) saturate(165%);
   border-bottom: 1px solid var(--obs-border);
@@ -4581,28 +4661,188 @@ body.app-inactive #studio-page *::after {
   line-height: 1.4;
 }
 
-@media (max-width: 1160px) {
-  .st-overview-shell { grid-template-columns: 1fr; }
+/* ==================== UNIFIED 12-COLUMN SWISS BENTO GRID & CLEANMYMAC MODULES ==================== */
+.st-bento-12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.st-wallet-tall {
+  grid-column: span 3;
+  grid-row: span 2;
+  border-radius: 22px;
+  background: linear-gradient(170deg, #151926 0%, #0d1018 100%);
+  border: 1px solid var(--obs-border);
+  padding: 16px 16px 17px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 11px;
+  box-shadow: 0 14px 32px -14px rgba(0, 0, 0, 0.78);
+}
+
+.st-tinted-tile.tint-violet {
+  background: radial-gradient(135% 115% at 15% 0%, rgba(168, 85, 247, 0.25) 0%, #13111c 70%);
+  border-color: rgba(168, 85, 247, 0.22);
+}
+.st-puck-icon.violet {
+  background: var(--obs-violet);
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.42);
+}
+
+.st-free-ram-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 211, 238, 0.42);
+  background: rgba(34, 211, 238, 0.14);
+  color: var(--obs-cyan);
+  font-size: 9.8px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+.st-free-ram-chip:hover {
+  background: var(--obs-cyan);
+  color: #041318;
+}
+
+/* 2x2 Security Shield Micro-Matrix on Overview */
+.st-shield-2x2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 8px 0;
+}
+.st-shield-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 10.5px;
+  font-weight: 720;
+  color: var(--obs-text);
+}
+.st-shield-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--obs-lime);
+  box-shadow: 0 0 8px rgba(184, 255, 59, 0.7);
+  flex-shrink: 0;
+}
+.st-shield-dot.warn {
+  background: var(--obs-amber);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.7);
+}
+
+/* Speed & Hardware Vitals 4-Card Strip */
+.st-vitals-4col {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.st-vital-card {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: linear-gradient(165deg, #151a27 0%, #0e1119 100%);
+  border: 1px solid var(--obs-border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* App Uninstaller Rows with Native App Icon */
+.st-app-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.032);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.st-app-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--obs-border-hi);
+}
+.st-app-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.st-app-meta-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.st-tag-pill {
+  font-size: 9.8px;
+  font-weight: 740;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--obs-sub);
+  font-variant-numeric: tabular-nums;
+}
+.st-tag-pill.unused {
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--obs-amber);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+.st-danger-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 113, 133, 0.4);
+  background: rgba(251, 113, 133, 0.13);
+  color: var(--obs-coral);
+  font-size: 10.8px;
+  font-weight: 760;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+.st-danger-btn:hover {
+  background: var(--obs-coral);
+  color: #160408;
+}
+
+@media (max-width: 1180px) {
+  .st-wallet-tall { grid-column: span 12; grid-row: auto; }
+  .st-bento-12 > .st-col-5,
+  .st-bento-12 > .st-col-4,
+  .st-bento-12 > .st-col-3 { grid-column: span 6; }
+  .st-vitals-4col { grid-template-columns: repeat(2, 1fr); }
   .st-two-col { grid-template-columns: 1fr; }
 }
-@media (max-width: 880px) {
-  .st-col-6, .st-col-7, .st-col-5 { grid-column: span 12; }
-  .st-col-2 { grid-column: span 4; }
+@media (max-width: 860px) {
+  .st-bento-12 > * { grid-column: span 12 !important; }
+  .st-vitals-4col { grid-template-columns: 1fr; }
 }
 
 .brand-test-badge {
   display: inline-flex;
   align-items: center;
-  padding: 1.5px 6px;
-  margin-left: 5px;
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  border-radius: 5px;
+  padding: 1px 4.5px;
+  margin-left: 2px;
+  font-size: 8.2px;
+  font-weight: 820;
+  letter-spacing: 0.06em;
+  border-radius: 4px;
   background: rgba(245, 158, 11, 0.18);
   color: #fbbf24;
   border: 1px solid rgba(245, 158, 11, 0.48);
-  line-height: 1.2;
+  line-height: 1.15;
+  flex-shrink: 0;
 }
 html[data-mode="light"] .brand-test-badge {
   background: rgba(217, 119, 6, 0.14);
