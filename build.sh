@@ -40,6 +40,7 @@ fi
 
 FRAMEWORKS=(
   -framework Cocoa
+  -framework Carbon
   -framework CoreServices
   -framework WebKit
   -framework QuickLookUI

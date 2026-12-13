@@ -119,13 +119,13 @@
           </nav>
         </div>
 
-        <!-- CENTERED ⌘K OMNI-SEARCH & COMMAND BAR -->
+        <!-- CENTERED ⌘K OMNI-SEARCH & SPOTLIGHT / RAYCAST COMMAND BAR -->
         <div class="tb-center-omni">
           <div class="search-box omni-search-box" id="omni-search-shell">
             <span id="search-icon-slot" class="search-icon"></span>
-            <input id="global-search" type="text" placeholder="Search files, drives, or run command…" autocomplete="off" spellcheck="false" />
+            <input id="global-search" type="text" placeholder="Apps, files, math, clipboard, or command…" autocomplete="off" spellcheck="false" />
             <button id="btn-clear-search" class="search-clear hidden" title="Clear">×</button>
-            <span class="omni-kbd-hint" id="omni-kbd-hint" title="Open Command & Search Palette (⌘K)">⌘K</span>
+            <span class="omni-kbd-hint" id="omni-kbd-hint" title="Open Canopy Omni Launcher (⌘K · Global ⌥Space)">⌘K</span>
           </div>
         </div>
 
@@ -172,6 +172,40 @@
         </div>
       </header>
 
+      <!-- TOP-LEVEL ⌘K SPOTLIGHT + RAYCAST OMNI COMMAND DECK (WORKS ACROSS STUDIO & PULSE!) -->
+      <div id="search-results-panel" class="floating-panel omni-results-panel omni-deck hidden" role="dialog" aria-label="Canopy Omni Launcher">
+        <div class="omni-filter-bar">
+          <div id="omni-filter-chips" class="omni-filter-chips" role="tablist">
+            <button type="button" class="omni-chip active" data-omni-cat="all">All</button>
+            <button type="button" class="omni-chip" data-omni-cat="apps">Apps</button>
+            <button type="button" class="omni-chip" data-omni-cat="commands">Commands</button>
+            <button type="button" class="omni-chip" data-omni-cat="files">Files &amp; Drives</button>
+            <button type="button" class="omni-chip" data-omni-cat="clipboard">Clipboard</button>
+            <button type="button" class="omni-chip" data-omni-cat="shell">Shell &gt;</button>
+          </div>
+          <div class="omni-header-meta">
+            <span id="search-results-title" class="omni-count-lbl">Omni Ready</span>
+            <span id="search-scope-note" class="omni-hk-pill" title="Press ⌥Space anywhere on macOS to open Canopy Omni">⌥Space</span>
+          </div>
+        </div>
+        <div class="omni-split-body">
+          <div id="search-results-list" class="fp-scroll omni-left-list"></div>
+          <aside id="omni-preview-pane" class="omni-right-preview"></aside>
+        </div>
+        <div id="omni-footer-bar" class="omni-footer-bar">
+          <div class="omni-foot-left">
+            <span><kbd>↑↓</kbd> Navigate</span>
+            <span><kbd>↵</kbd> <strong id="omni-primary-verb">Open</strong></span>
+            <span><kbd>⌘↵</kbd> <span id="omni-secondary-verb">Studio</span></span>
+            <span><kbd>⌥↵</kbd> Finder</span>
+            <span><kbd>Tab</kbd> Filter</span>
+          </div>
+          <div class="omni-foot-right">
+            <button type="button" id="btn-omni-pop-spotlight" class="omni-mini-btn" title="Pop out Floating Global Launcher (⌥Space)">↗ Float (⌥Space)</button>
+          </div>
+        </div>
+      </div>
+
       <!-- SPATIAL CANVAS STAGE (ISOLATES TRANSFORMED WORLD FROM FIXED HUD OVERLAY SO HUD NEVER DRIFTS!) -->
       <div id="canvas-stage">
         <div id="canvas-viewport" data-surface="crosshairs">
@@ -198,15 +232,6 @@
                 <button id="btn-empty-choose" class="secondary-btn">Choose Folder…</button>
               </div>
             </div>
-          </div>
-
-          <!-- CENTERED ⌘K COMMAND & SEARCH PALETTE POPOVER -->
-          <div id="search-results-panel" class="floating-panel omni-results-panel hidden">
-            <div class="fp-header">
-              <span id="search-results-title">Omni-Search & Commands</span>
-              <span id="search-scope-note" class="fp-sub">Actions + Online & Unplugged Drives</span>
-            </div>
-            <div id="search-results-list" class="fp-scroll"></div>
           </div>
 
           <!-- DROP BASKET / THE SHELF -->
@@ -535,5 +560,6 @@
   <script src="icons.js"></script>
   <script src="canvas.js"></script>
   <script src="ops.js"></script>
+  <script src="omni.js"></script>
 </body>
 </html>

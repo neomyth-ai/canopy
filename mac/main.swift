@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     let updater = AutoUpdater()
     let thumbHandler = CanopyThumbSchemeHandler()
     var menuBarController: PulseMenuBarController?
+    var spotlightController: CanopySpotlightController?
     let isTestBuild: Bool = (Bundle.main.infoDictionary?["CanopyIsTestBuild"] as? Bool) == true
     lazy var webDir: URL = Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true)
     lazy var stateFileURL: URL = {
@@ -145,11 +146,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             self?.emitToJS("updateProgress", payload: ev)
         }
 
-        // Install Native macOS Menu Bar Widget (Canopy Pulse Popover)
+        // Install Native macOS Menu Bar Widget (Canopy Pulse Popover) + Global ⌥Space Spotlight/Raycast Launcher + Clipboard Vault
         if ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"] == nil {
+            OmniClipboardVault.shared.startMonitoring()
+
+            let sp = CanopySpotlightController(
+                indexDB: indexDB,
+                webDir: webDir,
+                thumbHandler: thumbHandler,
+                mainWindow: window,
+                isTestBuild: isTestBuild
+            )
+            sp.onDispatchToMainApp = { [weak self] targetAction, payload in
+                guard let self = self else { return }
+                NSApp.activate(ignoringOtherApps: true)
+                self.window.makeKeyAndOrderFront(nil)
+                var msg = payload
+                msg["targetAction"] = targetAction
+                self.emitToJS("spotlightDispatch", payload: msg)
+            }
+            if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil {
+                sp.installGlobalHotKey()
+            }
+            self.spotlightController = sp
+
             let mb = PulseMenuBarController(indexDB: indexDB, webDir: webDir, isTestBuild: isTestBuild)
             mb.onOpenMainApp = { [weak self] page, subTab, drivePath in
                 guard let self = self else { return }
+                if page == "spotlight" {
+                    self.spotlightController?.showPanel(initialQuery: subTab)
+                    return
+                }
                 NSApp.activate(ignoringOtherApps: true)
                 self.window.makeKeyAndOrderFront(nil)
                 var payload: [String: Any] = ["page": page]
@@ -658,14 +685,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 reply(res)
             }
 
-        case "search":
+        case "search", "omniSearch":
             let q = args["query"] as? String ?? ""
             let scope = args["scopePath"] as? String
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else { return }
-                let items = self.indexDB.search(query: q, scopePath: scope, limit: 160)
+                let items = OmniLauncherEngine.hybridSearch(query: q, scopePath: scope, indexDB: self.indexDB)
                 reply(["query": q, "results": items, "indexStatus": self.indexDB.statusDict()])
             }
+
+        case "omniBootstrap", "omniApps":
+            let force = args["force"] as? Bool ?? false
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                guard let self = self else { return }
+                let apps = OmniLauncherEngine.catalogApplications(forceRefresh: force)
+                reply([
+                    "ok": true,
+                    "apps": apps,
+                    "panes": OmniLauncherEngine.systemSettingsPanes,
+                    "clipboard": OmniClipboardVault.shared.listDicts(),
+                    "globalHotKeyEnabled": self.spotlightController?.hotKeyEnabled ?? true
+                ])
+            }
+
+        case "omniLaunchApp":
+            let path = args["path"] as? String ?? ""
+            OmniLauncherEngine.launchApplication(path: path) { res in
+                reply(res)
+            }
+
+        case "omniQuitApp":
+            let path = args["path"] as? String ?? ""
+            let force = args["force"] as? Bool ?? false
+            reply(OmniLauncherEngine.quitApplication(path: path, force: force))
+
+        case "omniOpenPane":
+            let uri = args["uri"] as? String ?? ""
+            if let u = URL(string: uri) {
+                NSWorkspace.shared.open(u)
+            }
+            reply(["ok": true])
+
+        case "omniSystemCommand":
+            let cmdId = args["commandId"] as? String ?? ""
+            let arg = args["argument"] as? String
+            OmniLauncherEngine.executeSystemCommand(
+                commandId: cmdId,
+                argument: arg,
+                mainWindow: self.window,
+                indexDB: self.indexDB
+            ) { res in
+                reply(res)
+            }
+
+        case "omniClipboardList":
+            reply(["ok": true, "entries": OmniClipboardVault.shared.listDicts()])
+
+        case "omniClipboardActivate":
+            let id = args["id"] as? String ?? ""
+            reply(OmniClipboardVault.shared.activateEntry(id: id))
+
+        case "omniClipboardPin":
+            let id = args["id"] as? String ?? ""
+            reply(OmniClipboardVault.shared.togglePin(id: id))
+
+        case "omniClipboardClear":
+            let all = args["all"] as? Bool ?? false
+            reply(OmniClipboardVault.shared.clearUnpinned(clearAll: all))
+
+        case "omniToggleSpotlight":
+            let q = args["query"] as? String
+            if let q = q, !q.isEmpty {
+                spotlightController?.showPanel(initialQuery: q)
+            } else {
+                spotlightController?.togglePanel()
+            }
+            reply(["ok": true])
+
+        case "omniSetGlobalHotKey":
+            let enabled = args["enabled"] as? Bool ?? true
+            spotlightController?.setGlobalHotKeyEnabled(enabled)
+            reply(["ok": true, "enabled": spotlightController?.hotKeyEnabled ?? false])
 
         case "reindex":
             startCrawl(force: true)
@@ -931,6 +1031,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 pb.writeObjects(urls)
             } else {
                 pb.setString(text, forType: .string)
+                OmniClipboardVault.shared.recordExplicitText(text, sourceApp: "Canopy")
             }
             reply(["ok": true])
 
@@ -1156,6 +1257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 window.backgroundColor = NSColor(red: 0.06, green: 0.08, blue: 0.11, alpha: 1.0)
             }
             menuBarController?.setTheme(theme: theme, mode: mode)
+            spotlightController?.setTheme(theme: theme, mode: mode)
             reply(["ok": true])
 
         case "chooseWallpaper":
@@ -1247,6 +1349,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 }
             } else {
                 reply(["ok": false, "error": "Menu Bar controller not active"])
+            }
+
+        case "takeSpotlightSnapshot":
+            let q = args["query"] as? String ?? ""
+            let outPath = args["path"] as? String ?? (NSTemporaryDirectory() + "canopy-spotlight.png")
+            if let sp = self.spotlightController {
+                sp.captureSnapshot(query: q, outPath: outPath) { ok in
+                    reply(["ok": ok, "path": outPath])
+                }
+            } else {
+                reply(["ok": false, "error": "Spotlight controller not active"])
             }
 
         case "selftestDone":
@@ -1479,6 +1592,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         // 7. Tools
         let toolsItem = NSMenuItem(); main.addItem(toolsItem)
         let toolsMenu = NSMenu(title: "Tools")
+        toolsMenu.addItem(makeJSItem("Omni Launcher — Apps, Math, Clipboard & System…", cmd: "openOmniPalette", key: "k"))
+        toolsMenu.addItem(makeJSItem("Floating Global Launcher (⌥Space)…", cmd: "openGlobalSpotlight"))
+        toolsMenu.addItem(makeJSItem("Clipboard History…", cmd: "openOmniClipboard", key: "V", mods: [.command, .option, .shift]))
+        toolsMenu.addItem(.separator())
         toolsMenu.addItem(makeJSItem("Canopy Pulse — Mac Health, Drives & Cloud", cmd: "openStorageCenter", key: "I", mods: [.command, .shift]))
         toolsMenu.addItem(.separator())
         toolsMenu.addItem(makeJSItem("Toggle Drop Basket", cmd: "toggleShelf", key: "B", mods: [.command, .shift]))

@@ -605,6 +605,7 @@
 
       <footer class="deck-ftr">
         <button type="button" class="ftr-btn" id="btn-open-studio">Studio ↗</button>
+        <button type="button" class="ftr-btn" id="btn-open-omni" title="Open Canopy Omni Launcher (⌥Space)">⌘ Omni</button>
         <button type="button" class="ftr-btn primary" id="btn-open-pulse">Open Pulse</button>
         <button type="button" class="ftr-btn" id="btn-open-atelier" title="Toolbox (Right-Click to Quit)">Tools</button>
       </footer>
@@ -1039,6 +1040,7 @@
     });
     document.getElementById("btn-hdr-pulse").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "overview" }));
     document.getElementById("btn-open-pulse").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "overview" }));
+    document.getElementById("btn-open-omni").addEventListener("click", () => callMenu("openApp", { page: "spotlight" }));
     document.getElementById("btn-open-studio").addEventListener("click", () => callMenu("openApp", { page: "studio" }));
     document.getElementById("btn-open-atelier").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "atelier" }));
     document.getElementById("btn-open-atelier").addEventListener("contextmenu", (e) => { e.preventDefault(); callMenu("quit"); });

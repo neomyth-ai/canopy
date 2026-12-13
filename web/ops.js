@@ -2267,6 +2267,7 @@ function buildCanopyThemeIcon(kind = "pulse") {
       ${glyphPaths(fg, pal.accent)}
     </svg>`;
 }
+window.buildCanopyThemeIcon = buildCanopyThemeIcon;
 
 function buildTreemapRects(items, x0 = 0, y0 = 0, w = 100, h = 100) {
   if (!items || items.length === 0) return [];
@@ -4407,6 +4408,9 @@ window.__canopyEvent = function(event, payload) {
       window.openCanopyStudio((payload && payload.tab) || "overview", null, false);
     }
   }
+  else if (event === "spotlightDispatch") {
+    window.__handleSpotlightDispatch && window.__handleSpotlightDispatch(payload);
+  }
   else if (event === "volumesChanged") {
     AppState.sidebar = payload;
     window.renderSidebar();
@@ -4551,6 +4555,8 @@ async function handleMenuCommand(cmd) {
       break;
     case "addStickyNote": window.addSpatialNote({ style: "note" }); break;
     case "openOmniPalette": window.openOmniPalette(); break;
+    case "openGlobalSpotlight": CanopyBridge.call("omniToggleSpotlight", {}); break;
+    case "openOmniClipboard": window.openOmniPalette("", "clipboard"); break;
     case "addRootFolder": {
       const res = await CanopyBridge.call("chooseFolder", { multiple: true, prompt: "Add to Canvas" });
       for (const p of (res.paths || [])) await window.openOrFocusRootCard(p);
@@ -4614,7 +4620,7 @@ async function handleMenuCommand(cmd) {
     case "toggleCanvasLock": window.toggleCanvasLock(); break;
     case "viewList": document.getElementById("btn-view-list").click(); break;
     case "viewGrid": document.getElementById("btn-view-grid").click(); break;
-    case "focusSearch": document.getElementById("global-search").focus({ preventScroll: true }); document.getElementById("global-search").select(); break;
+    case "focusSearch": window.openOmniPalette(); break;
     case "toggleSidebar": toggleSidebar(); break;
     case "toggleMinimap": document.getElementById("btn-toggle-minimap").click(); break;
     case "toggleInspector": document.getElementById("btn-toggle-inspector").click(); break;
@@ -5793,8 +5799,55 @@ window.runCanopySelfTest = async function() {
     // Test Ask Local AI natural-language query
     const aiRes = await CanopyBridge.call("storageAskAI", { query: "installed apps on macintosh hd" });
     assert(!!aiRes.ok && typeof aiRes.answer === "string", `Local AI query succeeded: ${aiRes.answer}`);
+
+    // 8. Test Spotlight + Raycast Omni Launcher (⌘K In-App across Pulse & Studio + ⌥Space Floating Global Panel)
+    const omniBoot = await CanopyBridge.call("omniBootstrap", { force: true });
+    assert(
+      !!omniBoot.ok && Array.isArray(omniBoot.apps) && omniBoot.apps.length >= 20 && Array.isArray(omniBoot.panes) && omniBoot.panes.length >= 15,
+      `Omni catalog discovered ${omniBoot.apps?.length || 0} macOS apps & ${omniBoot.panes?.length || 0} System Settings panes`
+    );
+
+    const mCalc = window.evaluateCanopyOmniMath("1920 * 1080");
+    const mUnit = window.evaluateCanopyOmniMath("245 gb to tb");
+    const mTc = window.evaluateCanopyOmniMath("360 frames at 24fps");
+    const mCol = window.evaluateCanopyOmniMath("#fde047");
+    assert(
+      mCalc?.copyValue === "2073600" && mUnit?.answer?.includes("0.245 TB") && mTc?.copyValue === "00:00:15:00" && mCol?.kind === "color",
+      "Omni Instant Math, Storage Unit, 24fps SMPTE Timecode & Color Evaluator verified"
+    );
+
+    const shRes = await CanopyBridge.call("omniSystemCommand", { commandId: "run_shell", argument: "sw_vers -productName" });
+    assert(!!shRes.ok && String(shRes.output || "").includes("macOS"), `Omni quick zsh shell runner verified (${String(shRes.output || "").trim()})`);
+
+    // Open ⌘K Omni Launcher WHILE INSIDE PULSE (Aurora Dark) & snapshot App Launcher + Right Inspector
+    await window.openOmniPalette("safari", "all");
+    await new Promise(r => setTimeout(r, 320));
+    const omniRect = document.getElementById("search-results-panel").getBoundingClientRect();
+    const pvText = document.getElementById("omni-preview-pane")?.innerText || "";
+    assert(omniRect.width >= 680 && pvText.includes("Safari"), `Omni 2-Column Split-Pane Deck visible inside Pulse (${Math.round(omniRect.width)}x${Math.round(omniRect.height)}px)`);
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_omni_apps_aurora.png` });
+    document.getElementById("search-results-panel").classList.add("hidden");
+
+    // Capture Standalone ⌥Space Floating Global Launcher in Aurora Dark ("sfx" acronym -> Search FX)
+    const spAurora = await CanopyBridge.call("takeSpotlightSnapshot", { query: "sfx", path: `${snapDir}/canopy_spotlight_aurora.png` });
+    assert(!!spAurora.ok, "Captured Standalone ⌥Space Floating Global Launcher (Aurora Dark · acronym match)");
+
+    // Return to Spatial Studio Canvas, switch to Neo-Brutalism Light & test ⌘K Cinema Timecode Calculator + Floating ⌥Space Panel
     window.switchToCanvasPage();
-    assert(AppState.activePage === "canvas", "Returned cleanly from Canopy Studio to Spatial Canvas");
+    assert(AppState.activePage === "canvas", "Returned cleanly from Canopy Pulse to Spatial Studio");
+    AppState.theme = "neobrutalism";
+    AppState.colorMode = "light";
+    window.applyThemeAndStyle();
+    await CanopyBridge.call("syncMenuBarTheme", { theme: "neobrutalism", mode: "light" });
+    await window.openOmniPalette("360 frames at 24fps", "all");
+    await new Promise(r => setTimeout(r, 300));
+    const bigAns = document.querySelector("#omni-preview-pane .omni-pv-bignum")?.innerText || "";
+    assert(bigAns.includes("00:00:15:00"), `Omni Neo-Brutalism Timecode Inspector rendered (${bigAns})`);
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_omni_calc_brutal.png` });
+    document.getElementById("search-results-panel").classList.add("hidden");
+
+    const spBrutal = await CanopyBridge.call("takeSpotlightSnapshot", { query: "245 gb to tb", path: `${snapDir}/canopy_spotlight_brutal.png` });
+    assert(!!spBrutal.ok, "Captured Standalone ⌥Space Floating Global Launcher (Neo-Brutalism Light · Unit Converter)");
 
     // Clean up QA sandbox
     [...AppState.notes].forEach(n => window.removeSpatialNote(n.id));
