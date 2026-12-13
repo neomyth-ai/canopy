@@ -1124,7 +1124,7 @@ enum PowerGitEngine {
             ? cwd
             : fm.homeDirectoryForCurrentUser.path
 
-        // 1. First check if input resolves to a folder or archive on disk (just like rustyfiles address_cmd!)
+        // 1. First check if input resolves to a folder or browsable archive on disk
         let expanded: String
         if trimmed.hasPrefix("~") {
             expanded = (trimmed as NSString).expandingTildeInPath
