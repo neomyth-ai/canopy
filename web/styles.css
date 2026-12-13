@@ -4660,4 +4660,270 @@ html[data-mode="light"] .unlocked-pill.is-test-build {
   border-color: rgba(217, 119, 6, 0.38) !important;
 }
 
+/* ==================== v2.7 POWER ENGINE UI (ARCHIVES, GIT, UNDO, CHECKSUMS, ORGANIZER, LOCKER & BENCHMARK) ==================== */
+.card-git-pill,
+.card-archive-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  font-size: 9.8px;
+  font-weight: 720;
+  font-family: var(--cp-font-mono, ui-monospace, SFMono-Regular, monospace);
+  letter-spacing: 0.01em;
+  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-pill));
+  color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 28%, var(--border-subtle));
+  cursor: pointer;
+  flex-shrink: 0;
+  max-width: 124px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-git-pill.is-dirty {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.42);
+  color: #fbbf24;
+}
+html[data-mode="light"] .card-git-pill.is-dirty {
+  background: rgba(245, 158, 11, 0.16);
+  color: #92400e;
+  border-color: rgba(217, 119, 6, 0.48);
+}
+.card-archive-pill {
+  background: rgba(168, 85, 247, 0.16);
+  border-color: rgba(168, 85, 247, 0.42);
+  color: #d8b4fe;
+  cursor: default;
+}
+html[data-mode="light"] .card-archive-pill {
+  color: #6b21a8;
+  background: rgba(168, 85, 247, 0.13);
+}
+html[data-theme="neobrutalism"] .card-git-pill,
+html[data-theme="neobrutalism"] .card-archive-pill {
+  border-width: 1.5px;
+  border-color: var(--border-strong);
+  border-radius: 6px;
+}
+
+.arc-open-pill {
+  font-size: 8.6px;
+  font-weight: 780;
+  letter-spacing: 0.05em;
+  padding: 1px 4.5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent-primary) 14%, var(--bg-pill));
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.git-entry-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3.5px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  font-family: var(--cp-font-mono, ui-monospace, monospace);
+  flex-shrink: 0;
+}
+.git-entry-badge.git-m { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+.git-entry-badge.git-a { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+.git-entry-badge.git-d { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+.git-entry-badge.git-u { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
+html[data-mode="light"] .git-entry-badge.git-m { color: #b45309; }
+html[data-mode="light"] .git-entry-badge.git-a { color: #047857; }
+html[data-mode="light"] .git-entry-badge.git-d { color: #b91c1c; }
+html[data-mode="light"] .git-entry-badge.git-u { color: #0369a1; }
+
+.card-cmd-toggle {
+  font-family: var(--cp-font-mono, ui-monospace, monospace);
+  font-size: 10px !important;
+  font-weight: 800 !important;
+}
+.card-cmd-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--bg-pill);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.card-cmd-prompt {
+  font-family: var(--cp-font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--accent-primary);
+}
+.card-cmd-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--cp-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  outline: none;
+}
+.card-cmd-input:focus {
+  border-color: var(--accent-primary);
+}
+
+.act-hud-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+}
+.act-hud-badge {
+  font-size: 9.8px;
+  font-weight: 700;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  background: var(--bg-pill);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+.act-ctrl-btn {
+  padding: 2px 8px !important;
+  font-size: 10.5px !important;
+}
+
+.undo-redo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px !important;
+}
+.sb-undo-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 10.8px;
+  font-weight: 680;
+  padding: 1px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.sb-undo-btn:hover {
+  background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
+}
+
+.cmp-opt-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: var(--bg-pill);
+  border: 1px solid var(--border-subtle);
+}
+
+.insp-hash-card {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--bg-pill);
+  border: 1px solid var(--border-subtle);
+}
+.insp-hash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--border-subtle);
+  font-size: 10.8px;
+}
+.insp-hash-row:last-of-type {
+  border-bottom: none;
+}
+.insp-hash-lbl {
+  font-weight: 750;
+  color: var(--text-muted);
+  width: 56px;
+  flex-shrink: 0;
+}
+.insp-hash-val {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--cp-font-mono, ui-monospace, monospace);
+  font-size: 10.2px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hash-verify-status {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 720;
+}
+.hash-verify-status.ok {
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+.hash-verify-status.bad {
+  background: rgba(239, 68, 68, 0.16);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.org-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+.org-preset-card {
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-pill);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+.org-preset-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-strong);
+}
+.org-preset-card.active {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
+.bench-gauge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.bench-metric-card {
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--bg-pill);
+  border: 1.5px solid var(--border-subtle);
+}
+html[data-theme="neobrutalism"] .insp-hash-card,
+html[data-theme="neobrutalism"] .org-preset-card,
+html[data-theme="neobrutalism"] .bench-metric-card {
+  border-width: 2px;
+  border-color: var(--border-strong);
+}
+
 .hidden { display: none !important; }

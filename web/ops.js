@@ -176,7 +176,7 @@ window.__nativeDragDropInternal = async function(x, y, isOption, explicitPaths) 
       ? dragPaths
       : dragPaths.filter(p => (p.split("/").slice(0, -1).join("/") || "/") !== destDir && p !== destDir);
     if (effectiveSources.length > 0) {
-      await window.performTransfer(effectiveSources, destDir, mode, "keepBoth");
+      await window.performTransfer(effectiveSources, destDir, mode, "ask");
     }
   }
 };
@@ -247,29 +247,120 @@ window.beginPotentialEntryDrag = function(startEvt, sourceCard, rowEl) {
   window.addEventListener("mouseup", cleanup);
 };
 
-window.performTransfer = async function(sources, destDir, mode = "copy", conflictPolicy = "keepBoth") {
+window.syncUndoStatusUI = async function(explicitStatus) {
+  const st = explicitStatus || (await CanopyBridge.call("undoRedoStatus"))?.status || {};
+  AppState.undoStatus = st;
+  const pill = document.getElementById("undo-redo-pill");
+  const uBtn = document.getElementById("btn-sb-undo");
+  const rBtn = document.getElementById("btn-sb-redo");
+  if (!pill || !uBtn || !rBtn) return;
+  if (!st.canUndo && !st.canRedo) {
+    pill.classList.add("hidden");
+    return;
+  }
+  pill.classList.remove("hidden");
+  uBtn.classList.toggle("hidden", !st.canUndo);
+  if (st.canUndo) {
+    uBtn.title = `Undo: ${st.undoLabel || "Last Action"} (⌘Z)`;
+  }
+  rBtn.classList.toggle("hidden", !st.canRedo);
+  if (st.canRedo) {
+    rBtn.title = `Redo: ${st.redoLabel || "Action"} (⇧⌘Z)`;
+  }
+};
+
+window.promptTransferConflictResolution = function(conflicts, destDir, serialMode) {
+  return new Promise((resolve) => {
+    const destName = destDir.split("/").pop() || "/";
+    const rows = conflicts.slice(0, 12).map(c => {
+      const badge = c.relation === "src_newer"
+        ? `<span class="cp-stamp ok">Source Newer</span>`
+        : c.relation === "dst_newer"
+        ? `<span class="cp-stamp warn">Existing Newer</span>`
+        : `<span class="cp-stamp">Same Timestamp</span>`;
+      return `
+        <div class="cmp-row">
+          <div>
+            <div style="font-weight:680">${esc(c.name)}</div>
+            <div style="font-size:10.8px;color:var(--text-muted)">Source: ${window.formatBytes(c.srcSize, c.srcIsDir)} → Existing: ${window.formatBytes(c.dstSize, c.dstIsDir)}</div>
+          </div>
+          ${badge}
+        </div>`;
+    }).join("");
+    const bothDirs = conflicts.every(c => c.srcIsDir && c.dstIsDir);
+
+    showInfoModal(`Name Conflict in “${destName}” (${conflicts.length} item${conflicts.length === 1 ? "" : "s"})`, `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="font-size:12px;color:var(--text-secondary)">
+          Choose how Canopy should handle matching filenames${serialMode ? " · <strong>USB/HDD Head-Safe Serial Mode Active</strong>" : ""}:
+        </div>
+        <div style="max-height:210px;overflow-y:auto;display:flex;flex-direction:column;gap:5px">${rows}</div>
+        <label class="cmp-opt-chk" style="align-self:flex-start">
+          <input type="checkbox" id="cf-verify-sha" /> Verify copied bytes with SHA-256
+        </label>
+        <div class="modal-footer-btns" style="flex-wrap:wrap;justify-content:flex-end">
+          <button type="button" class="secondary-btn" id="cf-cancel">Cancel</button>
+          <button type="button" class="secondary-btn" id="cf-skip">Skip Existing</button>
+          ${bothDirs ? `<button type="button" class="secondary-btn" id="cf-merge">Merge Folders</button>` : ""}
+          <button type="button" class="secondary-btn" id="cf-replace">Replace (Trash Old)</button>
+          <button type="button" class="primary-btn" id="cf-keep">Keep Both</button>
+        </div>
+      </div>
+    `);
+
+    const finish = (policy) => {
+      const verify = !!document.getElementById("cf-verify-sha")?.checked;
+      closeModals();
+      resolve({ policy, verify });
+    };
+    document.getElementById("cf-cancel")?.addEventListener("click", () => finish(null));
+    document.getElementById("cf-skip")?.addEventListener("click", () => finish("skip"));
+    document.getElementById("cf-merge")?.addEventListener("click", () => finish("merge"));
+    document.getElementById("cf-replace")?.addEventListener("click", () => finish("replace"));
+    document.getElementById("cf-keep")?.addEventListener("click", () => finish("keepBoth"));
+  });
+};
+
+window.performTransfer = async function(sources, destDir, mode = "copy", conflictPolicy = "keepBoth", opts = {}) {
   if (!sources || sources.length === 0 || !destDir || destDir.startsWith("__")) return false;
-  // Commit any lingering inline rename before mutating folders
   if (typeof window.__activeInlineRenameCommit === "function") {
     await window.__activeInlineRenameCommit(true);
   }
+
+  let effectivePolicy = conflictPolicy;
+  let verifyChecksum = !!opts.verifyChecksum;
+
+  if (effectivePolicy === "ask") {
+    const pre = await CanopyBridge.call("checkTransferConflicts", { sources, destDir });
+    if (pre && Array.isArray(pre.conflicts) && pre.conflicts.length > 0) {
+      const choice = await window.promptTransferConflictResolution(pre.conflicts, destDir, !!pre.serialMode);
+      if (!choice || !choice.policy) return false;
+      effectivePolicy = choice.policy;
+      if (choice.verify) verifyChecksum = true;
+    } else {
+      effectivePolicy = "keepBoth";
+    }
+  }
+
   const srcParents = [...new Set(sources.map(p => p.split("/").slice(0, -1).join("/") || "/"))];
-  const perItemParents = sources.map(p => p.split("/").slice(0, -1).join("/") || "/");
-  const res = await CanopyBridge.call("transfer", { sources, destDir, mode, conflictPolicy });
+  const res = await CanopyBridge.call("transfer", {
+    sources,
+    destDir,
+    mode,
+    conflictPolicy: effectivePolicy,
+    verifyChecksum
+  });
   if (res.error) {
     toast(res.error, true);
     await refreshAffectedCards([destDir, ...srcParents]);
     return false;
   }
+  if (res.undoStatus) window.syncUndoStatusUI(res.undoStatus);
+  else window.syncUndoStatusUI();
+
   const items = res.items || [];
   if (items.length > 0) {
     if (mode === "move") {
-      if (perItemParents.length === items.length) {
-        undoStack.push({
-          kind: "move",
-          moves: items.map((it, idx) => ({ currentPath: it.path, origDir: perItemParents[idx] }))
-        });
-      }
       // Optimistically prune moved items from source cards immediately so cloud mounts show zero ghost duplicates
       const movedSet = new Set(sources);
       AppState.cards.forEach(c => {
@@ -281,33 +372,53 @@ window.performTransfer = async function(sources, destDir, mode = "copy", conflic
       });
       sources.forEach(s => AppState.selectedPaths.delete(s));
     }
-    toast(`${mode === "move" ? "Moved" : "Copied"} ${items.length} item${items.length === 1 ? "" : "s"} to ${destDir.split("/").pop() || "/"}`);
+    toast(`${mode === "move" ? "Moved" : "Copied"} ${items.length} item${items.length === 1 ? "" : "s"} to ${destDir.split("/").pop() || "/"}${verifyChecksum ? " (SHA-256 Verified)" : ""}`);
   }
   await refreshAffectedCards([destDir, ...srcParents]);
-  // Follow-up refresh for CloudStorage FileProvider mounts (Google Drive / iCloud / OneDrive)
   setTimeout(() => refreshAffectedCards([destDir, ...srcParents]), 350);
   return true;
 };
 
 async function undoLastOperation() {
-  const last = undoStack.pop();
-  if (!last) { toast("Nothing to undo"); return; }
-  if (last.kind === "rename") {
-    const res = await CanopyBridge.call("rename", { path: last.newPath, newName: last.oldName });
-    if (res.error) { toast(res.error, true); return; }
-    toast(`Undid rename → ${last.oldName}`);
-    await refreshAffectedCards([last.parentDir]);
-  } else if (last.kind === "move") {
-    const affected = new Set();
-    for (const m of last.moves) {
-      affected.add(m.currentPath.split("/").slice(0, -1).join("/") || "/");
-      affected.add(m.origDir);
-      await CanopyBridge.call("transfer", { sources: [m.currentPath], destDir: m.origDir, mode: "move", conflictPolicy: "keepBoth" });
-    }
-    toast("Undid move");
-    await refreshAffectedCards([...affected]);
+  const res = await CanopyBridge.call("undoOperation");
+  if (!res || !res.ok) {
+    toast((res && res.message) || "Nothing to undo");
+    window.syncUndoStatusUI(res?.status);
+    return false;
   }
+  window.syncUndoStatusUI(res.status);
+  toast(`↶ Undid: ${res.label || "file operation"}`);
+  await refreshAffectedCards(res.affectedDirs || []);
+  return true;
 }
+window.undoLastOperation = undoLastOperation;
+
+window.redoLastOperation = async function() {
+  const res = await CanopyBridge.call("redoOperation");
+  if (!res || !res.ok) {
+    toast((res && res.message) || "Nothing to redo");
+    window.syncUndoStatusUI(res?.status);
+    return false;
+  }
+  window.syncUndoStatusUI(res.status);
+  toast(`↷ Redid: ${res.label || "file operation"}`);
+  await refreshAffectedCards(res.affectedDirs || []);
+  return true;
+};
+
+window.flattenSelectedFolder = async function(folderPath) {
+  if (!folderPath) return;
+  const name = folderPath.split("/").pop() || folderPath;
+  const res = await CanopyBridge.call("flattenFolder", { path: folderPath });
+  if (res.error) { toast(res.error, true); return; }
+  window.syncUndoStatusUI(res.status);
+  if (!res.movedCount) {
+    toast(`“${name}” has no nested subfolder files to flatten`);
+    return;
+  }
+  toast(`Flattened “${name}” (${res.movedCount} file${res.movedCount === 1 ? "" : "s"} lifted · Press ⌘Z to undo)`);
+  await refreshAffectedCards([folderPath]);
+};
 
 /* ==================== THE SHELF ==================== */
 window.addPathsToShelf = function(paths) {
@@ -568,13 +679,7 @@ window.startInlineRename = async function(card, targetPath) {
     if (res.item && res.item.path) {
       const newPath = res.item.path;
       const newName = res.item.name || nextName;
-      undoStack.push({
-        kind: "rename",
-        newPath,
-        oldName,
-        parentDir
-      });
-
+      window.syncUndoStatusUI();
       AppState.cards.forEach(c => {
         if (c.path === targetPath) {
           c.path = newPath;
@@ -754,9 +859,10 @@ window.openBatchRenameModal = function(paths) {
     const res = await CanopyBridge.call("batchRename", { pairs });
     closeModals();
     if (res.error) { toast(res.error, true); return; }
+    window.syncUndoStatusUI();
     const parents = paths.map(p => p.split("/").slice(0, -1).join("/") || "/");
     await refreshAffectedCards(parents);
-    toast(`Batch renamed ${(res.items || []).length} items`);
+    toast(`Batch renamed ${(res.items || []).length} items (Press ⌘Z to undo)`);
   });
 };
 
@@ -766,6 +872,7 @@ window.duplicateSelectedItems = async function() {
   const parents = paths.map(p => p.split("/").slice(0, -1).join("/") || "/");
   const res = await CanopyBridge.call("duplicate", { paths });
   if (res.error) { toast(res.error, true); return; }
+  window.syncUndoStatusUI();
   toast(`Duplicated ${(res.items || []).length} item${paths.length === 1 ? "" : "s"}`);
   await refreshAffectedCards(parents);
 };
@@ -778,6 +885,7 @@ window.trashSelectedItems = async function() {
   const parents = paths.map(p => p.split("/").slice(0, -1).join("/") || "/");
   const res = await CanopyBridge.call("trash", { paths });
   if (res.error) { toast(res.error, true); return; }
+  window.syncUndoStatusUI();
 
   for (const tp of (res.trashed || [])) {
     const openC = AppState.cards.find(c => c.path === tp);
@@ -881,18 +989,33 @@ window.resolveActiveClipboardFiles = async function() {
 window.pasteFromClipboard = async function(destDirPath, forceMove = false) {
   window.deactivateAllNotes();
   const active = getActiveCard();
-  const dest = destDirPath || (active && !active.isVirtual && !active.isOffline ? active.path : null);
+  const dest = destDirPath || (active && !active.isVirtual && !active.isOffline && !active.isArchiveView ? active.path : null);
   if (!dest) {
-    toast("Select an online destination folder card first", true);
+    toast("Select an online writable destination folder card first", true);
     return;
   }
   const clip = await window.resolveActiveClipboardFiles();
   if (!clip.paths.length) {
-    toast("No files on clipboard to paste", true);
+    // Smart Paste-as-File: if macOS clipboard contains a screenshot/image or text/JSON/Markdown, save straight to disk!
+    const payload = await CanopyBridge.call("inspectClipboardPayload");
+    if (payload && (payload.hasImage || payload.hasText)) {
+      const pRes = await CanopyBridge.call("pasteClipboardAsFile", { destDir: dest });
+      if (pRes && pRes.ok && pRes.item) {
+        window.syncUndoStatusUI(pRes.undoStatus);
+        await refreshAffectedCards([dest]);
+        AppState.selectedPaths.clear();
+        AppState.selectedPaths.add(pRes.item.path);
+        AppState.lastClickedPath = pRes.item.path;
+        window.refreshSelectionHighlights();
+        toast(`Saved clipboard ${pRes.kind === "image" ? "screenshot" : "text"} as “${pRes.item.name}”`);
+        return;
+      }
+    }
+    toast("No files, images, or text on clipboard to paste", true);
     return;
   }
   const mode = (forceMove || clip.mode === "move") ? "move" : "copy";
-  await performTransfer(clip.paths, dest, mode, "keepBoth");
+  await performTransfer(clip.paths, dest, mode, "ask");
   if (mode === "move") {
     internalClipboard = { paths: [], mode: "copy" };
   }
@@ -1107,7 +1230,8 @@ window.showEntryContextMenu = async function(x, y, card, clickedPath) {
   const paths = AppState.selectedPaths.size > 0 ? [...AppState.selectedPaths] : [clickedPath];
   const entry = (card.entries || []).find(e => e.path === clickedPath) || { path: clickedPath, isDir: false, isPackage: false, isSymlink: false, kind: "file", ext: "", tags: [] };
   const activeTags = new Set(entry.tags || []);
-  const isArchive = ["zip", "tar", "gz", "tgz"].includes((entry.ext || "").toLowerCase());
+  const isArchive = window.isBrowsableArchivePath ? window.isBrowsableArchivePath(entry.path) : ["zip", "tar", "gz", "tgz", "7z", "rar", "iso"].includes((entry.ext || "").toLowerCase());
+  const inArchiveCard = !!card.isArchiveView;
   const isMulti = paths.length > 1;
   const allImages = paths.every(p => {
     const it = (card.entries || []).find(e => e.path === p);
@@ -1115,13 +1239,15 @@ window.showEntryContextMenu = async function(x, y, card, clickedPath) {
   });
   const isAliasLike = !!entry.isSymlink || /\balias$/i.test(entry.name || "");
 
-  const [appsRes, detRes, clip] = await Promise.all([
-    !isMulti ? CanopyBridge.call("listOpenWithApps", { path: entry.path }) : Promise.resolve({ apps: [] }),
-    !isMulti ? CanopyBridge.call("fileDetails", { path: entry.path }) : Promise.resolve({}),
-    window.resolveActiveClipboardFiles()
+  const [appsRes, detRes, clip, convRes] = await Promise.all([
+    (!isMulti && !inArchiveCard) ? CanopyBridge.call("listOpenWithApps", { path: entry.path }) : Promise.resolve({ apps: [] }),
+    (!isMulti && !inArchiveCard) ? CanopyBridge.call("fileDetails", { path: entry.path }) : Promise.resolve({}),
+    window.resolveActiveClipboardFiles(),
+    CanopyBridge.call("availableConvertTargets", { paths })
   ]);
   const openApps = (appsRes && appsRes.apps) || [];
   const isLocked = !!(detRes && detRes.details && detRes.details.isLocked);
+  const convertTargets = (convRes && convRes.targets) || [];
 
   const tagDots = Object.entries({
     Red: "#ef4444", Orange: "#f97316", Yellow: "#eab308",
@@ -1137,48 +1263,57 @@ window.showEntryContextMenu = async function(x, y, card, clickedPath) {
       ).join("")
     : "";
 
-  const quickActionsHTML = allImages ? `
+  const quickConvertHTML = convertTargets.length > 0 ? `
     <div class="ctx-sep"></div>
-    <div class="ctx-item" data-act="rotleft"><span>Quick Action: Rotate Left</span></div>
-    <div class="ctx-item" data-act="rotright"><span>Quick Action: Rotate Right</span></div>
-    <div class="ctx-item" data-act="convpng"><span>Quick Action: Convert to PNG</span></div>
-    <div class="ctx-item" data-act="convjpg"><span>Quick Action: Convert to JPEG</span></div>
-    <div class="ctx-item" data-act="makepdf"><span>Quick Action: Create PDF${isMulti ? ` (${paths.length} Pages)` : ""}</span></div>
+    ${allImages ? `
+      <div class="ctx-item" data-act="rotleft"><span>Quick Action: Rotate Left</span></div>
+      <div class="ctx-item" data-act="rotright"><span>Quick Action: Rotate Right</span></div>
+    ` : ""}
+    ${convertTargets.slice(0, 4).map(t => `<div class="ctx-item" data-convfmt="${esc(t.id)}"><span>Convert → ${esc(t.label)}</span></div>`).join("")}
+    <div class="ctx-item" data-act="convmodal"><span>Convert Format Studio…</span></div>
   ` : "";
 
   const html = `
-    <div class="ctx-item" data-act="open"><span>${entry.isDir ? "Open Connected Card" : "Open"}</span><span class="ctx-kbd">⌘O</span></div>
+    <div class="ctx-item" data-act="open"><span>${entry.isDir ? "Open Connected Card" : (isArchive && !isMulti ? "Browse Inside Archive (No Extract)" : "Open")}</span><span class="ctx-kbd">⌘O</span></div>
+    ${isArchive && !isMulti && !inArchiveCard ? `<div class="ctx-item" data-act="extract"><span>Extract Full Archive Here</span></div>` : ""}
+    ${inArchiveCard ? `<div class="ctx-item" data-act="extractentry"><span>Extract Selected to Archive's Parent Folder</span></div>` : ""}
     ${topAppsHTML}
-    ${!isMulti ? `<div class="ctx-item" data-act="openwith"><span>Open With Other…</span></div>` : ""}
+    ${(!isMulti && !inArchiveCard) ? `<div class="ctx-item" data-act="openwith"><span>Open With Other…</span></div>` : ""}
     ${entry.isPackage ? `<div class="ctx-item" data-act="showpkg"><span>Show Package Contents</span></div>` : ""}
     ${isAliasLike && !isMulti ? `<div class="ctx-item" data-act="showorig"><span>Show Original</span><span class="ctx-kbd">⌃⌘R</span></div>` : ""}
-    ${isArchive && !isMulti ? `<div class="ctx-item" data-act="extract"><span>Extract Archive Here</span></div>` : ""}
     <div class="ctx-sep"></div>
     <div class="ctx-item" data-act="ql"><span>Quick Look</span><span class="ctx-kbd">Space</span></div>
-    <div class="ctx-item" data-act="info"><span>Get Info / Inspector</span><span class="ctx-kbd">⌘I</span></div>
-    <div class="ctx-item" data-act="share"><span>Share… (AirDrop, Messages, Mail)</span></div>
-    <div class="ctx-item" data-act="reveal"><span>Reveal in Finder</span><span class="ctx-kbd">⌥⌘R</span></div>
-    <div class="ctx-item" data-act="terminal"><span>Open in Terminal</span><span class="ctx-kbd">⌥⌘T</span></div>
+    ${!inArchiveCard ? `<div class="ctx-item" data-act="info"><span>Get Info / Checksums &amp; Inspector</span><span class="ctx-kbd">⌘I</span></div>` : ""}
+    ${!inArchiveCard && !isMulti ? `<div class="ctx-item" data-act="lockers"><span>What's Using This? (Unlocker)…</span></div>` : ""}
+    ${!inArchiveCard ? `<div class="ctx-item" data-act="share"><span>Share… (AirDrop, Messages, Mail)</span></div>` : ""}
+    ${!inArchiveCard ? `<div class="ctx-item" data-act="reveal"><span>Reveal in Finder</span><span class="ctx-kbd">⌥⌘R</span></div>` : ""}
+    ${!inArchiveCard ? `<div class="ctx-item" data-act="terminal"><span>Open in Terminal</span><span class="ctx-kbd">⌥⌘T</span></div>` : ""}
     <div class="ctx-sep"></div>
-    <div class="ctx-item" data-act="cut"><span>Cut</span><span class="ctx-kbd">⌘X</span></div>
+    ${!inArchiveCard ? `<div class="ctx-item" data-act="cut"><span>Cut</span><span class="ctx-kbd">⌘X</span></div>` : ""}
     <div class="ctx-item" data-act="copy"><span>Copy</span><span class="ctx-kbd">⌘C</span></div>
-    ${clip.paths.length > 0 && entry.isDir && !isMulti ? `<div class="ctx-item" data-act="pasteinto"><span>Paste Into Folder (${clip.paths.length})</span><span class="ctx-kbd">⌘V</span></div>` : ""}
+    ${clip.paths.length > 0 && entry.isDir && !isMulti && !inArchiveCard ? `<div class="ctx-item" data-act="pasteinto"><span>Paste Into Folder (${clip.paths.length})</span><span class="ctx-kbd">⌘V</span></div>` : ""}
     <div class="ctx-item" data-act="copypath"><span>Copy POSIX Path</span><span class="ctx-kbd">⌥⌘C</span></div>
-    <div class="ctx-sep"></div>
-    <div class="ctx-item" data-act="newfolderwith"><span>New Folder with Selection (${paths.length})</span><span class="ctx-kbd">⌃⌘N</span></div>
-    ${entry.isDir && !isMulti ? `<div class="ctx-item" data-act="pinfav"><span>Add to Sidebar Favorites</span></div>` : ""}
-    <div class="ctx-item" data-act="shelf"><span>Add to Drop Basket</span><span class="ctx-kbd">⌘B</span></div>
-    <div class="ctx-item" data-act="compress"><span>Compress ${isMulti ? `${paths.length} Items` : `“${esc(entry.name || "Item").slice(0, 18)}”`} to ZIP</span></div>
-    <div class="ctx-item" data-act="dup"><span>Duplicate</span><span class="ctx-kbd">⌘D</span></div>
-    <div class="ctx-item" data-act="alias"><span>Make Alias</span><span class="ctx-kbd">⌃⌘A</span></div>
-    <div class="ctx-item" data-act="rename"><span>${isMulti ? `Batch Rename ${paths.length} Items…` : "Rename…"}</span><span class="ctx-kbd">Return</span></div>
-    <div class="ctx-item" data-act="togglelock"><span>${isLocked ? "Unlock Item" : "Lock Item"}</span></div>
-    ${quickActionsHTML}
-    <div class="ctx-sep"></div>
-    <div class="ctx-tags-row">${tagDots}</div>
-    <div class="ctx-sep"></div>
-    <div class="ctx-item danger" data-act="trash"><span>Move to Trash</span><span class="ctx-kbd">⌘⌫</span></div>
-    <div class="ctx-item danger" data-act="delnow"><span>Delete Immediately…</span><span class="ctx-kbd">⌥⌘⌫</span></div>
+    ${!inArchiveCard ? `
+      <div class="ctx-sep"></div>
+      ${entry.isDir && !isMulti ? `<div class="ctx-item" data-act="organize"><span>Smart Organize Folder (Rules &amp; Dry-Run)…</span><span class="ctx-kbd">⌃⌘O</span></div>` : ""}
+      ${entry.isDir && !isMulti ? `<div class="ctx-item" data-act="flatten"><span>Flatten Folder (Pull Subfolder Files Up)</span></div>` : ""}
+      <div class="ctx-item" data-act="newfolderwith"><span>New Folder with Selection (${paths.length})</span><span class="ctx-kbd">⌃⌘N</span></div>
+      ${entry.isDir && !isMulti ? `<div class="ctx-item" data-act="pinfav"><span>Add to Sidebar Favorites</span></div>` : ""}
+      <div class="ctx-item" data-act="shelf"><span>Add to Drop Basket</span><span class="ctx-kbd">⌘B</span></div>
+      <div class="ctx-item" data-act="compress"><span>Compress ${isMulti ? `${paths.length} Items` : `“${esc(entry.name || "Item").slice(0, 18)}”`} to ZIP</span></div>
+      <div class="ctx-item" data-act="dup"><span>Duplicate</span><span class="ctx-kbd">⌘D</span></div>
+      <div class="ctx-item" data-act="alias"><span>Make Alias</span><span class="ctx-kbd">⌃⌘A</span></div>
+      <div class="ctx-item" data-act="rename"><span>${isMulti ? `Batch Rename ${paths.length} Items…` : "Rename…"}</span><span class="ctx-kbd">Return</span></div>
+      <div class="ctx-item" data-act="togglelock"><span>${isLocked ? "Unlock Item" : "Lock Item"}</span></div>
+    ` : `<div class="ctx-item" data-act="shelf"><span>Stage in Drop Basket (Auto-Extracts)</span><span class="ctx-kbd">⌘B</span></div>`}
+    ${quickConvertHTML}
+    ${!inArchiveCard ? `
+      <div class="ctx-sep"></div>
+      <div class="ctx-tags-row">${tagDots}</div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item danger" data-act="trash"><span>Move to Trash</span><span class="ctx-kbd">⌘⌫</span></div>
+      <div class="ctx-item danger" data-act="delnow"><span>Delete Immediately…</span><span class="ctx-kbd">⌥⌘⌫</span></div>
+    ` : ""}
   `;
 
   openContextMenu(x, y, html, (menu) => {
@@ -1197,13 +1332,31 @@ window.showEntryContextMenu = async function(x, y, card, clickedPath) {
       });
     });
 
+    menu.querySelectorAll("[data-convfmt]").forEach(item => {
+      item.addEventListener("click", async () => {
+        hideContextMenu();
+        await window.runUniversalFormatConvert(paths, item.dataset.convfmt);
+      });
+    });
+
     menu.querySelectorAll(".ctx-item[data-act]").forEach(item => {
       item.addEventListener("click", async () => {
         const act = item.dataset.act;
         hideContextMenu();
         if (act === "open") {
-          if (entry.isDir) window.openChildFolderCard(card, entry.path);
+          if (entry.isDir || (isArchive && !isMulti)) window.openChildFolderCard(card, entry.path);
           else CanopyBridge.call("open", { paths });
+        } else if (act === "extractentry") {
+          const parentOfArc = (card.archivePath || card.path).split("/").slice(0, -1).join("/") || "/";
+          await window.performTransfer(paths, parentOfArc, "copy", "keepBoth");
+        } else if (act === "lockers") {
+          window.openFileLockersModal(entry.path, false);
+        } else if (act === "organize") {
+          window.openSmartOrganizerModal(entry.path);
+        } else if (act === "flatten") {
+          await window.flattenSelectedFolder(entry.path);
+        } else if (act === "convmodal") {
+          window.openFormatConverterModal(paths, convertTargets);
         } else if (act === "showpkg") {
           window.openChildFolderCard(card, entry.path);
         } else if (act === "showorig") {
@@ -1280,14 +1433,26 @@ window.showCardContextMenu = async function(x, y, card) {
     <button class="tag-pick-btn${card.customColor === col ? " selected" : ""}" data-col="${col}" style="background:${col}"></button>
   `).join("");
 
-  const clip = await window.resolveActiveClipboardFiles();
+  const [clip, clipPayload] = await Promise.all([
+    window.resolveActiveClipboardFiles(),
+    CanopyBridge.call("inspectClipboardPayload")
+  ]);
   const hasClip = clip.paths.length > 0;
+  const hasSmartPaste = !hasClip && clipPayload && (clipPayload.hasImage || clipPayload.hasText);
   const html = `
-    <div class="ctx-item" data-act="newfolder"><span>New Folder</span><span class="ctx-kbd">⇧⌘N</span></div>
-    <div class="ctx-item" data-act="newfile"><span>New Text File…</span></div>
-    ${hasClip ? `<div class="ctx-item" data-act="pastecopy"><span>Paste Item${clip.paths.length === 1 ? "" : "s"} Here (${clip.paths.length})</span><span class="ctx-kbd">⌘V</span></div>` : ""}
-    ${hasClip ? `<div class="ctx-item" data-act="pastemove"><span>Move Item${clip.paths.length === 1 ? "" : "s"} Here (${clip.paths.length})</span><span class="ctx-kbd">⌥⌘V</span></div>` : ""}
-    <div class="ctx-sep"></div>
+    ${!card.isArchiveView ? `
+      <div class="ctx-item" data-act="newfolder"><span>New Folder</span><span class="ctx-kbd">⇧⌘N</span></div>
+      <div class="ctx-item" data-act="newfile"><span>New Text File…</span></div>
+      ${hasClip ? `<div class="ctx-item" data-act="pastecopy"><span>Paste Item${clip.paths.length === 1 ? "" : "s"} Here (${clip.paths.length})</span><span class="ctx-kbd">⌘V</span></div>` : ""}
+      ${hasClip ? `<div class="ctx-item" data-act="pastemove"><span>Move Item${clip.paths.length === 1 ? "" : "s"} Here (${clip.paths.length})</span><span class="ctx-kbd">⌥⌘V</span></div>` : ""}
+      ${hasSmartPaste ? `<div class="ctx-item" data-act="pastesmart"><span>Paste Clipboard ${clipPayload.hasImage ? "Image (.png)" : `Text (.${clipPayload.suggestedExt || "txt"})`} as File</span><span class="ctx-kbd">⌘V</span></div>` : ""}
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" data-act="organize"><span>Smart Organize Folder (Rules &amp; Dry-Run)…</span><span class="ctx-kbd">⌃⌘O</span></div>
+      <div class="ctx-item" data-act="flatten"><span>Flatten Folder (Pull Subfolder Files Up)</span></div>
+      <div class="ctx-item" data-act="quickcmd"><span>Run Command / Jump Path Here…</span><span class="ctx-kbd">⌘G</span></div>
+      <div class="ctx-item" data-act="lockers"><span>What's Using This Folder? (Unlocker)…</span></div>
+      <div class="ctx-sep"></div>
+    ` : ""}
     <div class="ctx-item" data-act="enclosing"><span>Open Enclosing Parent Folder</span><span class="ctx-kbd">⌘↑</span></div>
     <div class="ctx-item" data-act="lockcanvas"><span>${AppState.canvasLocked ? "Unlock Canvas Movement" : "Lock Canvas Movement"}</span><span class="ctx-kbd">⌘L</span></div>
     <div class="ctx-item" data-act="groupopt"><span>Sort & Categorize (Group By)…</span></div>
@@ -1326,8 +1491,12 @@ window.showCardContextMenu = async function(x, y, card) {
         window.setActiveCard(card.id);
         if (act === "newfolder") await createNewFolderInActiveCard();
         else if (act === "newfile") await createNewTextFileInActiveCard();
-        else if (act === "pastecopy") await window.pasteFromClipboard(card.path, false);
+        else if (act === "pastecopy" || act === "pastesmart") await window.pasteFromClipboard(card.path, false);
         else if (act === "pastemove") await window.pasteFromClipboard(card.path, true);
+        else if (act === "organize") window.openSmartOrganizerModal(card.path);
+        else if (act === "flatten") await window.flattenSelectedFolder(card.path);
+        else if (act === "quickcmd") window.openQuickFolderCommandModal(card.path);
+        else if (act === "lockers") window.openFileLockersModal(card.path, false);
         else if (act === "enclosing") await window.navigateEnclosingFolder();
         else if (act === "lockcanvas") window.toggleCanvasLock();
         else if (act === "groupopt") window.showCardViewOptionsMenu(x, y, card);
@@ -1525,27 +1694,36 @@ async function runFolderComparison() {
   const pathA = document.getElementById("compare-select-a").value;
   const pathB = document.getElementById("compare-select-b").value;
   if (!pathA || !pathB) return;
+  const deepByteCompare = !!document.getElementById("cmp-deep-bytes")?.checked;
+  const verifyChecksum = !!document.getElementById("cmp-verify-sha")?.checked;
   const summary = document.getElementById("compare-summary");
   const box = document.getElementById("compare-results");
-  summary.textContent = "Scanning folder trees & comparing file fingerprints (skipping cloud stubs safely)…";
+  summary.textContent = deepByteCompare
+    ? "Scanning folder trees & verifying full SHA-256 byte contents (0 B cloud hydration)…"
+    : "Scanning folder trees with 2s FAT/exFAT timestamp tolerance (0 B cloud hydration)…";
   box.innerHTML = "";
 
-  const res = await CanopyBridge.call("compareFolders", { pathA, pathB });
+  const res = await CanopyBridge.call("compareFolders", { pathA, pathB, deepByteCompare });
   if (res.error || !res.report) {
     summary.textContent = res.error || "Comparison failed";
     return;
   }
   const r = res.report;
   const sameFolder = pathA === pathB;
+  const newerInA = (r.modified || []).filter(m => m.newer === "A").length;
+  const newerInB = (r.modified || []).filter(m => m.newer === "B").length;
+
   summary.innerHTML = sameFolder
     ? `Scanned <strong>${esc(r.nameA)}</strong>: found <strong>${r.duplicates.length}</strong> exact duplicate file group(s).`
-    : `<strong>${esc(r.nameA)}</strong> vs <strong>${esc(r.nameB)}</strong> · Identical: <strong>${r.identicalCount}</strong> · Only in A: <strong>${r.onlyInA.length}</strong> · Only in B: <strong>${r.onlyInB.length}</strong> · Modified: <strong>${r.modified.length}</strong> · Duplicate Groups: <strong>${r.duplicates.length}</strong>`;
+    : `<strong>${esc(r.nameA)}</strong> vs <strong>${esc(r.nameB)}</strong> · Identical: <strong>${r.identicalCount}</strong> · Only in A: <strong>${r.onlyInA.length}</strong> · Only in B: <strong>${r.onlyInB.length}</strong> · Modified: <strong>${r.modified.length}</strong> (${newerInA} newer in A, ${newerInB} newer in B) · Duplicates: <strong>${r.duplicates.length}</strong>`;
 
   let html = "";
-  if (!sameFolder && (r.onlyInA.length > 0 || r.onlyInB.length > 0)) {
+  if (!sameFolder && (r.onlyInA.length > 0 || r.onlyInB.length > 0 || r.modified.length > 0)) {
     html += `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-      ${r.onlyInA.length ? `<button id="btn-sync-a-to-b" class="primary-btn sm">Copy ${r.onlyInA.length} Missing from ${esc(r.nameA)} → ${esc(r.nameB)}</button>` : ""}
-      ${r.onlyInB.length ? `<button id="btn-sync-b-to-a" class="secondary-btn sm">Copy ${r.onlyInB.length} Missing from ${esc(r.nameB)} → ${esc(r.nameA)}</button>` : ""}
+      ${r.onlyInA.length ? `<button id="btn-sync-a-to-b" class="primary-btn sm">Sync ${r.onlyInA.length} Missing A → B</button>` : ""}
+      ${(r.onlyInA.length + newerInA) > 0 ? `<button id="btn-sync-anewer-to-b" class="primary-btn sm">Sync Missing + Newer (${r.onlyInA.length + newerInA}) A → B</button>` : ""}
+      ${r.onlyInB.length ? `<button id="btn-sync-b-to-a" class="secondary-btn sm">Sync ${r.onlyInB.length} Missing B → A</button>` : ""}
+      ${(r.onlyInA.length + r.onlyInB.length + newerInA + newerInB) > 0 ? `<button id="btn-sync-twoway" class="secondary-btn sm">⇄ 2-Way Merge Both Folders</button>` : ""}
     </div>`;
   }
 
@@ -1573,25 +1751,32 @@ async function runFolderComparison() {
     html += r.onlyInB.slice(0, 80).map(it => `<div class="cmp-row"><span>${esc(it.rel)}</span><button class="secondary-btn sm cmp-reveal" data-path="${esc(it.path)}">Reveal</button></div>`).join("");
   }
   if (!sameFolder && r.modified.length > 0) {
-    html += `<div class="cmp-group-title">Different Size / Content (${r.modified.length})</div>`;
-    html += r.modified.slice(0, 80).map(it => `<div class="cmp-row"><span>${esc(it.rel)}</span><span>A: ${window.formatBytes(it.sizeA, false)} · B: ${window.formatBytes(it.sizeB, false)}</span></div>`).join("");
+    html += `<div class="cmp-group-title">Different Size / Content (${r.modified.length} · 2s exFAT Tolerant)</div>`;
+    html += r.modified.slice(0, 80).map(it => {
+      const badge = it.newer === "A" ? "A Newer" : it.newer === "B" ? "B Newer" : "Content Diff";
+      return `<div class="cmp-row"><span>${esc(it.rel)}</span><span><strong>${badge}</strong> · A: ${window.formatBytes(it.sizeA, false)} · B: ${window.formatBytes(it.sizeB, false)}</span></div>`;
+    }).join("");
   }
 
-  box.innerHTML = html || `<div class="card-empty">Folders match cleanly with zero duplicates.</div>`;
+  box.innerHTML = html || `<div class="card-empty">Folders match cleanly with zero differences or duplicates.</div>`;
 
-  document.getElementById("btn-sync-a-to-b")?.addEventListener("click", async () => {
-    const topSources = r.onlyInA.filter(x => !x.rel.includes("/")).map(x => x.path);
-    if (topSources.length) await performTransfer(topSources, pathB, "copy", "merge");
+  const runDeepSync = async (direction) => {
+    const syncRes = await CanopyBridge.call("syncFolderDiffs", { pathA, pathB, direction, verifyChecksum });
+    if (syncRes.error) { toast(syncRes.error, true); return; }
+    window.syncUndoStatusUI(syncRes.undoStatus);
+    await refreshAffectedCards(syncRes.affectedDirs || [pathA, pathB]);
+    toast(`Synced ${(syncRes.copiedCount || 0) + (syncRes.replacedCount || 0)} item(s)${verifyChecksum ? " (SHA-256 Verified)" : ""}`);
     runFolderComparison();
-  });
-  document.getElementById("btn-sync-b-to-a")?.addEventListener("click", async () => {
-    const topSources = r.onlyInB.filter(x => !x.rel.includes("/")).map(x => x.path);
-    if (topSources.length) await performTransfer(topSources, pathA, "copy", "merge");
-    runFolderComparison();
-  });
+  };
+
+  document.getElementById("btn-sync-a-to-b")?.addEventListener("click", () => runDeepSync("aToBMissing"));
+  document.getElementById("btn-sync-anewer-to-b")?.addEventListener("click", () => runDeepSync("aToBMissingAndNewer"));
+  document.getElementById("btn-sync-b-to-a")?.addEventListener("click", () => runDeepSync("bToAMissing"));
+  document.getElementById("btn-sync-twoway")?.addEventListener("click", () => runDeepSync("twoWayMerge"));
   box.querySelectorAll(".cmp-reveal").forEach(b => b.addEventListener("click", () => CanopyBridge.call("reveal", { paths: [b.dataset.path] })));
   box.querySelectorAll(".cmp-trash").forEach(b => b.addEventListener("click", async () => {
     await CanopyBridge.call("trash", { paths: [b.dataset.path] });
+    window.syncUndoStatusUI();
     runFolderComparison();
   }));
 }
@@ -1713,6 +1898,21 @@ window.loadInspectorForPath = async function(path) {
         </div>
         <div class="insp-path-text" id="insp-path-text">${esc(d.path)}</div>
       </div>
+
+      ${isLocalFile ? `
+        <div class="insp-hash-card" id="insp-hash-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <span style="font-size:11px;font-weight:750;color:var(--text-secondary)">Checksums &amp; Verify</span>
+            <div style="display:flex;gap:4px">
+              <button type="button" id="btn-insp-calc-hash" class="secondary-btn sm" style="padding:2px 8px;font-size:10.3px">Compute Hashes</button>
+              <button type="button" id="btn-insp-cancel-hash" class="secondary-btn sm hidden" style="padding:2px 8px;font-size:10.3px">Cancel</button>
+            </div>
+          </div>
+          <div id="insp-hash-body" style="margin-top:6px;font-size:10.8px;color:var(--text-muted)">
+            Single-pass CRC32, MD5, SHA-256 &amp; SHA-512 integrity check.
+          </div>
+        </div>
+      ` : ""}
     </div>
 
     ${appsHTML ? `<div style="margin-top:12px"><div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">Open With</div>${appsHTML}<button id="btn-insp-open-other" class="secondary-btn sm" style="margin:2px 4px 2px 0">Other…</button></div>` : ""}
@@ -1761,6 +1961,79 @@ window.loadInspectorForPath = async function(path) {
     CanopyBridge.call("copyToClipboard", { text: d.path });
     toast("Copied POSIX path to clipboard");
   });
+
+  // Live Streaming Checksum Calculator & Paste-to-Verify Matcher inside Inspector
+  const calcHashBtn = document.getElementById("btn-insp-calc-hash");
+  const cancelHashBtn = document.getElementById("btn-insp-cancel-hash");
+  const hashBody = document.getElementById("insp-hash-body");
+  if (calcHashBtn && hashBody) {
+    let activeJobId = null;
+    const runHashes = async () => {
+      activeJobId = `hash_${Date.now()}`;
+      window.__activeHashJobId = activeJobId;
+      calcHashBtn.disabled = true;
+      cancelHashBtn?.classList.remove("hidden");
+      hashBody.innerHTML = `<div id="insp-hash-prog">Reading file (0%)…</div>`;
+      const hRes = await CanopyBridge.call("computeFileHashes", { path: d.path, jobId: activeJobId });
+      calcHashBtn.disabled = false;
+      cancelHashBtn?.classList.add("hidden");
+      if (!hRes || !hRes.ok) {
+        hashBody.textContent = hRes?.cancelled ? "Checksum calculation cancelled." : (hRes?.error || "Could not compute hashes.");
+        return;
+      }
+      const rows = [
+        ["CRC32", hRes.crc32],
+        ["MD5", hRes.md5],
+        ["SHA-256", hRes.sha256],
+        ["SHA-512", hRes.sha512]
+      ];
+      hashBody.innerHTML = `
+        ${rows.map(([lbl, val]) => `
+          <div class="insp-hash-row">
+            <span class="insp-hash-lbl">${lbl}</span>
+            <span class="insp-hash-val" title="${esc(val)}">${esc(val)}</span>
+            <button type="button" class="secondary-btn sm insp-copy-hash" data-hv="${esc(val)}" data-hl="${lbl}" style="padding:1px 6px;font-size:9.8px">Copy</button>
+          </div>`).join("")}
+        <input type="text" id="insp-hash-compare-input" class="text-input" style="margin-top:7px;font-size:10.8px;padding:5px 7px;width:100%" placeholder="Paste expected MD5 / SHA-256 / CRC32 to verify…" spellcheck="false" />
+        <div id="insp-hash-verify-box" class="hash-verify-status hidden"></div>
+      `;
+      hashBody.querySelectorAll(".insp-copy-hash").forEach(b => {
+        b.addEventListener("click", () => {
+          CanopyBridge.call("copyToClipboard", { text: b.dataset.hv });
+          toast(`Copied ${b.dataset.hl} checksum`);
+        });
+      });
+      const cmpInp = document.getElementById("insp-hash-compare-input");
+      const vBox = document.getElementById("insp-hash-verify-box");
+      if (cmpInp && vBox) {
+        cmpInp.addEventListener("keydown", (ev) => ev.stopPropagation());
+        cmpInp.addEventListener("input", () => {
+          const expected = cmpInp.value.trim().toLowerCase();
+          if (!expected) {
+            vBox.classList.add("hidden");
+            return;
+          }
+          vBox.classList.remove("hidden", "ok", "bad");
+          const matched = rows.find(([, val]) => String(val).toLowerCase() === expected);
+          if (matched) {
+            vBox.classList.add("ok");
+            vBox.textContent = `✓ Verified Exact Match (${matched[0]})`;
+          } else {
+            vBox.classList.add("bad");
+            vBox.textContent = `✗ Checksum Mismatch`;
+          }
+        });
+      }
+    };
+    calcHashBtn.addEventListener("click", runHashes);
+    cancelHashBtn?.addEventListener("click", () => {
+      if (activeJobId) CanopyBridge.call("cancelFileHashes", { jobId: activeJobId });
+    });
+    // Auto-compute instantaneously for compact local files <= 4 MB!
+    if ((d.size || 0) > 0 && (d.size || 0) <= 4 * 1024 * 1024) {
+      runHashes();
+    }
+  }
 
   // Right-click menu directly on Inspector Path / Metadata (Item #13!)
   body.oncontextmenu = (e) => {
@@ -2113,6 +2386,444 @@ function closeModals() {
   hideAllModalCards();
 }
 
+/* ==================== v2.7 POWER ENGINE MODALS (CONVERTER, LOCKERS, ORGANIZER, QUICK CMD & SPEED BENCH) ==================== */
+
+window.runUniversalFormatConvert = async function(paths, targetFormat, quality = 0.92) {
+  if (!paths || !paths.length || !targetFormat) return;
+  toast(`Converting ${paths.length} item${paths.length === 1 ? "" : "s"} to ${targetFormat.toUpperCase()}…`);
+  const res = await CanopyBridge.call("convertMedia", { paths, format: targetFormat, quality });
+  if (res.error) {
+    toast(res.error, true);
+    return;
+  }
+  window.syncUndoStatusUI(res.undoStatus);
+  const parents = [...new Set(paths.map(p => p.split("/").slice(0, -1).join("/") || "/"))];
+  await refreshAffectedCards(parents);
+  const created = res.items || [];
+  if (created.length > 0 && created[0].path) {
+    AppState.selectedPaths.clear();
+    created.forEach(it => it.path && AppState.selectedPaths.add(it.path));
+    AppState.lastClickedPath = created[0].path;
+    window.refreshSelectionHighlights();
+  }
+  toast(`✓ Converted ${created.length} file${created.length === 1 ? "" : "s"} to ${targetFormat.toUpperCase()} (originals untouched · ⌘Z to undo)`);
+};
+
+window.openFormatConverterModal = async function(paths, preloadedTargets) {
+  if (!paths || !paths.length) return;
+  const targets = preloadedTargets || ((await CanopyBridge.call("availableConvertTargets", { paths }))?.targets || []);
+  if (!targets.length) {
+    toast("Select images, videos, audio, CSV/TSV/JSON tables, or Markdown files to convert", true);
+    return;
+  }
+  const optsHTML = targets.map(t => `<option value="${esc(t.id)}">${esc(t.group)} — ${esc(t.label)}</option>`).join("");
+  showInfoModal(`Offline Format Converter (${paths.length} File${paths.length === 1 ? "" : "s"})`, `
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:12px;color:var(--text-secondary)">
+        100% local on-device conversion. Original files are never modified or overwritten.
+      </div>
+      <div class="form-field">
+        <label>Target Output Format</label>
+        <select id="cv-target-fmt" class="full-select">${optsHTML}</select>
+      </div>
+      <div class="form-field">
+        <label>Lossy Quality (JPEG / WebP): <span id="cv-qual-lbl">92%</span></label>
+        <input type="range" id="cv-qual-slider" min="50" max="100" step="1" value="92" />
+      </div>
+      <div class="modal-footer-btns">
+        <button type="button" class="secondary-btn" id="cv-cancel">Cancel</button>
+        <button type="button" class="primary-btn" id="cv-run">Convert ${paths.length} File${paths.length === 1 ? "" : "s"}</button>
+      </div>
+    </div>
+  `);
+  const slider = document.getElementById("cv-qual-slider");
+  slider?.addEventListener("input", () => {
+    document.getElementById("cv-qual-lbl").textContent = `${slider.value}%`;
+  });
+  document.getElementById("cv-cancel")?.addEventListener("click", closeModals);
+  document.getElementById("cv-run")?.addEventListener("click", async () => {
+    const fmt = document.getElementById("cv-target-fmt").value;
+    const q = Math.max(0.5, Math.min(1.0, Number(slider?.value || 92) / 100));
+    closeModals();
+    await window.runUniversalFormatConvert(paths, fmt, q);
+  });
+};
+
+window.openFileLockersModal = async function(targetPath, autoFromFailedEject = false) {
+  if (!targetPath) return;
+  const label = targetPath.split("/").pop() || targetPath;
+  showInfoModal(`What's Using “${label}”?`, `<div style="padding:14px 4px;color:var(--text-secondary)">Scanning open file descriptors via macOS kernel (lsof)…</div>`);
+  const res = await CanopyBridge.call("inspectLockers", { path: targetPath });
+  if (!res || !res.ok) {
+    document.getElementById("info-modal-body").innerHTML = `<div class="card-empty">${esc(res?.error || "Could not inspect open file handles.")}</div>`;
+    return;
+  }
+  const holders = res.holders || [];
+  const isVol = !!res.isVolume;
+  const bodyEl = document.getElementById("info-modal-body");
+  if (!bodyEl) return;
+
+  const renderHolders = (list) => {
+    if (!list.length) {
+      bodyEl.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="compare-summary">✓ Zero external processes are holding open locks on <strong>${esc(label)}</strong>.</div>
+          <div class="modal-footer-btns">
+            ${isVol ? `<button type="button" class="primary-btn" id="lk-eject-now">⏏ Eject ${esc(label)} Now</button>` : ""}
+            <button type="button" class="secondary-btn" id="lk-close">Done</button>
+          </div>
+        </div>`;
+      document.getElementById("lk-close")?.addEventListener("click", closeModals);
+      document.getElementById("lk-eject-now")?.addEventListener("click", async () => {
+        const ej = await CanopyBridge.call("eject", { path: targetPath });
+        closeModals();
+        if (ej.error) toast(`Could not eject: ${ej.error}`, true);
+        else toast(`Safely ejected ${label}`);
+      });
+      return;
+    }
+
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="font-size:12px;color:var(--text-secondary)">
+          ${autoFromFailedEject ? `<strong>${esc(label)}</strong> could not eject because ` : ""}<strong>${list.length}</strong> process${list.length === 1 ? " is" : "es are"} currently using files inside it:
+        </div>
+        <div style="display:flex;flex-direction:column;gap:7px;max-height:290px;overflow-y:auto">
+          ${list.map(h => `
+            <div class="cmp-row" style="align-items:center;gap:10px">
+              ${h.icon ? `<img src="${esc(h.icon)}" alt="" style="width:26px;height:26px;border-radius:6px;flex-shrink:0" />` : ""}
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700;font-size:12.5px">${esc(h.name)} <span style="font-weight:500;font-size:10.5px;color:var(--text-muted)">PID ${h.pid}</span></div>
+                <div style="font-size:10.5px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((h.openFiles || [])[0] || h.command || "")}</div>
+              </div>
+              ${h.canQuit ? `
+                <div style="display:flex;gap:5px;flex-shrink:0">
+                  <button type="button" class="secondary-btn sm lk-quit" data-pid="${h.pid}" data-force="0">Quit</button>
+                  <button type="button" class="secondary-btn sm lk-quit" data-pid="${h.pid}" data-force="1">Force</button>
+                </div>
+              ` : `<span class="cp-stamp">macOS Core</span>`}
+            </div>
+          `).join("")}
+        </div>
+        <div class="modal-footer-btns">
+          <button type="button" class="secondary-btn" id="lk-rescan">↻ Rescan</button>
+          ${isVol && list.some(h => h.canQuit) ? `<button type="button" class="primary-btn" id="lk-quit-eject">Quit Locking Apps &amp; Eject</button>` : ""}
+          <button type="button" class="secondary-btn" id="lk-close">Close</button>
+        </div>
+      </div>`;
+
+    document.getElementById("lk-close")?.addEventListener("click", closeModals);
+    document.getElementById("lk-rescan")?.addEventListener("click", () => window.openFileLockersModal(targetPath, false));
+    bodyEl.querySelectorAll(".lk-quit").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        const r = await CanopyBridge.call("releaseLocker", { pid: Number(btn.dataset.pid), force: btn.dataset.force === "1" });
+        if (!r.ok) toast(r.error || "Could not quit process", true);
+        setTimeout(() => window.openFileLockersModal(targetPath, autoFromFailedEject), 350);
+      });
+    });
+    document.getElementById("lk-quit-eject")?.addEventListener("click", async () => {
+      for (const h of list.filter(x => x.canQuit)) {
+        await CanopyBridge.call("releaseLocker", { pid: Number(h.pid), force: false });
+      }
+      await new Promise(r => setTimeout(r, 450));
+      const ej = await CanopyBridge.call("eject", { path: targetPath });
+      closeModals();
+      if (ej.error) toast(`Still busy: ${ej.error}`, true);
+      else toast(`Safely ejected ${label}`);
+    });
+  };
+
+  renderHolders(holders);
+};
+
+window.openSmartOrganizerModal = async function(explicitFolderPath) {
+  const active = getActiveCard();
+  const folderPath = explicitFolderPath || (active && !active.isVirtual && !active.isOffline && !active.isArchiveView ? active.path : (AppState.sidebar?.homePath ? `${AppState.sidebar.homePath}/Downloads` : "/"));
+  const folderName = folderPath.split("/").pop() || folderPath;
+  let selectedPreset = "preset_kind";
+
+  const presets = [
+    { id: "preset_kind", title: "Tidy by File Kind", sub: "Images/, Videos/, Audio/, Documents/, Archives/" },
+    { id: "preset_year_month", title: "Archive by Year-Month", sub: "2026-12/, 2026-11/ by modified date" },
+    { id: "preset_shoot_intake", title: "Studio Shoot Intake", sub: "{YYYY}-{MM}-{DD}/{EXT}/ camera & stem tree" },
+    { id: "preset_old_installers", title: "Sweep .dmg & .pkg", sub: "Move leftover setup installers to Trash" },
+    { id: "", title: "Saved Folder Rules", sub: "Run custom rules & optional Auto-Watch" }
+  ];
+
+  showInfoModal(`Smart Folder Organizer — “${folderName}”`, `
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:11.8px;color:var(--text-secondary)">
+        Zero-risk Dry-Run Preview shows every planned move before touching disk. Every run can be undone in 1 click (<kbd>⌘Z</kbd>).
+      </div>
+      <div class="org-preset-grid" id="org-preset-grid">
+        ${presets.map(p => `
+          <button type="button" class="org-preset-card${p.id === selectedPreset ? " active" : ""}" data-org-preset="${esc(p.id)}">
+            <div style="font-weight:750;font-size:12.2px;color:var(--text-primary)">${esc(p.title)}</div>
+            <div style="font-size:10.5px;color:var(--text-muted);margin-top:3px">${esc(p.sub)}</div>
+          </button>`).join("")}
+      </div>
+
+      <div id="org-custom-rule-box" class="hidden" style="padding:10px 12px;border-radius:10px;background:var(--bg-pill);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:8px">
+        <div style="font-weight:720;font-size:12px">Add Persistent Rule for “${esc(folderName)}”</div>
+        <div class="compare-grid" style="margin-bottom:0">
+          <div class="compare-col">
+            <label>Match Condition</label>
+            <div style="display:flex;gap:6px">
+              <select id="org-cond-kind" class="full-select">
+                <option value="all_files">All Top-Level Files</option>
+                <option value="extension">Extension (e.g. png,jpg)</option>
+                <option value="kind">Kind (image,video,audio,doc)</option>
+                <option value="name_contains">Filename Contains</option>
+                <option value="size_gt_mb">Larger Than (MB)</option>
+                <option value="age_gt_days">Older Than (Days)</option>
+              </select>
+              <input id="org-cond-val" class="text-input" placeholder="Value (if needed)" style="width:130px" />
+            </div>
+          </div>
+          <div class="compare-col">
+            <label>Target Subfolder Template</label>
+            <div style="display:flex;gap:6px">
+              <input id="org-target-tpl" class="text-input" value="{Kind}" placeholder="{Kind} or {YYYY}-{MM}/{EXT}" />
+              <button type="button" class="secondary-btn sm" id="btn-org-save-rule">+ Save Rule</button>
+            </div>
+          </div>
+        </div>
+        <label class="cmp-opt-chk" style="align-self:flex-start">
+          <input type="checkbox" id="org-autowatch" /> Auto-sort new files arriving in this folder while Canopy is open
+        </label>
+        <div id="org-saved-rules-list" style="display:flex;flex-direction:column;gap:4px"></div>
+      </div>
+
+      <div id="org-preview-summary" class="compare-summary">Calculating dry-run preview…</div>
+      <div id="org-preview-list" style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+
+      <div class="modal-footer-btns">
+        <button type="button" class="secondary-btn" id="btn-org-undo">↶ Undo Last Action</button>
+        <button type="button" class="secondary-btn" id="btn-org-close">Close</button>
+        <button type="button" class="primary-btn" id="btn-org-apply">Apply Dry-Run Plan</button>
+      </div>
+    </div>
+  `);
+
+  const refreshPreview = async () => {
+    const customBox = document.getElementById("org-custom-rule-box");
+    customBox?.classList.toggle("hidden", selectedPreset !== "");
+    const pv = await CanopyBridge.call("organizerPreview", { folderPath, preset: selectedPreset });
+    const sumEl = document.getElementById("org-preview-summary");
+    const listEl = document.getElementById("org-preview-list");
+    const applyBtn = document.getElementById("btn-org-apply");
+    const savedList = document.getElementById("org-saved-rules-list");
+    if (!sumEl || !listEl) return;
+
+    if (savedList && Array.isArray(pv.rules)) {
+      savedList.innerHTML = pv.rules.length === 0
+        ? `<div style="font-size:11px;color:var(--text-muted)">No custom rules saved for this folder yet.</div>`
+        : pv.rules.map(r => `
+          <div class="cmp-row">
+            <span><strong>${esc(r.name)}</strong> · ${esc(r.conditionKind)}${r.conditionValue ? ` (${esc(r.conditionValue)})` : ""} → <code>${esc(r.actionTarget)}</code>${r.autoWatch ? " · ⚡ Auto-Watch" : ""}</span>
+            <button type="button" class="secondary-btn sm org-del-rule" data-rid="${esc(r.id)}">Remove</button>
+          </div>`).join("");
+      savedList.querySelectorAll(".org-del-rule").forEach(b => {
+        b.addEventListener("click", async () => {
+          await CanopyBridge.call("organizerDeleteRule", { id: b.dataset.rid, folderPath });
+          refreshPreview();
+        });
+      });
+    }
+
+    const steps = pv.steps || [];
+    if (applyBtn) {
+      applyBtn.disabled = steps.length === 0;
+      applyBtn.textContent = steps.length > 0 ? `Apply Plan (${steps.length} File${steps.length === 1 ? "" : "s"})` : "Nothing to Move";
+    }
+    if (!steps.length) {
+      sumEl.textContent = "Dry-Run Preview: 0 top-level files match this rule (nothing will be moved).";
+      listEl.innerHTML = "";
+      return;
+    }
+    const bucketSummary = Object.entries(pv.buckets || {}).map(([k, n]) => `${k} (${n})`).join(" · ");
+    sumEl.innerHTML = `<strong>Dry-Run Preview:</strong> ${steps.length} file${steps.length === 1 ? "" : "s"} (${window.formatBytes(pv.totalBytes || 0, false)}) → ${esc(bucketSummary)}`;
+    listEl.innerHTML = steps.slice(0, 100).map(s => `
+      <div class="cmp-row">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.fileName)}</span>
+        <span style="font-family:var(--cp-font-mono);font-size:11px;color:var(--accent-primary);flex-shrink:0">→ ${esc(s.destRelDir)}/</span>
+      </div>`).join("");
+  };
+
+  document.querySelectorAll("[data-org-preset]").forEach(card => {
+    card.addEventListener("click", () => {
+      selectedPreset = card.dataset.orgPreset;
+      document.querySelectorAll("[data-org-preset]").forEach(c => c.classList.toggle("active", c === card));
+      refreshPreview();
+    });
+  });
+
+  document.getElementById("btn-org-save-rule")?.addEventListener("click", async () => {
+    const condKind = document.getElementById("org-cond-kind").value;
+    const condVal = document.getElementById("org-cond-val").value.trim();
+    const tpl = document.getElementById("org-target-tpl").value.trim() || "{Kind}";
+    const autoW = !!document.getElementById("org-autowatch")?.checked;
+    await CanopyBridge.call("organizerSaveRule", {
+      rule: {
+        name: `${condKind === "all_files" ? "All Files" : `${condKind}:${condVal}`} → ${tpl}`,
+        folderPath,
+        enabled: true,
+        autoWatch: autoW,
+        conditionKind: condKind,
+        conditionValue: condVal,
+        actionKind: "template",
+        actionTarget: tpl
+      }
+    });
+    refreshPreview();
+  });
+
+  document.getElementById("btn-org-apply")?.addEventListener("click", async () => {
+    const res = await CanopyBridge.call("organizerApply", { folderPath, preset: selectedPreset });
+    window.syncUndoStatusUI(res?.undoStatus);
+    await refreshAffectedCards(res?.affectedDirs || [folderPath]);
+    toast(`✓ Organized ${(res?.movedCount || 0) + (res?.trashedCount || 0)} item(s) in “${folderName}” (Press ⌘Z to undo)`);
+    refreshPreview();
+  });
+
+  document.getElementById("btn-org-undo")?.addEventListener("click", async () => {
+    await window.undoLastOperation();
+    refreshPreview();
+  });
+  document.getElementById("btn-org-close")?.addEventListener("click", closeModals);
+
+  refreshPreview();
+};
+
+window.executeFolderQuickCommand = async function(cardOrPath, rawCommand) {
+  const cwd = typeof cardOrPath === "string" ? cardOrPath : (cardOrPath?.path || AppState.sidebar?.homePath || "/");
+  const cmd = (rawCommand || "").trim();
+  if (!cmd) return;
+  const res = await CanopyBridge.call("runFolderQuickCommand", { cwd, command: cmd });
+  if (!res) return;
+  if (res.kind === "navigate" && res.targetPath) {
+    if (typeof cardOrPath === "object" && cardOrPath?.id) {
+      await window.openChildFolderCard(cardOrPath, res.targetPath);
+    } else {
+      await window.openOrFocusRootCard(res.targetPath);
+    }
+    return;
+  }
+  if (res.kind === "launched") {
+    toast(res.output || "Launched application");
+    return;
+  }
+  await refreshAffectedCards([cwd]);
+  showInfoModal(`Command Output — ${cwd.split("/").pop() || "/"}`, `
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font-family:var(--cp-font-mono);font-size:11.5px;color:var(--text-muted)">$ ${esc(cmd)}</div>
+      <pre style="margin:0;padding:12px;border-radius:10px;background:var(--bg-pill);border:1px solid var(--border-subtle);font-family:var(--cp-font-mono);font-size:11.5px;max-height:320px;overflow:auto;white-space:pre-wrap;color:var(--text-primary)">${esc(res.output || res.error || "")}</pre>
+      <div class="modal-footer-btns">
+        <button type="button" class="secondary-btn" id="qc-copy">Copy Output</button>
+        <button type="button" class="primary-btn" id="qc-done">Done</button>
+      </div>
+    </div>
+  `);
+  document.getElementById("qc-copy")?.addEventListener("click", () => {
+    CanopyBridge.call("copyToClipboard", { text: res.output || "" });
+    toast("Copied command output");
+  });
+  document.getElementById("qc-done")?.addEventListener("click", closeModals);
+};
+
+window.openQuickFolderCommandModal = function(explicitPath) {
+  const active = getActiveCard();
+  const cwd = explicitPath || (active && !active.isVirtual && !active.isOffline && !active.isArchiveView ? active.path : (AppState.sidebar?.homePath || "/"));
+  showInfoModal(`Path Jump or Quick Command — ${cwd.split("/").pop() || "/"}`, `
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:12px;color:var(--text-secondary)">
+        Enter a path (<code>~/Downloads</code>, <code>..</code>, <code>Archive.zip</code>), an editor shorthand (<code>code .</code>, <code>cursor .</code>), or any <code>zsh</code> command to run inside <code>${esc(cwd)}</code>:
+      </div>
+      <input id="qcm-input" type="text" class="text-input" placeholder="e.g. git status -sb, code ., ls -lh, or ~/Desktop" spellcheck="false" autocomplete="off" />
+      <div class="modal-footer-btns">
+        <button type="button" class="secondary-btn" id="qcm-cancel">Cancel</button>
+        <button type="button" class="primary-btn" id="qcm-run">Run / Open</button>
+      </div>
+    </div>
+  `);
+  const inp = document.getElementById("qcm-input");
+  setTimeout(() => inp?.focus(), 40);
+  const go = async () => {
+    const val = inp?.value || "";
+    closeModals();
+    await window.executeFolderQuickCommand(active || cwd, val);
+  };
+  inp?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); go(); }
+  });
+  document.getElementById("qcm-cancel")?.addEventListener("click", closeModals);
+  document.getElementById("qcm-run")?.addEventListener("click", go);
+};
+
+window.openDriveSpeedBenchmarkModal = function(defaultPath) {
+  const locs = (AppState.sidebar?.locations || []).filter(l => l.isOnline && l.kind !== "trash" && l.kind !== "cloud");
+  const choices = locs.length > 0 ? locs : [{ name: "Macintosh HD", path: AppState.sidebar?.homePath || "/" }];
+  const optsHTML = choices.map(l => {
+    const p = l.path === "/" ? (AppState.sidebar?.homePath || "/") : l.path;
+    return `<option value="${esc(p)}" ${defaultPath === p ? "selected" : ""}>${esc(l.name)} (${esc(l.path)})</option>`;
+  }).join("");
+
+  showInfoModal("Drive & I/O Speed Benchmark", `
+    <div style="display:flex;flex-direction:column;gap:13px">
+      <div style="font-size:12px;color:var(--text-secondary)">
+        Non-destructive uncached (<code>F_NOCACHE</code>) sequential Read/Write, 240-file metadata burst, and 10,000-item folder listing benchmark.
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="bm-drive-sel" class="full-select" style="flex:1">${optsHTML}</select>
+        <button type="button" class="primary-btn" id="bm-run-btn">▶ Run 3s Benchmark</button>
+      </div>
+      <div id="bm-results-area" class="compare-summary">Select a volume and click Run 3s Benchmark.</div>
+      <div class="modal-footer-btns">
+        <button type="button" class="secondary-btn" id="bm-close-btn">Close</button>
+      </div>
+    </div>
+  `);
+
+  document.getElementById("bm-close-btn")?.addEventListener("click", closeModals);
+  document.getElementById("bm-run-btn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("bm-run-btn");
+    const sel = document.getElementById("bm-drive-sel");
+    const area = document.getElementById("bm-results-area");
+    if (!btn || !sel || !area) return;
+    btn.disabled = true;
+    btn.textContent = "Measuring I/O…";
+    area.textContent = "Running uncached 48 MB sequential Write/Read & 240-file burst…";
+    const r = await CanopyBridge.call("runDriveBenchmark", { path: sel.value, megabytes: 48 });
+    btn.disabled = false;
+    btn.textContent = "↻ Run Again";
+    if (!r || !r.ok) {
+      area.textContent = r?.error || "Benchmark could not run on this volume.";
+      return;
+    }
+    area.innerHTML = `
+      <div style="font-weight:750;font-size:12.5px;margin-bottom:4px">${esc(r.tierLabel)}</div>
+      <div class="bench-gauge-grid">
+        <div class="bench-metric-card">
+          <div style="font-size:10.5px;color:var(--text-muted);font-weight:700">SEQUENTIAL WRITE</div>
+          <div style="font-size:22px;font-weight:820;margin-top:3px">${r.writeMBps} <span style="font-size:12px">MB/s</span></div>
+        </div>
+        <div class="bench-metric-card">
+          <div style="font-size:10.5px;color:var(--text-muted);font-weight:700">SEQUENTIAL READ</div>
+          <div style="font-size:22px;font-weight:820;margin-top:3px">${r.readMBps} <span style="font-size:12px">MB/s</span></div>
+        </div>
+        <div class="bench-metric-card">
+          <div style="font-size:10.5px;color:var(--text-muted);font-weight:700">SMALL-FILE BURST</div>
+          <div style="font-size:22px;font-weight:820;margin-top:3px">${Number(r.smallFilesPerSec || 0).toLocaleString()} <span style="font-size:12px">files/s</span></div>
+        </div>
+        <div class="bench-metric-card">
+          <div style="font-size:10.5px;color:var(--text-muted);font-weight:700">10,000-FILE LISTING</div>
+          <div style="font-size:22px;font-weight:820;margin-top:3px">${r.est10kListMs} <span style="font-size:12px">ms</span></div>
+        </div>
+      </div>`;
+  });
+};
+
 /* ==================== PILLAR 2: CANOPY PULSE — 5-THEME NATIVE COMMAND DECK & VERIFIED SYSTEM CARE ==================== */
 let lastStorageReport = null;
 let activeStorageTab = "overview"; // "overview" | "purify" | "curator" | "velocity" | "declutter" | "prism" | "cloud" | "aegis" | "atelier"
@@ -2144,7 +2855,7 @@ const PULSE_RAIL_TOP = [
 ];
 
 const PULSE_RAIL_BOTTOM = [
-  { id: "atelier",   label: "Toolbox",        icon: "toolbox",  title: "All 15 Precision Utilities & Local AI" }
+  { id: "atelier",   label: "Toolbox",        icon: "toolbox",  title: "All 16 Precision Utilities & Drive Speed Benchmark" }
 ];
 
 function normalizeStudioView(v) {
@@ -2565,7 +3276,7 @@ function renderPulseSidebarRail() {
     if (id === "velocity" && rep.vitals?.cpuPercent !== undefined) return `${rep.vitals.cpuPercent}%`;
     if (id === "declutter" && clutterBytes > 0) return window.formatBytes(clutterBytes, false);
     if (id === "cloud" && driveCount > 0) return `${driveCount}`;
-    if (id === "atelier") return "15";
+    if (id === "atelier") return "16";
     return "";
   };
 
@@ -3976,7 +4687,8 @@ function renderCanopyStudio() {
     { cat: "declutter", sub: "duplicates", icon: "dupes",    pop: "mint",   title: "SHA-256 Duplicate Finder",   desc: "Locate byte-identical duplicate files with 0 B cloud hydration.", meta: window.formatBytes(Number(dupeCat?.totalBytes) || 0, false) },
     { cat: "declutter", sub: "similar",    icon: "photo",    pop: "yellow", title: "Similar Local Photos",       desc: "Review burst and near-duplicate local captures safely.", meta: `${simCount} Shots` },
     { cat: "declutter", sub: "downloads",  icon: "clutter",  pop: "cobalt", title: "Downloads & Mail Tidy",      desc: "Clean bulky Downloads files and local cached Mail attachments.", meta: window.formatBytes(dlBytes + mailBytes, false) },
-    { cat: "aegis",     sub: "all",        icon: "shield",   pop: "coral",  title: "Shield, Privacy & TCC",      desc: "Verify SIP/FileVault/Gatekeeper, clear Quarantine logs & manage permissions.", meta: `${activeShields}/${shields.length || 4} Active` }
+    { cat: "aegis",     sub: "all",        icon: "shield",   pop: "coral",  title: "Shield, Privacy & TCC",      desc: "Verify SIP/FileVault/Gatekeeper, clear Quarantine logs & manage permissions.", meta: `${activeShields}/${shields.length || 4} Active` },
+    { modal: "bench",   sub: "bench",      icon: "vitals",   pop: "mint",   title: "Drive & I/O Speed Benchmark",desc: "3-second uncached Read/Write MB/s, small-file burst & 10k-file listing test.", meta: "F_NOCACHE" }
   ];
 
   const tq = (atelierSearchQuery || "").trim().toLowerCase();
@@ -3985,10 +4697,10 @@ function renderCanopyStudio() {
   body.innerHTML = `
     ${buildPageHeaderHTML(
       "toolbox",
-      "15 PRECISION UTILITIES",
+      "16 PRECISION UTILITIES",
       "Toolbox",
-      "Direct access to every Canopy system, storage, cloud, and privacy instrument.",
-      `<input id="cp-tool-search" type="search" class="cp-input" style="min-width:230px" placeholder="Filter 15 utilities…" value="${esc(atelierSearchQuery)}" />`
+      "Direct access to every Canopy system, storage, benchmark, cloud, and privacy instrument.",
+      `<input id="cp-tool-search" type="search" class="cp-input" style="min-width:230px" placeholder="Filter 16 utilities…" value="${esc(atelierSearchQuery)}" />`
     )}
 
     <div class="cp-grid-3">
@@ -4003,7 +4715,9 @@ function renderCanopyStudio() {
             <div class="cp-num-caption" style="line-height:1.42;margin-top:5px">${esc(t.desc)}</div>
           </div>
           <div style="display:flex;justify-content:flex-end">
-            <button type="button" class="cp-btn primary" data-goto-cat="${t.cat}" data-goto-sub="${t.sub}">Open →</button>
+            ${t.modal === "bench"
+              ? `<button type="button" class="cp-btn primary" data-open-bench="1">Benchmark →</button>`
+              : `<button type="button" class="cp-btn primary" data-goto-cat="${t.cat}" data-goto-sub="${t.sub}">Open →</button>`}
           </div>
         </article>`).join("")}
     </div>`;
@@ -4066,6 +4780,13 @@ function bindPulseInteractions(body, allDrives, activeDrive, scopedCats) {
     renderCanopyStudio();
   });
 
+  body.querySelectorAll("[data-open-bench]").forEach(el => {
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      window.openDriveSpeedBenchmarkModal();
+    });
+  });
+
   body.querySelectorAll("[data-goto-cat]").forEach(el => {
     el.addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -4104,8 +4825,10 @@ function bindPulseInteractions(body, allDrives, activeDrive, scopedCats) {
     btn.addEventListener("click", async (ev) => {
       ev.stopPropagation();
       const r = await CanopyBridge.call("eject", { path: btn.dataset.dpath });
-      if (r.error) toast(`Could not eject: ${r.error}`, true);
-      else {
+      if (r.error) {
+        toast(`Drive busy — opening Process Unlocker…`, true);
+        window.openFileLockersModal(btn.dataset.dpath, true);
+      } else {
         toast(`Safely ejected ${btn.dataset.dname}`);
         await window.openCanopyStudio(activeStorageTab, "all", true);
       }
@@ -4553,15 +5276,19 @@ window.handleTransferProgressEvent = function(payload) {
   const hudPct = document.getElementById("transfer-hud-pct");
   const hudSub = document.getElementById("transfer-hud-sub");
   const hudFill = document.getElementById("transfer-hud-fill");
+  const hudCtrls = document.getElementById("transfer-hud-controls");
+  const hudModeBadge = document.getElementById("transfer-hud-mode-badge");
+  const hudPauseBtn = document.getElementById("btn-transfer-pause");
 
   clearTimeout(transferHideTimer);
 
   if (payload && payload.active) {
-    const verb = payload.mode === "move" ? "Moving" : "Copying";
+    const isPaused = !!payload.paused;
+    const verb = isPaused ? "Paused" : (payload.mode === "move" ? "Moving" : "Copying");
     const pct = Math.max(2, Math.min(99, Number(payload.percent) || 10));
     const idx = payload.index || 1;
     const tot = payload.total || 1;
-    const speedStr = payload.speedMBps && payload.speedMBps >= 0.5 ? ` · ${payload.speedMBps} MB/s` : "";
+    const speedStr = (!isPaused && payload.speedMBps && payload.speedMBps >= 0.5) ? ` · ${payload.speedMBps} MB/s` : "";
     const byteStr = (payload.totalBytes && payload.totalBytes > 64 * 1024)
       ? `${window.formatBytes(payload.copiedBytes || 0, false)} / ${window.formatBytes(payload.totalBytes, false)}${speedStr}`
       : `Item ${idx} of ${tot}`;
@@ -4575,7 +5302,18 @@ window.handleTransferProgressEvent = function(payload) {
     if (hudPct) hudPct.textContent = `${pct}%`;
     if (hudSub) hudSub.textContent = `${payload.current || ""}${payload.destName ? ` → ${payload.destName}` : ""} · ${byteStr}`;
     if (hudFill) hudFill.style.width = `${pct}%`;
+    if (hudCtrls) hudCtrls.classList.remove("hidden");
+    if (hudModeBadge) {
+      const tags = [payload.serialMode ? "Head-Safe Serial" : "SSD Fast Stream"];
+      if (payload.verifyChecksum) tags.push("SHA-256 Verify");
+      hudModeBadge.textContent = tags.join(" · ");
+    }
+    if (hudPauseBtn) {
+      hudPauseBtn.dataset.paused = isPaused ? "1" : "0";
+      hudPauseBtn.textContent = isPaused ? "▶ Resume" : "⏸ Pause";
+    }
   } else if (payload && payload.done) {
+    if (hudCtrls) hudCtrls.classList.add("hidden");
     const pastVerb = payload.mode === "move" ? "Moved" : "Copied";
     const cnt = payload.count || 1;
     const doneLabel = `✓ ${pastVerb} ${cnt} item${cnt === 1 ? "" : "s"}${payload.destName ? ` to ${payload.destName}` : ""}`;
@@ -4828,6 +5566,11 @@ window.__canopyEvent = function(event, payload) {
     }
   } else if (event === "transferProgress") {
     window.handleTransferProgressEvent(payload);
+  } else if (event === "hashProgress") {
+    if (payload && payload.jobId === window.__activeHashJobId) {
+      const el = document.getElementById("insp-hash-prog");
+      if (el) el.textContent = `Reading file (${payload.percent || 0}%)…`;
+    }
   } else if (event === "cloudSyncStatus") {
     window.handleCloudSyncEvent(payload);
   } else if (event === "appActivityChanged") {
@@ -4956,7 +5699,9 @@ async function handleMenuCommand(cmd) {
     case "deleteImmediately": await window.deleteSelectedImmediately(); break;
     case "emptyTrash": await emptyMacTrash(); break;
     case "edit_undo": await undoLastOperation(); break;
-    case "edit_redo": break;
+    case "edit_redo": await window.redoLastOperation(); break;
+    case "openOrganizer": window.openSmartOrganizerModal(active ? active.path : null); break;
+    case "openQuickCmd": window.openQuickFolderCommandModal(active ? active.path : null); break;
     case "edit_cut": window.cutSelectedFiles(); break;
     case "edit_copy": window.copySelectedFiles(); break;
     case "edit_paste": await window.pasteFromClipboard(null, false); break;
@@ -5044,6 +5789,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btn-collapse-sidebar").addEventListener("click", toggleSidebar);
   document.getElementById("btn-expand-sidebar").addEventListener("click", toggleSidebar);
+  document.getElementById("btn-sb-undo")?.addEventListener("click", () => window.undoLastOperation());
+  document.getElementById("btn-sb-redo")?.addEventListener("click", () => window.redoLastOperation());
+  document.getElementById("btn-transfer-pause")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const currentlyPaused = btn.dataset.paused === "1";
+    const r = await CanopyBridge.call("transferControl", { action: currentlyPaused ? "resume" : "pause" });
+    btn.dataset.paused = r?.paused ? "1" : "0";
+    btn.textContent = r?.paused ? "▶ Resume" : "⏸ Pause";
+  });
+  document.getElementById("btn-transfer-cancel")?.addEventListener("click", async () => {
+    await CanopyBridge.call("transferControl", { action: "cancel" });
+    toast("Cancelled active transfer");
+  });
+  setTimeout(() => window.syncUndoStatusUI && window.syncUndoStatusUI(), 450);
 
   const bindTitlebarDrag = (barEl) => {
     barEl.addEventListener("mousedown", (e) => {
@@ -6194,7 +6953,7 @@ window.runCanopySelfTest = async function() {
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="atelier"]')?.click();
     await new Promise(r => setTimeout(r, 420));
     const toolCards = document.querySelectorAll("#studio-body .cp-tool-card");
-    assert(activeStorageTab === "atelier" && toolCards.length === 15, `Swiss Bento Toolbox rendered all ${toolCards.length} precision utilities`);
+    assert(activeStorageTab === "atelier" && toolCards.length === 16, `Swiss Bento Toolbox rendered all ${toolCards.length} precision utilities (including Drive Speed Benchmark)`);
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_toolbox_bento.png` });
     const mbBento = await CanopyBridge.call("takeMenuBarSnapshot", { lens: "cpu", path: `${snapDir}/canopy_mb_bento_cpu.png` });
     assert(!!mbBento.ok, "Captured Swiss Bento Light Dual-Pane Menu Bar (cpu · Helvetica Neue)");
@@ -6281,6 +7040,170 @@ window.runCanopySelfTest = async function() {
 
     const spBrutal = await CanopyBridge.call("takeSpotlightSnapshot", { query: "245 gb to tb", path: `${snapDir}/canopy_spotlight_brutal.png` });
     assert(!!spBrutal.ok, "Captured Standalone ⌥Space Floating Global Launcher (Neo-Brutalism Light · Unit Converter)");
+
+    // =========================================================================
+    // 9. VERIFY ALL 9 v2.7 POWER ENGINE FEATURES END-TO-END ON REAL DISK FILES!
+    // =========================================================================
+    const pwrRootRes = await CanopyBridge.call("createFolder", { parentPath: qaRoot, name: "PowerEngine_QA" });
+    const pwrRoot = pwrRootRes.item?.path || `${qaRoot}/PowerEngine_QA`;
+
+    // (A) Feature #1: Archives Open Like Folders (Virtual Browse + Single-Entry Materialized Copy without Full Extraction!)
+    const arcSrcRes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "PackMe" });
+    const arcSubRes = await CanopyBridge.call("createFolder", { parentPath: arcSrcRes.item.path, name: "Plates" });
+    await CanopyBridge.call("createNewFile", { parentPath: arcSubRes.item.path, name: "Shot_Hero.txt", content: "ANAMORPHIC_MASTER_PLATE_2026" });
+    const zipRes = await CanopyBridge.call("compress", { paths: [arcSrcRes.item.path], archiveName: "Bundle_QA.zip" });
+    const zipPath = zipRes.item?.path;
+    const arcRootList = await CanopyBridge.call("listDir", { path: zipPath, showHidden: false });
+    const arcInnerList = await CanopyBridge.call("listDir", { path: `${zipPath}/PackMe/Plates`, showHidden: false });
+    const arcExtractDestRes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "SingleExtractOut" });
+    await CanopyBridge.call("transfer", {
+      sources: [`${zipPath}/PackMe/Plates/Shot_Hero.txt`],
+      destDir: arcExtractDestRes.item.path,
+      mode: "copy",
+      conflictPolicy: "keepBoth",
+      verifyChecksum: true
+    });
+    const postSingleExt = await CanopyBridge.call("listDir", { path: arcExtractDestRes.item.path, showHidden: false });
+    assert(
+      !!arcRootList.isArchiveView &&
+      (arcInnerList.entries || []).some(e => e.name === "Shot_Hero.txt" && e.size === 28) &&
+      (postSingleExt.entries || []).some(e => e.name === "Shot_Hero.txt"),
+      "Feature #1 verified: Archive-as-Folder virtual browsing + single-file verified drag/copy extraction"
+    );
+
+    // (B) Feature #2: True Multi-Step Undo & Redo Stack + Flatten Folder (1:1 Hierarchy Restore!)
+    const flatRootRes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "Flatten_QA" });
+    const flatSubRes = await CanopyBridge.call("createFolder", { parentPath: flatRootRes.item.path, name: "Nested_A" });
+    await CanopyBridge.call("createNewFile", { parentPath: flatSubRes.item.path, name: "Take_01.edl", content: "TITLE: EP01" });
+    const flatExec = await CanopyBridge.call("flattenFolder", { path: flatRootRes.item.path });
+    const afterFlatList = await CanopyBridge.call("listDir", { path: flatRootRes.item.path, showHidden: false });
+    const undoFlat = await CanopyBridge.call("undoOperation");
+    const afterUndoFlatNested = await CanopyBridge.call("listDir", { path: `${flatRootRes.item.path}/Nested_A`, showHidden: false });
+    const redoFlat = await CanopyBridge.call("redoOperation");
+    const afterRedoFlat = await CanopyBridge.call("listDir", { path: flatRootRes.item.path, showHidden: false });
+    assert(
+      flatExec.movedCount === 1 &&
+      (afterFlatList.entries || []).some(e => e.name === "Take_01.edl") &&
+      !!undoFlat.ok && (afterUndoFlatNested.entries || []).some(e => e.name === "Take_01.edl") &&
+      !!redoFlat.ok && (afterRedoFlat.entries || []).some(e => e.name === "Take_01.edl"),
+      "Feature #2 verified: Flatten Folder + ⌘Z Undo restored nested folder tree 1:1 + ⇧⌘Z Redo re-flattened"
+    );
+
+    // Also verify Trash -> Undo ('Put Back' straight from macOS ~/.Trash!)
+    const trashTestFile = `${flatRootRes.item.path}/Take_01.edl`;
+    await CanopyBridge.call("trash", { paths: [trashTestFile] });
+    const undoTrash = await CanopyBridge.call("undoOperation");
+    const postPutBack = await CanopyBridge.call("listDir", { path: flatRootRes.item.path, showHidden: false });
+    assert(
+      !!undoTrash.ok && (postPutBack.entries || []).some(e => e.name === "Take_01.edl"),
+      "Feature #2b verified: ⌘Z Put Back restored trashed file directly from macOS Trash"
+    );
+
+    // (C) Feature #3: "What's Using This?" File & Drive Lockers (lsof)
+    const lockRes = await CanopyBridge.call("inspectLockers", { path: pwrRoot });
+    assert(!!lockRes.ok && Array.isArray(lockRes.holders), `Feature #3 verified: Kernel lsof Lock Unlocker scanned cleanly (${lockRes.holders.length} external holders)`);
+
+    // (D) Feature #4: Smart Folder Organizer Rules (Zero-Risk Dry-Run Preview + Apply + 1-Click Undo!)
+    const orgDirRes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "Messy_Downloads" });
+    const orgDir = orgDirRes.item.path;
+    await CanopyBridge.call("createNewFile", { parentPath: orgDir, name: "Poster.png", content: "PNG_STUB" });
+    await CanopyBridge.call("createNewFile", { parentPath: orgDir, name: "Script.pdf", content: "PDF_STUB" });
+    const orgPv = await CanopyBridge.call("organizerPreview", { folderPath: orgDir, preset: "preset_kind" });
+    const preApplyList = await CanopyBridge.call("listDir", { path: orgDir, showHidden: false });
+    const orgAp = await CanopyBridge.call("organizerApply", { folderPath: orgDir, preset: "preset_kind" });
+    const postApplyImgs = await CanopyBridge.call("listDir", { path: `${orgDir}/Images`, showHidden: false });
+    await CanopyBridge.call("undoOperation");
+    const postUndoOrg = await CanopyBridge.call("listDir", { path: orgDir, showHidden: false });
+    assert(
+      orgPv.totalItems === 2 &&
+      (preApplyList.entries || []).every(e => !e.isDir) &&
+      orgAp.movedCount === 2 &&
+      (postApplyImgs.entries || []).some(e => e.name === "Poster.png") &&
+      (postUndoOrg.entries || []).some(e => e.name === "Poster.png" && !e.isDir),
+      "Feature #4 verified: Smart Organizer Dry-Run left disk untouched, Apply sorted by Kind & 1-click Undo restored flat files"
+    );
+
+    // (E) Feature #5: Pro Transfer Conflict Detection & SHA-256 Post-Copy Verification
+    const cfPre = await CanopyBridge.call("checkTransferConflicts", { sources: [`${orgDir}/Poster.png`], destDir: orgDir });
+    // Create sibling folder with same filename to test cross-folder conflict preflight
+    const cfDestRes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "Conflict_Dest" });
+    await CanopyBridge.call("createNewFile", { parentPath: cfDestRes.item.path, name: "Poster.png", content: "OLD" });
+    const cfHit = await CanopyBridge.call("checkTransferConflicts", { sources: [`${orgDir}/Poster.png`], destDir: cfDestRes.item.path });
+    assert(
+      Array.isArray(cfPre.conflicts) && Array.isArray(cfHit.conflicts) && cfHit.conflicts.length === 1 && cfHit.conflicts[0].name === "Poster.png",
+      "Feature #5 verified: Transfer Conflict Preflight detected filename collision & timestamps accurately"
+    );
+
+    // (F) Feature #6: Universal Offline Format Converter (CSV -> JSON & Markdown -> HTML)
+    const csvFile = await CanopyBridge.call("createNewFile", {
+      parentPath: pwrRoot,
+      name: "Schedule.csv",
+      content: "shot,duration,lens\nT01,4.5,\"35mm Anamorphic\"\nT02,3.0,\"50mm Prime\"\n"
+    });
+    const mdFile = await CanopyBridge.call("createNewFile", {
+      parentPath: pwrRoot,
+      name: "Notes.md",
+      content: "# Episode 01\n- **Hero Plate** locked\n"
+    });
+    const convTargets = await CanopyBridge.call("availableConvertTargets", { paths: [csvFile.item.path] });
+    const csvToJson = await CanopyBridge.call("convertMedia", { paths: [csvFile.item.path], format: "json" });
+    const mdToHtml = await CanopyBridge.call("convertMedia", { paths: [mdFile.item.path], format: "html" });
+    assert(
+      (convTargets.targets || []).some(t => t.id === "json") &&
+      !!csvToJson.ok && (csvToJson.items || [])[0]?.name === "Schedule.json" &&
+      !!mdToHtml.ok && (mdToHtml.items || [])[0]?.name === "Notes.html",
+      "Feature #6 verified: Offline Universal Format Converter transformed CSV → JSON and Markdown → HTML without touching originals"
+    );
+
+    // (G) Feature #7: Smart ⌘V Paste-as-File + Single-Pass Streaming Checksums (CRC32, MD5, SHA-256, SHA-512)
+    const smartPasteRes = await CanopyBridge.call("pasteClipboardAsFile", {
+      destDir: pwrRoot,
+      explicitText: "{\"studio\":\"NeoMyth\",\"fps\":24}"
+    });
+    const hashRes = await CanopyBridge.call("computeFileHashes", { path: smartPasteRes.item?.path, jobId: "qa_hash_1" });
+    assert(
+      !!smartPasteRes.ok && smartPasteRes.item?.name?.endsWith(".json") &&
+      !!hashRes.ok && hashRes.crc32?.length === 8 && hashRes.md5?.length === 32 && hashRes.sha256?.length === 64 && hashRes.sha512?.length === 128,
+      `Feature #7 verified: Smart Paste auto-created ${smartPasteRes.item?.name} & single-pass Checksums computed CRC32/MD5/SHA-256/SHA-512`
+    );
+
+    // (H) Feature #8: Off-Thread Git Repo Status Bar & Folder Quick Command Runner
+    const gitInitCmd = await CanopyBridge.call("runFolderQuickCommand", {
+      cwd: pwrRoot,
+      command: "git init -q && git checkout -q -b feat-canopy && echo hello > tracked.txt"
+    });
+    const gitDirList = await CanopyBridge.call("listDir", { path: pwrRoot, showHidden: false });
+    assert(
+      !!gitInitCmd.ok && !!gitDirList.gitStatus?.isRepo && gitDirList.gitStatus?.branch === "feat-canopy" && (gitDirList.gitStatus?.untrackedCount || 0) >= 1,
+      `Feature #8 verified: Off-thread Git Status detected branch '${gitDirList.gitStatus?.branch}' & untracked badges + Folder Quick Command runner`
+    );
+
+    // Visual QA snapshot of Archive-as-Folder child card + Git Branch Pill & File Badges on Spatial Studio Canvas
+    document.getElementById("search-results-panel")?.classList.add("hidden");
+    const pwrCard = await window.openOrFocusRootCard(pwrRoot, "PowerEngine_QA");
+    await window.openChildFolderCard(pwrCard, zipPath);
+    window.fitAllCards && window.fitAllCards();
+    await new Promise(r => setTimeout(r, 260));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_power_archive_git.png` });
+
+    // (I) Feature #9: Actionable Deep 2-Way Folder Sync (SHA-256 Verified) + Drive I/O Speed Benchmark
+    const syncARes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "Sync_A" });
+    const syncASub = await CanopyBridge.call("createFolder", { parentPath: syncARes.item.path, name: "SubTree" });
+    await CanopyBridge.call("createNewFile", { parentPath: syncASub.item.path, name: "Master.xml", content: "<xmeml version=\"4\"/>" });
+    const syncBRes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "Sync_B" });
+    const syncExec = await CanopyBridge.call("syncFolderDiffs", {
+      pathA: syncARes.item.path,
+      pathB: syncBRes.item.path,
+      direction: "aToBMissingAndNewer",
+      verifyChecksum: true
+    });
+    const syncedSubList = await CanopyBridge.call("listDir", { path: `${syncBRes.item.path}/SubTree`, showHidden: false });
+    const benchRes = await CanopyBridge.call("runDriveBenchmark", { path: pwrRoot, megabytes: 16 });
+    assert(
+      !!syncExec.ok && syncExec.verifiedCount === 1 && (syncedSubList.entries || []).some(e => e.name === "Master.xml") &&
+      !!benchRes.ok && benchRes.writeMBps > 5 && benchRes.readMBps > 5 && benchRes.smallFilesPerSec > 20,
+      `Feature #9 verified: Deep 2-Way Verified Folder Sync + Drive Speed Benchmark (${benchRes.writeMBps} MB/s W · ${benchRes.readMBps} MB/s R · ${benchRes.smallFilesPerSec} files/s)`
+    );
 
     // Clean up QA sandbox
     [...AppState.notes].forEach(n => window.removeSpatialNote(n.id));

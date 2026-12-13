@@ -299,6 +299,13 @@
               <div class="act-prog-track">
                 <div id="transfer-hud-fill" class="act-prog-fill" style="width:0%"></div>
               </div>
+              <div id="transfer-hud-controls" class="act-hud-controls hidden">
+                <span id="transfer-hud-mode-badge" class="act-hud-badge">SSD Parallel</span>
+                <div style="display:flex;gap:5px">
+                  <button type="button" id="btn-transfer-pause" class="secondary-btn sm act-ctrl-btn">⏸ Pause</button>
+                  <button type="button" id="btn-transfer-cancel" class="secondary-btn sm act-ctrl-btn">✕ Cancel</button>
+                </div>
+              </div>
             </div>
 
             <div id="cloud-hud-card" class="activity-hud-card cloud-card hidden" role="status" aria-live="polite">
@@ -414,6 +421,10 @@
             <span id="cloud-pill-text">Cloud Synced</span>
             <span id="cloud-pill-bar" class="mini-prog-track hidden"><span id="cloud-pill-fill" class="mini-prog-fill cloud-fill" style="width:0%"></span></span>
           </span>
+          <span id="undo-redo-pill" class="status-activity-pill undo-redo-pill hidden">
+            <button type="button" id="btn-sb-undo" class="sb-undo-btn" title="Undo (⌘Z)">↶ Undo</button>
+            <button type="button" id="btn-sb-redo" class="sb-undo-btn hidden" title="Redo (⇧⌘Z)">↷ Redo</button>
+          </span>
           <span id="selection-summary" title="Click to copy selected path">Space: Quick Look · ⌘L: Lock Canvas · Drag: Move to Finder / Apps (⌥Drag: Copy)</span>
         </div>
         <div class="sb-status-right">
@@ -464,6 +475,12 @@
         <div class="compare-actions-bar">
           <button id="btn-swap-compare" class="secondary-btn sm">⇄ Swap A & B</button>
           <button id="btn-same-compare" class="secondary-btn sm">Find Duplicates Inside Folder A</button>
+          <label class="cmp-opt-chk" title="Read and hash full file contents byte-by-byte (skips cloud-only stubs)">
+            <input type="checkbox" id="cmp-deep-bytes" /> Deep Byte Compare
+          </label>
+          <label class="cmp-opt-chk" title="Verify every synced file post-copy with SHA-256">
+            <input type="checkbox" id="cmp-verify-sha" checked /> Verify Sync (SHA-256)
+          </label>
           <button id="btn-run-compare" class="primary-btn">Compare Now</button>
         </div>
 

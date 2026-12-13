@@ -349,7 +349,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     private func updateWatchedFolders(_ paths: [String]) {
-        let cleanSet = Set(paths.filter { !$0.isEmpty && !$0.hasPrefix("__") })
+        let mappedPaths = paths.compactMap { raw -> String? in
+            if raw.isEmpty || raw.hasPrefix("__") { return nil }
+            if let arc = PowerArchiveEngine.locate(raw) {
+                return (arc.archivePath as NSString).deletingLastPathComponent
+            }
+            return raw
+        }
+        let cleanSet = Set(mappedPaths)
         watchQueue.async { [weak self] in
             guard let self = self else { return }
             let removed = self.watchedFolderSet.subtracting(cleanSet)
@@ -545,6 +552,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
 
         if !changed.isEmpty {
+            PowerGitEngine.invalidateCache()
+            _ = PowerOrganizer.runAutoWatchIfConfigured(forChangedFolders: changed, indexDB: self.indexDB)
             emitToJS("foldersMutated", payload: ["paths": changed])
         }
         // Throttle fileproviderd cloud attribute polling so idle CPU & battery stay near 0.0%
@@ -686,7 +695,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 "sidebar": sidebar,
                 "savedState": savedState,
                 "indexStatus": indexDB.statusDict(),
-                "updateStatus": updater.statusDict()
+                "updateStatus": updater.statusDict(),
+                "undoStatus": PowerUndoManager.shared.statusDict()
             ])
 
         case "saveState":
@@ -706,7 +716,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             updateWatchedFolders(paths)
             reply(["ok": true])
 
-        case "listDir":
+        case "listDir", "list":
             let path = args["path"] as? String ?? "/"
             let showHidden = args["showHidden"] as? Bool ?? false
             let calcSizes = args["calculateSizes"] as? Bool ?? false
@@ -851,11 +861,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let destDir = args["destDir"] as? String ?? ""
             let mode = args["mode"] as? String ?? "copy"
             let policy = args["conflictPolicy"] as? String ?? "keepBoth"
+            let verifyChecksum = args["verifyChecksum"] as? Bool ?? false
             FileOps.transferItems(
                 sources: sources,
                 destDirPath: destDir,
                 mode: mode,
                 conflictPolicy: policy,
+                verifyChecksum: verifyChecksum,
                 indexDB: indexDB,
                 onProgress: { [weak self] prog in
                     self?.emitToJS("transferProgress", payload: prog)
@@ -863,12 +875,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 completion: { result in
                     switch result {
                     case .success(let items):
-                        reply(["ok": true, "items": items])
+                        reply(["ok": true, "items": items, "undoStatus": PowerUndoManager.shared.statusDict()])
                     case .failure(let err):
                         reply(["error": err.localizedDescription])
                     }
                 }
             )
+
+        case "checkTransferConflicts":
+            let sources = args["sources"] as? [String] ?? []
+            let destDir = args["destDir"] as? String ?? ""
+            DispatchQueue.global(qos: .userInteractive).async {
+                let conflicts = PowerTransferController.preflightConflicts(sources: sources, destDirPath: destDir)
+                let serial = PowerTransferController.prefersSerialDriveMode(for: destDir)
+                reply(["ok": true, "conflicts": conflicts, "serialMode": serial])
+            }
+
+        case "transferControl":
+            let action = args["action"] as? String ?? ""
+            if action == "pause" { PowerTransferController.shared.setPaused(true) }
+            else if action == "resume" { PowerTransferController.shared.setPaused(false) }
+            else if action == "cancel" { PowerTransferController.shared.cancel() }
+            reply(["ok": true, "paused": PowerTransferController.shared.isPaused])
 
         case "setTags":
             let paths = args["paths"] as? [String] ?? []
@@ -883,9 +911,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         case "compareFolders":
             let pathA = args["pathA"] as? String ?? ""
             let pathB = args["pathB"] as? String ?? ""
+            let deep = args["deepByteCompare"] as? Bool ?? false
             DispatchQueue.global(qos: .userInitiated).async {
-                let res = FileOps.compareFolders(pathA: pathA, pathB: pathB)
+                let res = FileOps.compareFolders(pathA: pathA, pathB: pathB, deepByteCompare: deep)
                 reply(["ok": true, "report": res])
+            }
+
+        case "syncFolderDiffs":
+            let pathA = args["pathA"] as? String ?? ""
+            let pathB = args["pathB"] as? String ?? ""
+            let direction = args["direction"] as? String ?? "aToBMissing"
+            let verify = args["verifyChecksum"] as? Bool ?? false
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                do {
+                    let res = try PowerSyncAndBench.syncFolderDiffs(pathA: pathA, pathB: pathB, direction: direction, verifyChecksum: verify, indexDB: self.indexDB)
+                    reply(res)
+                } catch {
+                    reply(["error": error.localizedDescription])
+                }
             }
 
         case "fileDetails":
@@ -893,11 +937,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             reply(["ok": true, "details": FileOps.getFileDetails(path)])
 
         case "open":
-            let paths = args["paths"] as? [String] ?? []
-            for p in paths {
-                NSWorkspace.shared.open(URL(fileURLWithPath: p))
+            let rawPaths = args["paths"] as? [String] ?? []
+            DispatchQueue.global(qos: .userInteractive).async {
+                let paths = PowerArchiveEngine.materializePathsIfNeeded(rawPaths)
+                DispatchQueue.main.async {
+                    for p in paths {
+                        NSWorkspace.shared.open(URL(fileURLWithPath: p))
+                    }
+                    reply(["ok": true])
+                }
             }
-            reply(["ok": true])
 
         case "openWith":
             let path = args["path"] as? String ?? ""
@@ -930,14 +979,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             reply(["ok": true])
 
         case "quickLook":
-            let paths = args["paths"] as? [String] ?? []
+            let rawPaths = args["paths"] as? [String] ?? []
             let toggle = args["toggle"] as? Bool ?? true
-            if toggle {
-                QuickLookController.shared.toggle(paths: paths)
-            } else {
-                QuickLookController.shared.updateSelection(paths: paths, refreshIfVisible: true)
+            DispatchQueue.global(qos: .userInteractive).async {
+                let paths = PowerArchiveEngine.materializePathsIfNeeded(rawPaths)
+                DispatchQueue.main.async {
+                    if toggle {
+                        QuickLookController.shared.toggle(paths: paths)
+                    } else {
+                        QuickLookController.shared.updateSelection(paths: paths, refreshIfVisible: true)
+                    }
+                    reply(["ok": true])
+                }
             }
-            reply(["ok": true])
 
         case "share":
             let paths = args["paths"] as? [String] ?? []
@@ -1355,9 +1409,152 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             reply(["ok": true])
 
         case "nativeDragOut":
-            let paths = args["paths"] as? [String] ?? []
+            let rawPaths = args["paths"] as? [String] ?? []
+            let paths = PowerArchiveEngine.materializePathsIfNeeded(rawPaths)
             web.startNativeFileDrag(paths: paths)
             reply(["ok": true])
+
+        // MARK: - Canopy v2.7 Power Engine RPCs (Undo/Redo, Flatten, Lockers, Checksums, Smart Paste, Converter, Organizer, Git & Speed Bench)
+        case "undoOperation":
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                guard let self = self else { return }
+                reply(PowerUndoManager.shared.performUndo(indexDB: self.indexDB))
+            }
+
+        case "redoOperation":
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                guard let self = self else { return }
+                reply(PowerUndoManager.shared.performRedo(indexDB: self.indexDB))
+            }
+
+        case "undoRedoStatus":
+            reply(["ok": true, "status": PowerUndoManager.shared.statusDict()])
+
+        case "flattenFolder":
+            let path = args["path"] as? String ?? ""
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                do {
+                    let res = try PowerUndoManager.flattenFolder(path: path, indexDB: self.indexDB)
+                    reply(res)
+                } catch {
+                    reply(["error": error.localizedDescription])
+                }
+            }
+
+        case "inspectLockers":
+            let path = args["path"] as? String ?? ""
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PowerLockersEngine.inspectLockers(path: path))
+            }
+
+        case "releaseLocker":
+            let pid = Int32(args["pid"] as? Int ?? 0)
+            let force = args["force"] as? Bool ?? false
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PowerLockersEngine.releaseHolder(pid: pid, force: force))
+            }
+
+        case "computeFileHashes":
+            let path = args["path"] as? String ?? ""
+            let jobId = args["jobId"] as? String ?? UUID().uuidString
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let materialized = PowerArchiveEngine.materializePathsIfNeeded([path]).first ?? path
+                let res = PowerHashEngine.computeFileHashes(jobId: jobId, path: materialized) { prog in
+                    self?.emitToJS("hashProgress", payload: prog)
+                }
+                reply(res)
+            }
+
+        case "cancelFileHashes":
+            let jobId = args["jobId"] as? String ?? ""
+            PowerHashEngine.cancelJob(jobId)
+            reply(["ok": true])
+
+        case "inspectClipboardPayload":
+            reply(PowerSmartPaste.inspectClipboardNonFilePayload())
+
+        case "pasteClipboardAsFile":
+            let destDir = args["destDir"] as? String ?? ""
+            let explicitText = args["explicitText"] as? String
+            let preferredName = args["preferredName"] as? String
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                guard let self = self else { return }
+                do {
+                    let res = try PowerSmartPaste.pasteClipboardAsNewFile(
+                        destDirPath: destDir,
+                        explicitText: explicitText,
+                        preferredName: preferredName,
+                        indexDB: self.indexDB
+                    )
+                    reply(res)
+                } catch {
+                    reply(["error": error.localizedDescription])
+                }
+            }
+
+        case "availableConvertTargets":
+            let paths = args["paths"] as? [String] ?? []
+            reply(["ok": true, "targets": PowerConverter.availableTargets(forPaths: paths)])
+
+        case "convertMedia":
+            let paths = args["paths"] as? [String] ?? []
+            let format = args["format"] as? String ?? "png"
+            let quality = args["quality"] as? Double ?? 0.92
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                do {
+                    let items = try PowerConverter.convertFiles(paths: paths, targetFormat: format, quality: quality, indexDB: self.indexDB)
+                    reply(["ok": true, "items": items, "undoStatus": PowerUndoManager.shared.statusDict()])
+                } catch {
+                    reply(["error": error.localizedDescription])
+                }
+            }
+
+        case "organizerPreview":
+            let folderPath = args["folderPath"] as? String ?? ""
+            let preset = args["preset"] as? String
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PowerOrganizer.preview(folderPath: folderPath, adHocPreset: preset))
+            }
+
+        case "organizerApply":
+            let folderPath = args["folderPath"] as? String ?? ""
+            let preset = args["preset"] as? String
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                reply(PowerOrganizer.apply(folderPath: folderPath, adHocPreset: preset, indexDB: self.indexDB))
+            }
+
+        case "organizerSaveRule":
+            let ruleDict = args["rule"] as? [String: Any] ?? [:]
+            reply(PowerOrganizer.upsertRule(from: ruleDict))
+
+        case "organizerDeleteRule":
+            let id = args["id"] as? String ?? ""
+            let folderPath = args["folderPath"] as? String ?? ""
+            reply(PowerOrganizer.deleteRule(id: id, folderPath: folderPath))
+
+        case "gitStatus":
+            let path = args["path"] as? String ?? ""
+            let force = args["force"] as? Bool ?? false
+            DispatchQueue.global(qos: .utility).async {
+                reply(PowerGitEngine.gitStatus(forDirectory: path, force: force))
+            }
+
+        case "runFolderQuickCommand":
+            let cwd = args["cwd"] as? String ?? ""
+            let input = args["command"] as? String ?? ""
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PowerGitEngine.runQuickFolderCommand(cwd: cwd, rawInput: input))
+            }
+
+        case "runDriveBenchmark":
+            let path = args["path"] as? String ?? NSTemporaryDirectory()
+            let mb = args["megabytes"] as? Int ?? 48
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PowerSyncAndBench.runDriveSpeedBenchmark(targetPath: path, megabytes: mb))
+            }
 
         case "setTestWindowSize":
             guard ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == "1" else {
@@ -1652,7 +1849,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         toolsMenu.addItem(makeJSItem("Toggle Drop Basket", cmd: "toggleShelf", key: "B", mods: [.command, .shift]))
         toolsMenu.addItem(makeJSItem("Add Selected to Drop Basket", cmd: "addSelectedToShelf", key: "b"))
         toolsMenu.addItem(.separator())
-        toolsMenu.addItem(makeJSItem("Compare Two Folders / Find Duplicates…", cmd: "openCompare", key: "K", mods: [.command, .shift]))
+        toolsMenu.addItem(makeJSItem("Compare & Sync Two Folders…", cmd: "openCompare", key: "K", mods: [.command, .shift]))
+        toolsMenu.addItem(makeJSItem("Smart Organize Active Folder…", cmd: "openOrganizer", key: "O", mods: [.command, .control]))
+        toolsMenu.addItem(makeJSItem("Run Command / Go to Path in Folder…", cmd: "openQuickCmd", key: "g"))
         toolsMenu.addItem(makeJSItem("Offline & External Drives Manager…", cmd: "openDrivesModal"))
         toolsItem.submenu = toolsMenu
 

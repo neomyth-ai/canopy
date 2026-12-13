@@ -72,6 +72,11 @@ enum FileOps {
             ]
         }
 
+        // 2b. Virtual Archive-as-Folder browsing (ZIP, TAR, TGZ, 7z, RAR, ISO, XAR — zero full extraction!)
+        if let arcPlace = PowerArchiveEngine.locate(path) {
+            return PowerArchiveEngine.listArchiveDirectory(place: arcPlace, showHidden: showHidden)
+        }
+
         // 3. Real directory (online) vs Unplugged External HDD (offline SQLite cache) vs Deleted Folder
         var isDirObj: ObjCBool = false
         let exists = fm.fileExists(atPath: path, isDirectory: &isDirObj)
@@ -178,6 +183,7 @@ enum FileOps {
             "name": path == "/" ? "Macintosh HD" : dirURL.lastPathComponent,
             "isVirtual": false,
             "isOffline": false,
+            "gitStatus": PowerGitEngine.gitStatus(forDirectory: path),
             "entries": infos.map { $0.toDict() }
         ]
     }
@@ -199,12 +205,15 @@ enum FileOps {
         }
     }
 
-    static func createFolder(parentPath: String, name: String, indexDB: IndexDB) throws -> [String: Any] {
+    static func createFolder(parentPath: String, name: String, indexDB: IndexDB, recordUndo: Bool = true) throws -> [String: Any] {
         let parent = URL(fileURLWithPath: parentPath, isDirectory: true)
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "/", with: "-")
         let target = uniqueDestinationURL(in: parent, preferredName: clean.isEmpty ? "Untitled Folder" : clean)
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+        if recordUndo {
+            PowerUndoManager.shared.recordCreated(label: "New Folder '\(target.lastPathComponent)'", paths: [target.path])
+        }
         if let info = FSInspector.inspect(target, cachedSize: 0, cachedChildren: 0) {
             indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: target.path), sync: true)
             return info.toDict()
@@ -228,6 +237,8 @@ enum FileOps {
             throw NSError(domain: "Canopy", code: 409, userInfo: [NSLocalizedDescriptionKey: "An item named '\(clean)' already exists."])
         }
         try fm.moveItem(at: src, to: dst)
+        PowerUndoManager.shared.recordMove(label: "Rename '\(src.lastPathComponent)' → '\(dst.lastPathComponent)'", pairs: [(from: src.path, to: dst.path)])
+        PowerGitEngine.invalidateCache()
         indexDB.removePaths([src.path])
         if let info = FSInspector.inspect(dst) {
             indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: dst.path), sync: true)
@@ -239,6 +250,7 @@ enum FileOps {
     static func duplicateItems(paths: [String], indexDB: IndexDB) throws -> [[String: Any]] {
         let fm = FileManager.default
         var created: [[String: Any]] = []
+        var createdPaths: [String] = []
         for p in paths {
             let src = URL(fileURLWithPath: p)
             guard fm.fileExists(atPath: src.path) else { continue }
@@ -247,10 +259,15 @@ enum FileOps {
             let copyBase = ext.isEmpty ? "\(stem) copy" : "\(stem) copy.\(ext)"
             let dst = uniqueDestinationURL(in: src.deletingLastPathComponent(), preferredName: copyBase)
             try fm.copyItem(at: src, to: dst)
+            createdPaths.append(dst.path)
             if let info = FSInspector.inspect(dst) {
                 indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: dst.path))
                 created.append(info.toDict())
             }
+        }
+        if !createdPaths.isEmpty {
+            PowerUndoManager.shared.recordCreated(label: "Duplicate (\(createdPaths.count) item\(createdPaths.count == 1 ? "" : "s"))", paths: createdPaths)
+            PowerGitEngine.invalidateCache()
         }
         return created
     }
@@ -260,14 +277,41 @@ enum FileOps {
         let existingURLs = paths.map { URL(fileURLWithPath: $0) }.filter { fm.fileExists(atPath: $0.path) }
         guard !existingURLs.isEmpty else { return [] }
 
-        let res = PulseSystemCare.recycleURLsToTrash(existingURLs)
-        if !res.recycled.isEmpty {
-            indexDB.removePaths(res.recycled)
+        var trashedOrig: [String] = []
+        var undoPairs: [(original: String, inTrash: String)] = []
+        var fallbackURLs: [URL] = []
+
+        for u in existingURLs {
+            var outTrash: NSURL?
+            if (try? fm.trashItem(at: u, resultingItemURL: &outTrash)) != nil {
+                trashedOrig.append(u.path)
+                if let tURL = outTrash as URL? {
+                    undoPairs.append((original: u.path, inTrash: tURL.path))
+                }
+            } else {
+                fallbackURLs.append(u)
+            }
         }
-        if res.recycled.isEmpty, let firstErr = res.errors.first {
-            throw NSError(domain: "CanopyTrash", code: 513, userInfo: [NSLocalizedDescriptionKey: firstErr])
+
+        if !fallbackURLs.isEmpty {
+            let res = PulseSystemCare.recycleURLsToTrash(fallbackURLs)
+            trashedOrig.append(contentsOf: res.recycled)
+            if trashedOrig.isEmpty, let firstErr = res.errors.first {
+                throw NSError(domain: "CanopyTrash", code: 513, userInfo: [NSLocalizedDescriptionKey: firstErr])
+            }
         }
-        return res.recycled
+
+        if !trashedOrig.isEmpty {
+            indexDB.removePaths(trashedOrig)
+            PowerGitEngine.invalidateCache()
+        }
+        if !undoPairs.isEmpty {
+            PowerUndoManager.shared.recordTrashed(
+                label: "Trash \(undoPairs.count) item\(undoPairs.count == 1 ? "" : "s")",
+                pairs: undoPairs
+            )
+        }
+        return trashedOrig
     }
 
     /// Fast pre-scan of byte totals across sources so Copy & Cross-Volume Move display smooth 0% -> 100% progress & MB/s speed.
@@ -296,22 +340,31 @@ enum FileOps {
         return total
     }
 
-    /// Resumable/chunked copy & folder-merge engine with live byte-level progress updates.
+    /// Resumable/chunked copy & folder-merge engine with Pause/Resume, Cancel, Byte-Verify, and HDD Head-Safe Mode!
     /// conflictPolicy: "keepBoth" (default) | "replace" | "skip" | "merge"
     static func transferItems(
-        sources: [String],
+        sources rawSources: [String],
         destDirPath: String,
-        mode: String,
+        mode rawMode: String,
         conflictPolicy: String,
+        verifyChecksum: Bool = false,
         indexDB: IndexDB,
         onProgress: @escaping ([String: Any]) -> Void,
         completion: @escaping (Result<[[String: Any]], Error>) -> Void
     ) {
         transferQueue.async {
+            PowerTransferController.shared.resetForNewJob()
+            let hadArchiveVirtual = rawSources.contains { PowerArchiveEngine.locate($0)?.innerPath.isEmpty == false }
+            let sources = PowerArchiveEngine.materializePathsIfNeeded(rawSources)
+            let mode = hadArchiveVirtual ? "copy" : rawMode
+
             let fm = FileManager.default
             let destDir = URL(fileURLWithPath: destDirPath, isDirectory: true)
             let destName = destDir.lastPathComponent.isEmpty ? destDir.path : destDir.lastPathComponent
+            let isSerialDrive = PowerTransferController.prefersSerialDriveMode(for: destDir.path)
             var results: [[String: Any]] = []
+            var undoMoves: [(from: String, to: String)] = []
+            var undoCopies: [String] = []
             let totalCount = sources.count
             let destVolUUID = FSInspector.volumeUUID(for: destDir.path)
             let totalBytes = max(1, estimateTransferBytes(sources: sources))
@@ -330,6 +383,9 @@ enum FileOps {
                 let pct = totalBytes > 64 * 1024 ? bytePct : itemPct
                 onProgress([
                     "active": true,
+                    "paused": PowerTransferController.shared.isPaused,
+                    "serialMode": isSerialDrive,
+                    "verifyChecksum": verifyChecksum,
                     "mode": mode,
                     "current": currentName,
                     "destName": destName,
@@ -351,6 +407,7 @@ enum FileOps {
                 }
 
                 for (idx, srcPath) in sources.enumerated() {
+                    try PowerTransferController.shared.waitIfPausedOrThrowIfCancelled()
                     let src = URL(fileURLWithPath: srcPath)
                     guard fm.fileExists(atPath: src.path) else { continue }
                     if destDir.path == src.path || destDir.path.hasPrefix(src.path + "/") {
@@ -395,23 +452,26 @@ enum FileOps {
                     }
 
                     let srcVolUUID = FSInspector.volumeUUID(for: src.path)
-                    if mode == "move" && srcVolUUID == destVolUUID {
+                    if mode == "move" && srcVolUUID == destVolUUID && !verifyChecksum {
                         try fm.moveItem(at: src, to: target)
+                        undoMoves.append((from: src.path, to: target.path))
                         copiedBytesSoFar += max(0, itemSize)
                         emitLiveProgress(itemName, itemIndex, false)
                         indexDB.removePaths([src.path])
                     } else if mode == "move" {
-                        try copyItemResumable(from: src, to: target) { delta in
+                        try copyItemResumable(from: src, to: target, verifyChecksum: verifyChecksum) { delta in
                             copiedBytesSoFar += delta
                             emitLiveProgress(itemName, itemIndex, false)
                         }
                         try fm.removeItem(at: src)
+                        undoMoves.append((from: src.path, to: target.path))
                         indexDB.removePaths([src.path])
                     } else {
-                        try copyItemResumable(from: src, to: target) { delta in
+                        try copyItemResumable(from: src, to: target, verifyChecksum: verifyChecksum) { delta in
                             copiedBytesSoFar += delta
                             emitLiveProgress(itemName, itemIndex, false)
                         }
+                        undoCopies.append(target.path)
                     }
 
                     if let info = FSInspector.inspect(target) {
@@ -420,10 +480,19 @@ enum FileOps {
                     }
                 }
 
+                if !undoMoves.isEmpty {
+                    PowerUndoManager.shared.recordMove(label: "Move \(undoMoves.count) item\(undoMoves.count == 1 ? "" : "s") to '\(destName)'", pairs: undoMoves)
+                } else if !undoCopies.isEmpty {
+                    PowerUndoManager.shared.recordCreated(label: "Copy \(undoCopies.count) item\(undoCopies.count == 1 ? "" : "s") to '\(destName)'", paths: undoCopies)
+                }
+                PowerGitEngine.invalidateCache()
+
                 onProgress([
                     "active": false,
                     "mode": mode,
                     "done": true,
+                    "verified": verifyChecksum,
+                    "serialMode": isSerialDrive,
                     "count": results.count,
                     "destName": destName,
                     "totalBytes": totalBytes,
@@ -437,8 +506,9 @@ enum FileOps {
         }
     }
 
-    /// Chunked stream copy for regular files & directories with byte-delta callbacks (resumes partial `.canopy-part` if interrupted)
-    private static func copyItemResumable(from src: URL, to dst: URL, onChunk: ((Int64) -> Void)? = nil) throws {
+    /// Chunked stream copy for regular files & directories with Pause/Resume gate + optional SHA-256 verification
+    private static func copyItemResumable(from src: URL, to dst: URL, verifyChecksum: Bool = false, onChunk: ((Int64) -> Void)? = nil) throws {
+        try PowerTransferController.shared.waitIfPausedOrThrowIfCancelled()
         let fm = FileManager.default
         let rv = try? src.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
         let isDir = (rv?.isDirectory ?? false) && !(rv?.isPackage ?? false)
@@ -450,13 +520,19 @@ enum FileOps {
             try fm.createDirectory(at: dst, withIntermediateDirectories: true)
             let children = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .fileSizeKey], options: [])
             for child in children {
-                try copyItemResumable(from: child, to: dst.appendingPathComponent(child.lastPathComponent), onChunk: onChunk)
+                try copyItemResumable(from: child, to: dst.appendingPathComponent(child.lastPathComponent), verifyChecksum: verifyChecksum, onChunk: onChunk)
             }
             return
         }
 
         if isPkg || isLink || size < 1024 * 1024 {
             try fm.copyItem(at: src, to: dst)
+            if verifyChecksum && !isPkg && !isLink {
+                if PowerHashEngine.quickSHA256(src.path) != PowerHashEngine.quickSHA256(dst.path) {
+                    try? fm.removeItem(at: dst)
+                    throw NSError(domain: "CanopyVerify", code: 500, userInfo: [NSLocalizedDescriptionKey: "Post-copy SHA-256 verification failed for '\(src.lastPathComponent)'."])
+                }
+            }
             if size > 0 { onChunk?(size) }
             return
         }
@@ -485,6 +561,14 @@ enum FileOps {
 
         let chunkSize = 1024 * 1024
         while true {
+            do {
+                try PowerTransferController.shared.waitIfPausedOrThrowIfCancelled()
+            } catch {
+                try? reader.close()
+                try? writer.close()
+                try? fm.removeItem(at: partURL)
+                throw error
+            }
             let chunk = try reader.read(upToCount: chunkSize) ?? Data()
             if chunk.isEmpty { break }
             try writer.write(contentsOf: chunk)
@@ -495,6 +579,12 @@ enum FileOps {
             try fm.removeItem(at: dst)
         }
         try fm.moveItem(at: partURL, to: dst)
+        if verifyChecksum {
+            if PowerHashEngine.quickSHA256(src.path) != PowerHashEngine.quickSHA256(dst.path) {
+                try? fm.removeItem(at: dst)
+                throw NSError(domain: "CanopyVerify", code: 500, userInfo: [NSLocalizedDescriptionKey: "Post-copy SHA-256 verification failed for '\(src.lastPathComponent)'."])
+            }
+        }
         if let mod = rv?.contentModificationDate {
             try? fm.setAttributes([.modificationDate: mod], ofItemAtPath: dst.path)
         }
@@ -547,25 +637,27 @@ enum FileOps {
         }
     }
 
-    /// Compares two folders for Folder Sync, Diff & Duplicate Detection
-    static func compareFolders(pathA: String, pathB: String, maxEntries: Int = 5000) -> [String: Any] {
+    /// Compares two folders for Folder Sync, Diff & Duplicate Detection (with 2s FAT/exFAT tolerance & optional deep SHA-256 byte compare)
+    static func compareFolders(pathA: String, pathB: String, deepByteCompare: Bool = false, maxEntries: Int = 5000) -> [String: Any] {
         let fm = FileManager.default
         let urlA = URL(fileURLWithPath: pathA, isDirectory: true)
         let urlB = URL(fileURLWithPath: pathB, isDirectory: true)
 
         func snapshot(_ root: URL) -> [String: (path: String, isDir: Bool, size: Int64, mtime: Double, cloudState: String)] {
             var map: [String: (String, Bool, Int64, Double, String)] = [:]
+            let resolvedRoot = root.resolvingSymlinksInPath()
             guard let en = fm.enumerator(
-                at: root,
+                at: resolvedRoot,
                 includingPropertiesForKeys: Array(FSInspector.resourceKeys),
                 options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { return map }
-            let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+            let prefix = resolvedRoot.path.hasSuffix("/") ? resolvedRoot.path : resolvedRoot.path + "/"
             var count = 0
             for case let u as URL in en {
-                guard let info = FSInspector.inspect(u) else { continue }
-                let rel = u.path.hasPrefix(prefix) ? String(u.path.dropFirst(prefix.count)) : u.lastPathComponent
-                map[rel] = (u.path, info.isDir, info.size, info.mtime, info.cloudState)
+                let resolvedU = u.resolvingSymlinksInPath()
+                guard let info = FSInspector.inspect(resolvedU) else { continue }
+                let rel = resolvedU.path.hasPrefix(prefix) ? String(resolvedU.path.dropFirst(prefix.count)) : resolvedU.lastPathComponent
+                map[rel] = (resolvedU.path, info.isDir, info.size, info.mtime, info.cloudState)
                 count += 1
                 if count >= maxEntries { break }
             }
@@ -591,19 +683,26 @@ enum FileOps {
                 if a.isDir && b.isDir {
                     identicalCount += 1
                 } else if a.size != b.size {
+                    let newer = abs(a.mtime - b.mtime) <= 2.0 ? "diff_size" : (a.mtime > b.mtime ? "A" : "B")
                     modified.append([
                         "rel": rel, "pathA": a.path, "pathB": b.path,
                         "sizeA": a.size, "sizeB": b.size,
-                        "mtimeA": a.mtime, "mtimeB": b.mtime
+                        "mtimeA": a.mtime, "mtimeB": b.mtime,
+                        "newer": newer
                     ])
                 } else {
-                    // Same byte size: compare fast fingerprint if both are locally downloaded (never hydrate cloud stubs!)
+                    // Same byte size: compare full SHA-256 (when deepByteCompare) or fast fingerprint (never hydrate cloud stubs!)
                     if a.cloudState != "cloud_stub" && b.cloudState != "cloud_stub" && a.size > 0 {
-                        if fastFileFingerprint(a.path, size: a.size) != fastFileFingerprint(b.path, size: b.size) {
+                        let isDiff = deepByteCompare
+                            ? (PowerHashEngine.quickSHA256(a.path) != PowerHashEngine.quickSHA256(b.path))
+                            : (fastFileFingerprint(a.path, size: a.size) != fastFileFingerprint(b.path, size: b.size))
+                        if isDiff {
+                            let newer = abs(a.mtime - b.mtime) <= 2.0 ? "diff_content" : (a.mtime > b.mtime ? "A" : "B")
                             modified.append([
                                 "rel": rel, "pathA": a.path, "pathB": b.path,
                                 "sizeA": a.size, "sizeB": b.size,
-                                "mtimeA": a.mtime, "mtimeB": b.mtime
+                                "mtimeA": a.mtime, "mtimeB": b.mtime,
+                                "newer": newer
                             ])
                         } else {
                             identicalCount += 1
@@ -985,22 +1084,29 @@ enum FileOps {
     }
 
     static func newFolderWithSelection(parentPath: String, name: String, selectedPaths: [String], indexDB: IndexDB) throws -> [String: Any] {
-        let folderDict = try createFolder(parentPath: parentPath, name: name, indexDB: indexDB)
+        let folderDict = try createFolder(parentPath: parentPath, name: name, indexDB: indexDB, recordUndo: false)
         guard let newFolderPath = folderDict["path"] as? String else { return folderDict }
         let fm = FileManager.default
         let destDir = URL(fileURLWithPath: newFolderPath, isDirectory: true)
         var moved = 0
+        var movePairs: [(from: String, to: String)] = []
         for p in selectedPaths {
             let src = URL(fileURLWithPath: p)
             if !fm.fileExists(atPath: src.path) || src.path == newFolderPath { continue }
             let dst = uniqueDestinationURL(in: destDir, preferredName: src.lastPathComponent)
             try fm.moveItem(at: src, to: dst)
+            movePairs.append((from: src.path, to: dst.path))
             indexDB.removePaths([src.path])
             if let info = FSInspector.inspect(dst) {
                 indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: dst.path), sync: selectedPaths.count <= 20)
             }
             moved += 1
         }
+        PowerUndoManager.shared.push(PowerUndoManager.Transaction(
+            label: "New Folder with \(moved) Item\(moved == 1 ? "" : "s")",
+            steps: [.createdPaths([newFolderPath], trashedHold: []), .movePairs(movePairs)],
+            affectedDirs: [parentPath, newFolderPath]
+        ))
         var out = folderDict
         out["movedCount"] = moved
         return out
@@ -1011,6 +1117,8 @@ enum FileOps {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
         let target = uniqueDestinationURL(in: parent, preferredName: clean.isEmpty ? "Untitled.txt" : clean)
         try content.write(to: target, atomically: true, encoding: .utf8)
+        PowerUndoManager.shared.recordCreated(label: "New File '\(target.lastPathComponent)'", paths: [target.path])
+        PowerGitEngine.invalidateCache()
         if let info = FSInspector.inspect(target) {
             indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: target.path), sync: true)
             return info.toDict()
@@ -1079,7 +1187,7 @@ enum FileOps {
             proc.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
             proc.arguments = ["-x", "-k", archiveURL.path, outDir.path]
         } else {
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/bsdtar")
             proc.arguments = ["-xf", archiveURL.path, "-C", outDir.path]
         }
         try proc.run()
@@ -1087,6 +1195,7 @@ enum FileOps {
         if proc.terminationStatus != 0 {
             throw NSError(domain: "Canopy", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to extract archive."])
         }
+        PowerUndoManager.shared.recordCreated(label: "Extract '\(archiveURL.lastPathComponent)'", paths: [outDir.path])
         if let info = FSInspector.inspect(outDir) {
             indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: outDir.path), sync: true)
             return info.toDict()
@@ -1128,18 +1237,24 @@ enum FileOps {
         }
         var results: [[String: Any]] = []
         var removed: [String] = []
+        var undoPairs: [(from: String, to: String)] = []
         for item in staged {
             let safeTarget = fm.fileExists(atPath: item.finalURL.path)
                 ? uniqueDestinationURL(in: item.finalURL.deletingLastPathComponent(), preferredName: item.finalURL.lastPathComponent)
                 : item.finalURL
             try fm.moveItem(at: item.tempURL, to: safeTarget)
             removed.append(item.origPath)
+            undoPairs.append((from: item.origPath, to: safeTarget.path))
             if let info = FSInspector.inspect(safeTarget) {
                 indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: safeTarget.path), sync: staged.count <= 25)
                 results.append(info.toDict())
             }
         }
         if !removed.isEmpty { indexDB.removePaths(removed) }
+        if !undoPairs.isEmpty {
+            PowerUndoManager.shared.recordMove(label: "Batch Rename (\(undoPairs.count) items)", pairs: undoPairs)
+            PowerGitEngine.invalidateCache()
+        }
         return results
     }
 

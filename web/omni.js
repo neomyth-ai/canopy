@@ -751,10 +751,15 @@
       { id: "cp_sweep",      cat: "Canopy Pulse",     icon: "sweep",    title: "Open Pulse Sweep — Installers, Caches & ~/.cache", sub: "Reclaim disk space from .dmg files, logs & developer caches", keywords: "cleanup junk dmg cache purify", run: () => runInMainOrLocal("openPulse", { tab: "purify" }, () => window.openCanopyStudio?.("purify", null, false)) },
       { id: "cp_apps",       cat: "Canopy Pulse",     icon: "apps",     title: "Open Complete Application Uninstaller", sub: "Remove apps together with linked ~/Library folders", keywords: "uninstall remove app leftovers", run: () => runInMainOrLocal("openPulse", { tab: "curator" }, () => window.openCanopyStudio?.("curator", null, false)) },
       { id: "cp_cloud",      cat: "Canopy Pulse",     icon: "cloud",    title: "Open Cloud & Drives Manager", sub: "Inspect Google Drive, iCloud, OneDrive & external SSDs (0 B pull)", keywords: "gdrive onedrive icloud external ssd", run: () => runInMainOrLocal("openPulse", { tab: "cloud" }, () => window.openCanopyStudio?.("cloud", null, false)) },
-      { id: "cp_toolbox",    cat: "Canopy Pulse",     icon: "toolbox",  title: "Open 15-Tool Precision Toolbox", sub: "Duplicates, Large Archives, LaunchAgents, Snapshots & Shield", keywords: "tools utilities duplicates snapshots", run: () => runInMainOrLocal("openPulse", { tab: "atelier" }, () => window.openCanopyStudio?.("atelier", null, false)) },
+      { id: "cp_toolbox",    cat: "Canopy Pulse",     icon: "toolbox",  title: "Open 16-Tool Precision Toolbox", sub: "Drive Speed Benchmark, Duplicates, Large Archives, LaunchAgents & Shield", keywords: "tools utilities duplicates snapshots benchmark speed", run: () => runInMainOrLocal("openPulse", { tab: "atelier" }, () => window.openCanopyStudio?.("atelier", null, false)) },
+      { id: "cp_bench",      cat: "Canopy Pulse",     icon: "vitals",   title: "Run Drive & I/O Speed Benchmark", sub: "Uncached sequential Read/Write MB/s, small-file burst & 10k listing latency", keywords: "speed test disk ssd nvme benchmark mb/s", run: () => runInMainOrLocal("openBench", {}, () => window.openDriveSpeedBenchmarkModal?.()) },
       { id: "cp_studio",     cat: "Canopy Studio",    icon: "spacemap", title: "Switch to Canopy Studio — 2D Spatial Canvas", sub: "Interactive node-connected folder graph", keywords: "canvas folders workspace", run: () => runInMainOrLocal("openCanvas", {}, () => window.switchToCanvasPage?.()) },
+      { id: "cp_organize",   cat: "Canopy Studio",    icon: "sweep",    title: "Smart Organize Active Folder — Rules & Dry-Run", sub: "Sort by Kind, Year-Month, or custom rules with 1-click Undo · ⌃⌘O", keywords: "organize tidy rules auto sort downloads", run: () => runInMainOrLocal("openOrganizer", {}, () => window.openSmartOrganizerModal?.()) },
+      { id: "cp_quickcmd",   cat: "Canopy Studio",    icon: "dev",      title: "Run Command or Jump Path in Active Folder", sub: "Execute code ., git status, zsh commands or path jump · ⌘G", keywords: "address bar command shell git code path", run: () => runInMainOrLocal("openQuickCmd", {}, () => window.openQuickFolderCommandModal?.()) },
+      { id: "cp_undo",       cat: "Canopy Studio",    icon: "clock",    title: "Undo Last File Operation", sub: "Revert move, copy, rename, batch rename, trash, flatten or organize · ⌘Z", keywords: "undo revert put back trash", run: () => runInMainOrLocal("undoFileOp", {}, () => window.undoLastOperation?.()) },
+      { id: "cp_redo",       cat: "Canopy Studio",    icon: "clock",    title: "Redo Last File Operation", sub: "Re-apply undone file transaction · ⇧⌘Z", keywords: "redo reapply", run: () => runInMainOrLocal("redoFileOp", {}, () => window.redoLastOperation?.()) },
       { id: "cp_note",       cat: "Canopy Studio",    icon: "documents",title: "Add Spatial Sticky Note to Canvas", sub: "Drop an annotation card on the spatial workspace · ⌥⌘N", keywords: "sticky note memo canvas", run: () => runInMainOrLocal("addNote", {}, () => { window.switchToCanvasPage?.(); window.addSpatialNote?.({ style: "note" }); }) },
-      { id: "cp_compare",    cat: "Canopy Studio",    icon: "dupes",    title: "Compare Two Folders & Audit SHA-256 Duplicates", sub: "Side-by-side directory diff · ⇧⌘K", keywords: "diff duplicate folders compare", run: () => runInMainOrLocal("openCompare", {}, () => window.openCompareModal?.()) },
+      { id: "cp_compare",    cat: "Canopy Studio",    icon: "dupes",    title: "Compare & 2-Way Sync Folders / Audit SHA-256 Duplicates", sub: "Side-by-side directory diff, 2s exFAT tolerance & verified sync · ⇧⌘K", keywords: "diff duplicate folders compare sync", run: () => runInMainOrLocal("openCompare", {}, () => window.openCompareModal?.()) },
 
       // Instant 5-Theme Architecture Switches (Applies Each Theme's Signature Default Font)
       { id: "th_brutal",     cat: "Theme Engine",     icon: "toolbox",  title: "Theme: Neo-Brutalism (Light Risograph)", sub: "2.4px ink borders, hard offset shadows & SF Mono", keywords: "theme neobrutalism brutal light", run: () => runInMainOrLocal("setTheme", { theme: "neobrutalism", mode: "light" }, () => window.applyCanopyThemeChoice?.("neobrutalism", { mode: "light" })) },
@@ -1926,6 +1931,16 @@
         window.addSpatialNote?.({ style: "note" });
       } else if (act === "openCompare") {
         window.openCompareModal?.();
+      } else if (act === "openOrganizer") {
+        window.openSmartOrganizerModal?.();
+      } else if (act === "openBench") {
+        window.openDriveSpeedBenchmarkModal?.();
+      } else if (act === "openQuickCmd") {
+        window.openQuickFolderCommandModal?.();
+      } else if (act === "undoFileOp") {
+        window.undoLastOperation?.();
+      } else if (act === "redoFileOp") {
+        window.redoLastOperation?.();
       } else if (act === "setTheme") {
         if (window.applyCanopyThemeChoice) {
           window.applyCanopyThemeChoice(payload.theme || "aurora", {

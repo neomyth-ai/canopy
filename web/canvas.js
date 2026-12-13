@@ -1379,6 +1379,21 @@ window.setActiveCard = function(cardId) {
   scheduleWiresRedraw();
 };
 
+const BROWSABLE_ARCHIVE_EXTS = new Set([
+  "zip", "tar", "tgz", "tbz", "tbz2", "txz", "7z", "rar", "iso", "cpio", "xar", "cbz", "jar"
+]);
+
+window.isBrowsableArchivePath = function(p) {
+  if (!p || typeof p !== "string") return false;
+  const lower = p.split("/").pop().toLowerCase();
+  if (lower.endsWith(".tar.gz") || lower.endsWith(".tar.bz2") || lower.endsWith(".tar.xz") || lower.endsWith(".tar.zst")) {
+    return true;
+  }
+  const dot = lower.lastIndexOf(".");
+  if (dot <= 0) return false;
+  return BROWSABLE_ARCHIVE_EXTS.has(lower.slice(dot + 1));
+};
+
 window.loadCardDirectory = async function(card, expectedGen) {
   const existingEl = cardDOMMap.get(card.id);
   const activeRenameInput = existingEl ? existingEl.querySelector(".inline-rename-input") : null;
@@ -1401,6 +1416,10 @@ window.loadCardDirectory = async function(card, expectedGen) {
   card.name = res.name || card.name || card.path.split("/").pop() || "/";
   card.isOffline = !!res.isOffline;
   card.isVirtual = !!res.isVirtual;
+  card.isArchiveView = !!res.isArchiveView;
+  card.archivePath = res.archivePath || "";
+  card.archiveInner = res.archiveInner || "";
+  card.gitStatus = (res.gitStatus && res.gitStatus.isRepo) ? res.gitStatus : null;
   card.volumeName = res.volumeName || "";
   card.error = res.error || null;
   card.entries = sortEntries(res.entries || [], card.sortBy, card.sortAsc);
@@ -1519,6 +1538,15 @@ window.renderCardDOM = function(card) {
       cloudBadge = `<span class="cloud-ind" title="Cloud-only (0 B local)">${CanopyIcons.cloudStub}</span>`;
     }
 
+    const gitCode = (card.gitStatus && card.gitStatus.badges && card.gitStatus.badges[e.path]) || "";
+    const gitBadgeHTML = gitCode
+      ? `<span class="git-entry-badge git-${gitCode.toLowerCase()}" title="Git: ${gitCode === "M" ? "Modified" : gitCode === "A" ? "Added" : gitCode === "D" ? "Deleted" : "Untracked"}">${escapeHTML(gitCode)}</span>`
+      : "";
+    const isArcFile = !e.isDir && window.isBrowsableArchivePath(e.path);
+    const arcHintHTML = isArcFile
+      ? `<span class="arc-open-pill" title="Double-click to browse inside archive like a folder">ARCHIVE</span>`
+      : "";
+
     let extraColsHTML = "";
     if (cols.modified) extraColsHTML += `<span class="entry-col-val col-meta">${formatShortDate(e.mtime)}</span>`;
     if (cols.created) extraColsHTML += `<span class="entry-col-val col-meta">${formatShortDate(e.ctime)}</span>`;
@@ -1530,9 +1558,12 @@ window.renderCardDOM = function(card) {
            ${branchStyle}
            data-entry-path="${escapeHTML(e.path)}"
            data-is-dir="${e.isDir ? "1" : "0"}"
-           data-is-pkg="${e.isPackage ? "1" : "0"}">
+           data-is-pkg="${e.isPackage ? "1" : "0"}"
+           data-is-arc="${isArcFile ? "1" : "0"}">
         <span class="entry-icon">${iconForEntry(e, isExp ? childCol : accent)}</span>
         <span class="entry-name" title="${escapeHTML(e.name)}">${escapeHTML(e.name)}</span>
+        ${arcHintHTML}
+        ${gitBadgeHTML}
         ${tagsHTML ? `<span class="entry-tags">${tagsHTML}</span>` : ""}
         ${cloudBadge}
         ${extraColsHTML}
@@ -1604,6 +1635,18 @@ window.renderCardDOM = function(card) {
   if (totalBytesKnown > 0) subParts.push(formatBytes(totalBytesKnown, false));
   if (activeGroupBy && activeGroupBy !== "none") subParts.push(`Grouped by ${activeGroupBy === "mtime" ? "Modified" : activeGroupBy === "ctime" ? "Created" : activeGroupBy}`);
 
+  let gitPillHTML = "";
+  if (card.gitStatus && card.gitStatus.isRepo) {
+    const gs = card.gitStatus;
+    const dirtyTotal = (gs.modifiedCount || 0) + (gs.stagedCount || 0) + (gs.untrackedCount || 0);
+    const syncArrows = `${gs.ahead > 0 ? ` ↑${gs.ahead}` : ""}${gs.behind > 0 ? ` ↓${gs.behind}` : ""}`;
+    const tip = `Git Branch: ${gs.branch}${syncArrows} · ${gs.modifiedCount || 0} modified, ${gs.stagedCount || 0} staged, ${gs.untrackedCount || 0} untracked (Click to run Git / Quick Command)`;
+    gitPillHTML = `<span class="card-git-pill${dirtyTotal > 0 ? " is-dirty" : ""}" title="${escapeHTML(tip)}">⎇ ${escapeHTML(gs.branch)}${escapeHTML(syncArrows)}${dirtyTotal > 0 ? ` · ${dirtyTotal}` : ""}</span>`;
+  }
+  const archivePillHTML = card.isArchiveView
+    ? `<span class="card-archive-pill" title="Virtual Archive View — Space to Quick Look, Drag out to extract single files">📦 ARCHIVE</span>`
+    : "";
+
   const prevList = el.querySelector(".card-list");
   const prevScroll = prevList ? prevList.scrollTop : (card.scrollTop || 0);
 
@@ -1611,19 +1654,27 @@ window.renderCardDOM = function(card) {
     <div class="card-header" title="${escapeHTML(card.path)}">
       <div class="card-title-stack">
         <div class="card-title-row">
-          <span class="card-folder-icon" style="color:${accent}">${CanopyIcons.folderFill}</span>
+          <span class="card-folder-icon" style="color:${accent}">${card.isArchiveView ? CanopyIcons.archive : CanopyIcons.folderFill}</span>
           <span class="card-title">${escapeHTML(card.name)}</span>
           ${isCloudCard ? `<span class="cloud-ind" title="Cloud Synced Folder">${CanopyIcons.cloudStub}</span>` : ""}
         </div>
-        <div class="card-subtitle">${escapeHTML(subParts.join(" · "))}</div>
+        <div class="card-subtitle" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px">${archivePillHTML}${gitPillHTML}<span>${escapeHTML(subParts.join(" · "))}</span></div>
       </div>
       <div class="card-hdr-actions">
+        ${(!card.isVirtual && !card.isOffline && !card.isArchiveView) ? `<button class="card-hdr-btn card-cmd-toggle${card.showCmdBar ? " sorted" : ""}" title="Path Jump or Run Command Here (code ., git status, zsh · ⌘G)">&gt;_</button>` : ""}
         <button class="card-hdr-btn card-filter-toggle${(card.showFilterBar || qf !== "all") ? " sorted" : ""}" title="Toggle Quick Media Filters">${CanopyIcons.filter}</button>
         <button class="card-hdr-btn card-group-btn" title="Sort, Columns & Group By">${CanopyIcons.group}</button>
         <button class="card-close-btn" title="Close Card (Shift-Click closes branch)">×</button>
       </div>
     </div>
     ${spectrumHTML}
+    ${card.showCmdBar ? `
+      <div class="card-cmd-bar">
+        <span class="card-cmd-prompt">&gt;_</span>
+        <input type="text" class="card-cmd-input" placeholder="Path, code ., git status, or shell command…" value="${escapeHTML(card._lastCmd || "")}" spellcheck="false" autocomplete="off" />
+        <button type="button" class="secondary-btn sm card-cmd-run">Run</button>
+      </div>
+    ` : ""}
     ${(card.showFilterBar || qf !== "all") ? `
       <div class="card-filter-bar">
         <button type="button" class="card-filter-chip${qf === "all" ? " active" : ""}" data-qf="all">All (${rawEntries.length})</button>
@@ -1644,6 +1695,51 @@ window.renderCardDOM = function(card) {
     <div class="card-list${AppState.viewMode === "grid" ? " grid-mode" : ""}">${rowsHTML}</div>
     <div class="card-resizer" title="Drag to resize card"></div>
   `;
+
+  const cmdToggleBtn = el.querySelector(".card-cmd-toggle");
+  const gitPillBtn = el.querySelector(".card-git-pill");
+  const toggleCmdBar = (prefill = "") => {
+    card.showCmdBar = !card.showCmdBar;
+    if (prefill && card.showCmdBar) card._lastCmd = prefill;
+    renderCardDOM(card);
+    if (card.showCmdBar) {
+      const inp = cardDOMMap.get(card.id)?.querySelector(".card-cmd-input");
+      if (inp) { inp.focus(); inp.select(); }
+    }
+  };
+  if (cmdToggleBtn) {
+    cmdToggleBtn.addEventListener("click", (ev) => { ev.stopPropagation(); toggleCmdBar(); });
+  }
+  if (gitPillBtn) {
+    gitPillBtn.addEventListener("click", (ev) => { ev.stopPropagation(); toggleCmdBar("git status -sb"); });
+  }
+  const cmdInput = el.querySelector(".card-cmd-input");
+  const cmdRunBtn = el.querySelector(".card-cmd-run");
+  if (cmdInput) {
+    cmdInput.addEventListener("mousedown", (ev) => ev.stopPropagation());
+    cmdInput.addEventListener("keydown", async (ev) => {
+      ev.stopPropagation();
+      if (ev.key === "Escape") {
+        card.showCmdBar = false;
+        renderCardDOM(card);
+      } else if (ev.key === "Enter") {
+        ev.preventDefault();
+        card._lastCmd = cmdInput.value;
+        if (typeof window.executeFolderQuickCommand === "function") {
+          await window.executeFolderQuickCommand(card, cmdInput.value);
+        }
+      }
+    });
+  }
+  if (cmdRunBtn && cmdInput) {
+    cmdRunBtn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      card._lastCmd = cmdInput.value;
+      if (typeof window.executeFolderQuickCommand === "function") {
+        await window.executeFolderQuickCommand(card, cmdInput.value);
+      }
+    });
+  }
 
   const filterToggleBtn = el.querySelector(".card-filter-toggle");
   if (filterToggleBtn) {
@@ -1812,7 +1908,8 @@ function attachCardInteractions(el, card) {
     if (rowEl) {
       const path = rowEl.dataset.entryPath;
       const isDir = rowEl.dataset.isDir === "1";
-      if (isDir) window.openChildFolderCard(card, path);
+      const isArc = rowEl.dataset.isArc === "1" || window.isBrowsableArchivePath(path);
+      if (isDir || isArc) window.openChildFolderCard(card, path);
       else if (card.isOffline) toast(`Offline file — plug in '${card.volumeName}' to open`, true);
       else CanopyBridge.call("open", { paths: [path] });
       return;
