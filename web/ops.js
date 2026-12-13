@@ -2102,172 +2102,365 @@ function normalizeStudioView(v) {
   return map[String(v).toLowerCase()] || "overview";
 }
 
-/* ==================== ORIGINAL CANOPY THEME-ADAPTIVE ICON ARCHITECTURE ==================== */
-/* Crafts genuinely distinct vector icon geometry tailored to each of Canopy's 5 Studio Themes */
+/* ==================== MINIMAL OPTICAL MONOLINE + WHISPER-DUOTONE ICON SYSTEM ====================
+   Easy on the eyes: pure 24x24 fine-line geometry (1.5px optical stroke, round caps/joins, generous
+   breathing room, zero heavy outer border cages, and subtle semantic hover micro-animation hooks).
+================================================================================================== */
 function buildCanopyThemeIcon(kind = "pulse") {
-  const uid = `cpi_${++__cpIconUid}`;
-  const theme = (window.AppState && AppState.theme) || document.documentElement.dataset.theme || "aurora";
-  const mode = (window.AppState && AppState.colorMode) || document.documentElement.dataset.mode || "dark";
+  const sw = "1.5";
+  let paths = "";
 
-  const popColors = {
-    pulse:    { light: "#fde047", dark: "#facc15", accent: "#2dd4bf", bento: "#f97316" },
-    sweep:    { light: "#a7f3d0", dark: "#34d399", accent: "#10b981", bento: "#10b981" },
-    apps:     { light: "#bfdbfe", dark: "#60a5fa", accent: "#38bdf8", bento: "#6366f1" },
-    vitals:   { light: "#fecdd3", dark: "#fb7185", accent: "#f43f5e", bento: "#f97316" },
-    clutter:  { light: "#fed7aa", dark: "#fb923c", accent: "#f59e0b", bento: "#eab308" },
-    spacemap: { light: "#ddd6fe", dark: "#a78bfa", accent: "#8b5cf6", bento: "#8b5cf6" },
-    cloud:    { light: "#bae6fd", dark: "#38bdf8", accent: "#0ea5e9", bento: "#0284c7" },
-    shield:   { light: "#fbcfe8", dark: "#f472b6", accent: "#ec4899", bento: "#ec4899" },
-    toolbox:  { light: "#e9d5ff", dark: "#c084fc", accent: "#a855f7", bento: "#f97316" },
-    dev:      { light: "#c7d2fe", dark: "#818cf8", accent: "#6366f1", bento: "#6366f1" },
-    trash:    { light: "#fecaca", dark: "#f87171", accent: "#ef4444", bento: "#ef4444" },
-    dupes:    { light: "#99f6e4", dark: "#2dd4bf", accent: "#14b8a6", bento: "#14b8a6" },
-    photo:    { light: "#fde68a", dark: "#fbbf24", accent: "#eab308", bento: "#f59e0b" },
-    clock:    { light: "#fed7aa", dark: "#fb923c", accent: "#f97316", bento: "#f97316" },
-    lock:     { light: "#fbcfe8", dark: "#f472b6", accent: "#db2777", bento: "#db2777" }
-  };
-  const pal = popColors[kind] || popColors.pulse;
-
-  const glyphPaths = (strokeCol, accentCol) => {
-    switch (kind) {
-      case "sweep":
-        return `
-          <path d="M10 15.5h12M12.5 10.5h7M14.5 20.5h3" stroke="${strokeCol}" stroke-width="2.1" stroke-linecap="round"/>
-          <circle cx="16" cy="16" r="8.2" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-dasharray="18 5"/>`;
-      case "apps":
-        return `
-          <rect x="8.5" y="8.5" width="6.2" height="6.2" rx="1.4" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
-          <rect x="17.3" y="8.5" width="6.2" height="6.2" rx="1.4" fill="${accentCol}" stroke="${strokeCol}" stroke-width="1.9" transform="rotate(14 20.4 11.6)"/>
-          <rect x="8.5" y="17.3" width="6.2" height="6.2" rx="1.4" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
-          <rect x="17.3" y="17.3" width="6.2" height="6.2" rx="1.4" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>`;
-      case "vitals":
-        return `
-          <rect x="9.5" y="9.5" width="13" height="13" rx="2.5" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
-          <path d="M12 16.5h2.2l1.5-3.2 1.8 6 1.4-2.8H20.5" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M13 7v2.5M19 7v2.5M13 22.5V25M19 22.5V25M7 13h2.5M7 19h2.5M22.5 13H25M22.5 19H25" stroke="${strokeCol}" stroke-width="1.7" stroke-linecap="round"/>`;
-      case "clutter":
-        return `
-          <path d="M8.5 12.5h15v10a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-10Z" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
-          <path d="M10.5 9.5h11M12.5 6.8h7" stroke="${strokeCol}" stroke-width="1.8" stroke-linecap="round"/>
-          <line x1="13.5" y1="16.5" x2="18.5" y2="16.5" stroke="${accentCol}" stroke-width="2.2" stroke-linecap="round"/>`;
-      case "spacemap":
-        return `
-          <rect x="8" y="8" width="9.2" height="16" rx="1.6" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
-          <rect x="19.2" y="8" width="4.8" height="7.2" rx="1.3" fill="${accentCol}" stroke="${strokeCol}" stroke-width="1.8"/>
-          <rect x="19.2" y="17.2" width="4.8" height="6.8" rx="1.3" fill="none" stroke="${strokeCol}" stroke-width="1.8"/>`;
-      case "cloud":
-        return `
-          <path d="M11 21.5h10.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 11.7 12a3.6 3.6 0 0 0-.7 9.5Z" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linejoin="round"/>
-          <path d="M16 14.5v5M13.8 17.5 16 19.7l2.2-2.2" fill="none" stroke="${accentCol}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`;
-      case "shield":
-        return `
-          <path d="M16 7.5 23.5 10.6v5.6c0 4.6-3.1 7.6-7.5 9.3-4.4-1.7-7.5-4.7-7.5-9.3v-5.6L16 7.5Z" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linejoin="round"/>
-          <path d="M13.2 16.2 15.2 18.2 19.2 14" fill="none" stroke="${accentCol}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`;
-      case "toolbox":
-        return `
-          <path d="M16 7.8 23.8 12.2v7.6L16 24.2 8.2 19.8v-7.6L16 7.8Z" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linejoin="round"/>
-          <circle cx="16" cy="16" r="2.8" fill="${accentCol}" stroke="${strokeCol}" stroke-width="1.6"/>`;
-      case "dev":
-        return `
-          <path d="M13 12 9 16l4 4M19 12l4 4-4 4M17.2 10.5l-2.4 11" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`;
-      case "trash":
-        return `
-          <path d="M9.5 10.5h13M13 10.5V8.8c0-.7.6-1.3 1.3-1.3h3.4c.7 0 1.3.6 1.3 1.3v1.7m-8 0 .9 12a1.8 1.8 0 0 0 1.8 1.7h4.6a1.8 1.8 0 0 0 1.8-1.7l.9-12" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linecap="round"/>`;
-      case "dupes":
-        return `
-          <rect x="8.5" y="10.5" width="10" height="12.5" rx="2" fill="none" stroke="${strokeCol}" stroke-width="1.8"/>
-          <rect x="13.5" y="8" width="10" height="12.5" rx="2" fill="${accentCol}" fill-opacity="0.25" stroke="${strokeCol}" stroke-width="1.9"/>`;
-      case "photo":
-        return `
-          <rect x="8" y="9.5" width="16" height="13" rx="2.4" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
-          <circle cx="12.5" cy="13.8" r="1.5" fill="${accentCol}"/>
-          <path d="M9.5 20.5 14 16l3.2 2.8 2.4-2 3 3.7" fill="none" stroke="${strokeCol}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
-      case "clock":
-        return `
-          <circle cx="16" cy="16" r="8" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
-          <path d="M16 11.8V16l3 2" fill="none" stroke="${accentCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
-      case "lock":
-        return `
-          <rect x="9.5" y="14.5" width="13" height="9.5" rx="2.2" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
-          <path d="M12.5 14.5v-2.6a3.5 3.5 0 0 1 7 0v2.6" fill="none" stroke="${accentCol}" stroke-width="1.9" stroke-linecap="round"/>`;
-      default: // pulse
-        return `
-          <circle cx="16" cy="16" r="8.2" fill="none" stroke="${strokeCol}" stroke-width="1.7" opacity="0.45"/>
-          <path d="M7.5 16h4.2l2.3-5.2 3.6 10.4 2.4-5.2h4.5" fill="none" stroke="${strokeCol}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="14" cy="10.8" r="1.6" fill="${accentCol}"/>`;
-    }
-  };
-
-  /* 1. NEO-BRUTALISM ICON CRAFT: Hard Ink Offset Block + Bold Risograph Plate + Registration Ticks */
-  if (theme === "neobrutalism") {
-    const ink = "#111111";
-    const fillPlate = mode === "light" ? pal.light : pal.dark;
-    const shadowCol = mode === "light" ? "#111111" : "#faf8f5";
-    return `
-      <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="5.5" y="5.5" width="23" height="23" rx="5.5" fill="${shadowCol}" />
-        <rect x="3" y="3" width="23" height="23" rx="5.5" fill="${fillPlate}" stroke="${ink}" stroke-width="2.2" />
-        <g transform="translate(-1.5, -1.5)">${glyphPaths(ink, "#ffffff")}</g>
-      </svg>`;
+  switch (kind) {
+    case "sweep":
+      paths = `
+        <path class="cp-ico-spark" d="M12 3.4l1.7 5.1 5.1 1.7-5.1 1.7L12 17l-1.7-5.1-5.1-1.7 5.1-1.7L12 3.4Z" fill="currentColor" fill-opacity="0.13" stroke="currentColor" stroke-width="${sw}" stroke-linejoin="round"/>
+        <path class="cp-ico-float" d="M18.2 16.2l.7 2 .2.1 2 .7-2 .7-.9 2.1-.8-2.1-2-.7 2-.7.8-2.1Z" fill="currentColor" fill-opacity="0.55" stroke="none"/>`;
+      break;
+    case "apps":
+      paths = `
+        <rect x="4.2" y="4.2" width="6.4" height="6.4" rx="1.9" fill="none" stroke="currentColor" stroke-width="${sw}"/>
+        <rect class="cp-ico-float" x="13.4" y="4.2" width="6.4" height="6.4" rx="1.9" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="${sw}"/>
+        <rect x="4.2" y="13.4" width="6.4" height="6.4" rx="1.9" fill="none" stroke="currentColor" stroke-width="${sw}"/>
+        <rect x="13.4" y="13.4" width="6.4" height="6.4" rx="1.9" fill="none" stroke="currentColor" stroke-width="${sw}"/>`;
+      break;
+    case "vitals":
+      paths = `
+        <path d="M4.6 16.6a8.2 8.2 0 1 1 14.8 0" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/>
+        <circle cx="12" cy="14" r="3.8" fill="currentColor" fill-opacity="0.11" stroke="none"/>
+        <path class="cp-ico-needle" d="M12 14l3.7-3.9" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+        <circle cx="12" cy="14" r="1.25" fill="currentColor"/>`;
+      break;
+    case "clutter":
+      paths = `
+        <path class="cp-ico-float" d="M4.3 9.2 12 5.2l7.7 4-7.7 4-7.7-4Z" fill="currentColor" fill-opacity="0.13" stroke="currentColor" stroke-width="${sw}" stroke-linejoin="round"/>
+        <path d="M4.3 13.4 12 17.4l7.7-4" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M4.3 17.2 12 21.2l7.7-4" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>`;
+      break;
+    case "spacemap":
+      paths = `
+        <rect x="4" y="4" width="16" height="16" rx="2.8" fill="none" stroke="currentColor" stroke-width="${sw}"/>
+        <rect class="cp-ico-float" x="4" y="4" width="9.2" height="16" rx="2.4" fill="currentColor" fill-opacity="0.12" stroke="none"/>
+        <line x1="13.2" y1="4.2" x2="13.2" y2="19.8" stroke="currentColor" stroke-width="${sw}"/>
+        <line x1="13.2" y1="11.8" x2="19.8" y2="11.8" stroke="currentColor" stroke-width="${sw}"/>`;
+      break;
+    case "cloud":
+      paths = `
+        <path class="cp-ico-float" d="M7.6 18h9.1a3.7 3.7 0 0 0 .4-7.38A5.2 5.2 0 0 0 7 9.4 3.8 3.8 0 0 0 7.6 18Z" fill="currentColor" fill-opacity="0.13" stroke="currentColor" stroke-width="${sw}" stroke-linejoin="round"/>`;
+      break;
+    case "shield":
+      paths = `
+        <path d="M12 3.7 18.8 6.4v5.1c0 4.3-2.8 7.3-6.8 8.8-4-1.5-6.8-4.5-6.8-8.8V6.4L12 3.7Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="${sw}" stroke-linejoin="round"/>
+        <path class="cp-ico-float" d="M9.3 12.1l1.9 1.9 3.7-3.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+      break;
+    case "toolbox":
+      paths = `
+        <line x1="4.5" y1="7.5" x2="19.5" y2="7.5" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/>
+        <line x1="4.5" y1="12" x2="19.5" y2="12" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/>
+        <line x1="4.5" y1="16.5" x2="19.5" y2="16.5" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/>
+        <circle class="cp-ico-knob-a" cx="9.2" cy="7.5" r="2" fill="var(--bg-card, #111827)" stroke="currentColor" stroke-width="${sw}"/>
+        <circle class="cp-ico-knob-b" cx="15.2" cy="12" r="2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="${sw}"/>
+        <circle class="cp-ico-knob-a" cx="10.6" cy="16.5" r="2" fill="var(--bg-card, #111827)" stroke="currentColor" stroke-width="${sw}"/>`;
+      break;
+    case "dev":
+      paths = `
+        <rect x="3.8" y="4.8" width="16.4" height="14.4" rx="2.6" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="${sw}"/>
+        <path class="cp-ico-float" d="M8 9.6 10.8 12 8 14.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <line x1="12.6" y1="14.4" x2="16.2" y2="14.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`;
+      break;
+    case "trash":
+      paths = `
+        <path d="M5.5 7.2h13M9.5 7.2V5.5c0-.6.5-1.1 1.1-1.1h2.8c.6 0 1.1.5 1.1 1.1v1.7" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/>
+        <path d="M7.3 7.2l.8 11.3a1.8 1.8 0 0 0 1.8 1.6h4.2a1.8 1.8 0 0 0 1.8-1.6l.8-11.3" fill="currentColor" fill-opacity="0.11" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/>`;
+      break;
+    case "dupes":
+      paths = `
+        <circle cx="9.6" cy="12" r="5.3" fill="none" stroke="currentColor" stroke-width="${sw}"/>
+        <circle class="cp-ico-float" cx="14.4" cy="12" r="5.3" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="${sw}"/>`;
+      break;
+    case "photo":
+      paths = `
+        <rect x="4" y="5.2" width="16" height="13.6" rx="2.6" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="${sw}"/>
+        <circle cx="8.6" cy="9.6" r="1.35" fill="currentColor"/>
+        <path d="M5.2 16.8 9.8 12.6l3.2 2.8 2.4-2 3.4 3.4" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      break;
+    case "clock":
+      paths = `
+        <circle cx="12" cy="12" r="7.8" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="${sw}"/>
+        <path class="cp-ico-needle" d="M12 7.8V12l3 1.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+      break;
+    case "lock":
+      paths = `
+        <rect x="5.6" y="10.8" width="12.8" height="9" rx="2.3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="${sw}"/>
+        <path d="M8.6 10.8V8.2a3.4 3.4 0 0 1 6.8 0v2.6" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/>`;
+      break;
+    default: // pulse
+      paths = `
+        <circle cx="12" cy="12" r="8.2" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.35" opacity="0.42"/>
+        <path class="cp-ico-wave" d="M3.5 12h3.7l2.1-4.5 3.3 9 2.2-4.5h5.7" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>`;
+      break;
   }
 
-  /* 2. EDITORIAL BENTO ICON CRAFT: Dieter Rams / Teenage Engineering Precision Keycap + Signal Dot */
-  if (theme === "bento") {
-    const bodyBg = mode === "light" ? "#f4f5f8" : "#232630";
-    const rim = mode === "light" ? "rgba(17,24,39,0.16)" : "rgba(255,255,255,0.16)";
-    const fg = mode === "light" ? "#111827" : "#f9fafb";
-    return `
-      <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="2.5" y="2.5" width="27" height="27" rx="8.5" fill="${bodyBg}" stroke="${rim}" stroke-width="1.4" />
-        <circle cx="25" cy="7" r="1.7" fill="${pal.bento}" />
-        ${glyphPaths(fg, pal.bento)}
-      </svg>`;
-  }
-
-  /* 3. FROSTED GLASSMORPHISM ICON CRAFT: Double-Refraction Tilted Back Prism + Specular Front Glass */
-  if (theme === "glassmorphism") {
-    const fg = mode === "light" ? "#0f172a" : "#ffffff";
-    const glassFill = mode === "light" ? "rgba(255,255,255,0.68)" : "rgba(255,255,255,0.16)";
-    const glassRim = mode === "light" ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.38)";
-    return `
-      <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="4" y="4" width="24" height="24" rx="8" fill="${pal.accent}" fill-opacity="0.32" transform="rotate(-9 16 16)" />
-        <rect x="3" y="3" width="26" height="26" rx="9" fill="${glassFill}" stroke="${glassRim}" stroke-width="1.2" />
-        <path d="M6 6.5h12" stroke="rgba(255,255,255,0.55)" stroke-width="1.3" stroke-linecap="round" />
-        ${glyphPaths(fg, pal.accent)}
-      </svg>`;
-  }
-
-  /* 4. CINEMA CONSOLE ICON CRAFT: Calibrated Mastering Aperture Ring + Warm Tungsten Ticks */
-  if (theme === "cinema") {
-    const bg = mode === "light" ? "#efe7d8" : "#1d1815";
-    const fg = mode === "light" ? "#291e14" : "#faf5ef";
-    const amb = mode === "light" ? "#d97706" : "#f59e0b";
-    return `
-      <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="2.5" y="2.5" width="27" height="27" rx="7.5" fill="${bg}" stroke="${amb}" stroke-opacity="0.45" stroke-width="1.4" />
-        <path d="M16 3v2.2M16 26.8V29M3 16h2.2M26.8 16H29" stroke="${amb}" stroke-opacity="0.65" stroke-width="1.3" />
-        ${glyphPaths(fg, amb)}
-      </svg>`;
-  }
-
-  /* 5. CANOPY AURORA ICON CRAFT: NeoMyth Spatial CAD Frame + Bioluminescent Emerald-Cyan Trace */
-  const bg = mode === "light" ? "#e6f2f6" : "#152232";
-  const fg = mode === "light" ? "#0f172a" : "#e2f1fc";
-  return `
-    <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="${uid}_au" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="${pal.accent}" stop-opacity="0.32" />
-          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.10" />
-        </linearGradient>
-      </defs>
-      <rect x="2.5" y="2.5" width="27" height="27" rx="8.5" fill="${bg}" />
-      <rect x="2.5" y="2.5" width="27" height="27" rx="8.5" fill="url(#${uid}_au)" stroke="${pal.accent}" stroke-opacity="0.48" stroke-width="1.3" />
-      ${glyphPaths(fg, pal.accent)}
-    </svg>`;
+  return `<svg class="cp-min-svg" data-ico="${kind}" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${paths}</svg>`;
 }
 window.buildCanopyThemeIcon = buildCanopyThemeIcon;
+
+/* ==================== ZERO-IDLE-CPU INTERACTIVE PULSE BACKGROUND CANVAS ====================
+   Reacts organically to pointer movement (spring-damped ambient caustics + magnetic field ticks)
+   and click ripples across all 5 Canopy Themes, then auto-sleeps to 0.0% CPU ~1.5s after pointer rest!
+============================================================================================ */
+let __pulseBgWake = null;
+function ensurePulseInteractiveBackdrop() {
+  if (__pulseBgWake) return __pulseBgWake;
+  const page = document.getElementById("studio-page");
+  const cvs = document.getElementById("pulse-interactive-bg");
+  if (!page || !cvs) return null;
+  const ctx = cvs.getContext("2d");
+
+  const st = {
+    w: 0,
+    h: 0,
+    dpr: 1,
+    tx: -999,
+    ty: -999,
+    cx: -999,
+    cy: -999,
+    hasPointer: false,
+    ripples: [],
+    rafId: null,
+    lastInputTs: 0
+  };
+
+  function resize() {
+    const rect = page.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    st.w = rect.width;
+    st.h = rect.height;
+    st.dpr = dpr;
+    cvs.width = Math.round(rect.width * dpr);
+    cvs.height = Math.round(rect.height * dpr);
+    drawStaticOrFrame(performance.now(), false);
+  }
+
+  function themePalette() {
+    const th = document.documentElement.dataset.theme || "aurora";
+    const md = document.documentElement.dataset.mode || "dark";
+    const isLight = md === "light";
+    if (th === "neobrutalism") {
+      return {
+        th, isLight,
+        glowA: isLight ? "rgba(250, 204, 21, 0.24)" : "rgba(250, 204, 21, 0.14)",
+        glowB: isLight ? "rgba(52, 211, 153, 0.18)" : "rgba(56, 189, 248, 0.10)",
+        tickIdle: isLight ? "rgba(17, 17, 17, 0.13)" : "rgba(250, 248, 245, 0.12)",
+        tickHot: isLight ? "rgba(17, 17, 17, 0.65)" : "rgba(250, 204, 21, 0.80)",
+        ripple: isLight ? "17, 17, 17" : "250, 204, 21"
+      };
+    }
+    if (th === "bento") {
+      return {
+        th, isLight,
+        glowA: isLight ? "rgba(249, 115, 22, 0.13)" : "rgba(249, 115, 22, 0.15)",
+        glowB: isLight ? "rgba(99, 102, 241, 0.09)" : "rgba(99, 102, 241, 0.11)",
+        tickIdle: isLight ? "rgba(17, 24, 39, 0.10)" : "rgba(255, 255, 255, 0.09)",
+        tickHot: "rgba(249, 115, 22, 0.72)",
+        ripple: "249, 115, 22"
+      };
+    }
+    if (th === "cinema") {
+      return {
+        th, isLight,
+        glowA: isLight ? "rgba(217, 119, 6, 0.14)" : "rgba(245, 158, 11, 0.14)",
+        glowB: "rgba(251, 146, 60, 0.07)",
+        tickIdle: isLight ? "rgba(41, 30, 20, 0.10)" : "rgba(245, 158, 11, 0.10)",
+        tickHot: "rgba(245, 158, 11, 0.72)",
+        ripple: "245, 158, 11"
+      };
+    }
+    if (th === "glassmorphism") {
+      return {
+        th, isLight,
+        glowA: isLight ? "rgba(56, 189, 248, 0.16)" : "rgba(224, 242, 254, 0.14)",
+        glowB: "rgba(168, 85, 247, 0.09)",
+        tickIdle: isLight ? "rgba(15, 23, 42, 0.09)" : "rgba(255, 255, 255, 0.12)",
+        tickHot: isLight ? "rgba(2, 132, 199, 0.62)" : "rgba(255, 255, 255, 0.75)",
+        ripple: isLight ? "2, 132, 199" : "224, 242, 254"
+      };
+    }
+    // Canopy Aurora
+    return {
+      th, isLight,
+      glowA: isLight ? "rgba(20, 184, 166, 0.15)" : "rgba(45, 212, 191, 0.14)",
+      glowB: isLight ? "rgba(14, 165, 233, 0.10)" : "rgba(56, 189, 248, 0.10)",
+      tickIdle: isLight ? "rgba(15, 23, 42, 0.09)" : "rgba(148, 163, 184, 0.11)",
+      tickHot: isLight ? "rgba(13, 148, 136, 0.68)" : "rgba(45, 212, 191, 0.78)",
+      ripple: "45, 212, 191"
+    };
+  }
+
+  function drawStaticOrFrame(now, scheduleNext) {
+    if (!st.w || !st.h) return;
+    ctx.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+    ctx.clearRect(0, 0, st.w, st.h);
+
+    const pal = themePalette();
+
+    // Smooth spring follow toward pointer
+    if (st.hasPointer) {
+      if (st.cx < -500) { st.cx = st.tx; st.cy = st.ty; }
+      st.cx += (st.tx - st.cx) * 0.11;
+      st.cy += (st.ty - st.cy) * 0.11;
+    }
+
+    // 1. Ambient Cursor Caustic Light Pool
+    if (st.hasPointer && st.cx > -200) {
+      const grad = ctx.createRadialGradient(st.cx, st.cy, 8, st.cx, st.cy, 340);
+      grad.addColorStop(0, pal.glowA);
+      grad.addColorStop(0.48, pal.glowB);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, st.w, st.h);
+    }
+
+    // 2. Advance & Draw Expanding Click Ripples
+    st.ripples = st.ripples.filter(rp => (now - rp.t0) < 1100);
+    for (const rp of st.ripples) {
+      const p = Math.min(1, (now - rp.t0) / 1100);
+      const ease = 1 - Math.pow(1 - p, 3);
+      const rad = 14 + ease * 270;
+      const alpha = (1 - ease) * 0.30;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rad, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${pal.ripple}, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = pal.th === "neobrutalism" ? 2.0 : 1.3;
+      ctx.stroke();
+    }
+
+    // 3. Interactive Magnetic Vector / Node Lattice (40px grid — ultra-fast ~350 points)
+    const step = 40;
+    const lensR = 210;
+    const lensR2 = lensR * lensR;
+    ctx.lineCap = "round";
+
+    for (let y = 26; y < st.h; y += step) {
+      for (let x = 26; x < st.w; x += step) {
+        const dx = x - st.cx;
+        const dy = y - st.cy;
+        const d2 = st.hasPointer ? (dx * dx + dy * dy) : 9999999;
+
+        // Add subtle ripple wave displacement if a click wave is passing this node
+        let pushX = 0, pushY = 0;
+        for (const rp of st.ripples) {
+          const p = Math.min(1, (now - rp.t0) / 1100);
+          const waveR = 14 + (1 - Math.pow(1 - p, 3)) * 270;
+          const rdx = x - rp.x, rdy = y - rp.y;
+          const rd = Math.hypot(rdx, rdy) || 1;
+          const band = Math.abs(rd - waveR);
+          if (band < 34) {
+            const amp = (1 - band / 34) * (1 - p) * 5.5;
+            pushX += (rdx / rd) * amp;
+            pushY += (rdy / rd) * amp;
+          }
+        }
+
+        if (d2 < lensR2) {
+          const dist = Math.sqrt(d2) || 1;
+          const t = 1 - dist / lensR; // 0 at edge -> 1 at cursor
+          const smooth = t * t * (3 - 2 * t); // smoothstep falloff (0 at rim -> 1 at cursor)
+          const repel = smooth * 4.2;
+          const nx = x + (dx / dist) * repel + pushX;
+          const ny = y + (dy / dist) * repel + pushY;
+
+          const baseAlpha = (0.10 + smooth * 0.36).toFixed(3);
+          const hotColor = `rgba(${pal.ripple}, ${baseAlpha})`;
+          ctx.strokeStyle = hotColor;
+          ctx.fillStyle = hotColor;
+
+          if (pal.th === "neobrutalism") {
+            // Kinetic Drafting Crosshair (+) scaling smoothly inside cursor lens
+            const arm = 1.2 + smooth * 2.6;
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(nx - arm, ny);
+            ctx.lineTo(nx + arm, ny);
+            ctx.moveTo(nx, ny - arm);
+            ctx.lineTo(nx, ny + arm);
+            ctx.stroke();
+          } else {
+            // Precision Vernier Compass Tick gently orienting toward pointer
+            const ang = Math.atan2(-dy, -dx);
+            const len = 1.3 + smooth * 3.4;
+            ctx.lineWidth = 1.15;
+            ctx.beginPath();
+            ctx.moveTo(nx - Math.cos(ang) * len, ny - Math.sin(ang) * len);
+            ctx.lineTo(nx + Math.cos(ang) * len, ny + Math.sin(ang) * len);
+            ctx.stroke();
+          }
+        } else {
+          // Quiet resting micro-dot
+          ctx.fillStyle = pal.tickIdle;
+          ctx.beginPath();
+          ctx.arc(x + pushX, y + pushY, 1.05, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    if (!scheduleNext) return;
+
+    const delta = st.hasPointer ? (Math.abs(st.tx - st.cx) + Math.abs(st.ty - st.cy)) : 0;
+    const activePageOk = window.AppState?.activePage === "studio" && !document.hidden && !document.body.classList.contains("app-inactive");
+    if (activePageOk && (delta > 0.25 || st.ripples.length > 0 || (now - st.lastInputTs) < 280)) {
+      st.rafId = requestAnimationFrame(ts => drawStaticOrFrame(ts, true));
+    } else {
+      st.rafId = null; // Auto-sleep at 0.0% CPU when resting!
+    }
+  }
+
+  function wake() {
+    if (!st.w || !st.h) resize();
+    if (window.AppState?.activePage !== "studio") return;
+    if (!st.rafId) {
+      st.rafId = requestAnimationFrame(ts => drawStaticOrFrame(ts, true));
+    }
+  }
+
+  page.addEventListener("pointermove", (ev) => {
+    const r = page.getBoundingClientRect();
+    st.tx = ev.clientX - r.left;
+    st.ty = ev.clientY - r.top;
+    st.hasPointer = true;
+    st.lastInputTs = performance.now();
+    wake();
+  }, { passive: true });
+
+  page.addEventListener("pointerdown", (ev) => {
+    const r = page.getBoundingClientRect();
+    const x = ev.clientX - r.left;
+    const y = ev.clientY - r.top;
+    st.tx = x;
+    st.ty = y;
+    st.hasPointer = true;
+    st.lastInputTs = performance.now();
+    st.ripples.push({ x, y, t0: performance.now() });
+    wake();
+  }, { passive: true });
+
+  page.addEventListener("pointerleave", () => {
+    st.hasPointer = false;
+    drawStaticOrFrame(performance.now(), false);
+  }, { passive: true });
+
+  window.addEventListener("resize", () => {
+    if (window.AppState?.activePage === "studio") resize();
+  }, { passive: true });
+
+  __pulseBgWake = { wake, redrawStatic: () => { resize(); drawStaticOrFrame(performance.now(), false); } };
+  return __pulseBgWake;
+}
+window.wakePulseInteractiveBackdrop = function() {
+  const ctrl = ensurePulseInteractiveBackdrop();
+  if (ctrl) ctrl.redrawStatic();
+};
 
 function buildTreemapRects(items, x0 = 0, y0 = 0, w = 100, h = 100) {
   if (!items || items.length === 0) return [];
@@ -2445,6 +2638,7 @@ function syncPillarNavigationUI() {
     window.scheduleWiresRedraw && window.scheduleWiresRedraw();
   } else {
     window.refreshStudioCalmActivity();
+    requestAnimationFrame(() => window.wakePulseInteractiveBackdrop && window.wakePulseInteractiveBackdrop());
   }
 }
 
@@ -3654,7 +3848,7 @@ function renderCanopyStudio() {
       ${visTools.map(t => `
         <article class="cp-card cp-tool-card" data-pop="${t.pop}">
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-            <div style="width:40px;height:40px">${buildCanopyThemeIcon(t.icon)}</div>
+            <div class="cp-tool-ico">${buildCanopyThemeIcon(t.icon)}</div>
             <span class="cp-stamp">${esc(t.meta)}</span>
           </div>
           <div>
@@ -3684,6 +3878,28 @@ function renderCanopyStudio() {
 window.renderCanopyStudio = renderCanopyStudio;
 
 function bindPulseInteractions(body, allDrives, activeDrive, scopedCats) {
+  /* Staggered Card Entrance Index + Cursor-Tracking Radial Specular Hover Physics */
+  const animKey = `${activeStorageTab}:${activeCategorySubTab}:${AppState.theme}:${AppState.colorMode}`;
+  const shouldCascade = bindPulseInteractions.__lastKey !== animKey;
+  bindPulseInteractions.__lastKey = animKey;
+
+  body.querySelectorAll(".cp-card").forEach((card, idx) => {
+    if (shouldCascade) {
+      card.style.setProperty("--stagger", String(Math.min(14, idx)));
+      card.classList.add("cp-enter");
+    }
+    card.addEventListener("pointermove", (ev) => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${Math.round(ev.clientX - r.left)}px`);
+      card.style.setProperty("--my", `${Math.round(ev.clientY - r.top)}px`);
+    }, { passive: true });
+  });
+
+  if (shouldCascade) {
+    body.querySelector(".cp-page-top")?.classList.add("cp-enter-top");
+  }
+  window.wakePulseInteractiveBackdrop && window.wakePulseInteractiveBackdrop();
+
   /* Live Theme & Dark/Light Mode Continuity Switcher */
   body.querySelectorAll("[data-cp-theme]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -5715,10 +5931,15 @@ window.runCanopySelfTest = async function() {
     const navItems = document.querySelectorAll("#pulse-sidebar-nav .cp-nav-item");
     const navIconRect = document.querySelector("#pulse-sidebar-nav .cp-nav-ico svg")?.getBoundingClientRect() || { width: 0 };
     const overviewCards = document.querySelectorAll("#studio-body .cp-card");
+    const bgCanvas = document.getElementById("pulse-interactive-bg");
+    const studioPageEl = document.getElementById("studio-page");
+    studioPageEl?.dispatchEvent(new PointerEvent("pointermove", { clientX: 640, clientY: 230, bubbles: true }));
+    studioPageEl?.dispatchEvent(new PointerEvent("pointerdown", { clientX: 640, clientY: 230, bubbles: true }));
+    await new Promise(r => setTimeout(r, 90));
     const bodyText = document.getElementById("studio-body")?.innerText || "";
     assert(
-      navItems.length === 9 && navIconRect.width >= 16 && overviewCards.length === 4 && !bodyText.includes("°C"),
-      `Pulse Overview rendered 9 rail items, original theme SVGs (${Math.round(navIconRect.width)}px), 4 non-redundant live instruments & zero fake °C estimates`
+      navItems.length === 9 && navIconRect.width >= 16 && overviewCards.length === 4 && !!bgCanvas && bgCanvas.width > 400 && !bodyText.includes("°C"),
+      `Pulse Overview rendered 9 minimal fine-line rail icons (${Math.round(navIconRect.width)}px), interactive canvas (${bgCanvas?.width}x${bgCanvas?.height}px), 4 live instruments & zero fake °C`
     );
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_brutal_light.png` });
 

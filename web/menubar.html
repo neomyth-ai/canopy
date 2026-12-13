@@ -651,20 +651,17 @@
     }
 
     function themeIconSVG(kind) {
-      const th = document.documentElement.dataset.theme || "aurora";
-      const md = document.documentElement.dataset.mode || "dark";
-      const isBrutal = th === "neobrutalism";
-      const fg = isBrutal && md === "light" ? "#111111" : "currentColor";
-      const plate = isBrutal ? (md === "light" ? "#a7f3d0" : "#facc15") : "rgba(128,128,128,0.16)";
-      let g = "";
-      if (kind === "storage") g = `<rect x="5" y="7" width="14" height="10" rx="2" fill="none" stroke="${fg}" stroke-width="1.9"/><line x1="5" y1="13.5" x2="19" y2="13.5" stroke="${fg}" stroke-width="1.6"/>`;
-      else if (kind === "memory") g = `<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="none" stroke="${fg}" stroke-width="1.9"/><path d="M9 4v2.5M15 4v2.5M9 17.5V20M15 17.5V20" stroke="${fg}" stroke-width="1.7"/>`;
-      else if (kind === "cpu") g = `<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="none" stroke="${fg}" stroke-width="1.9"/><rect x="9.8" y="9.8" width="4.4" height="4.4" fill="${fg}"/>`;
-      else g = `<path d="M5 10.5a10 10 0 0 1 14 0M8 13.8a6 6 0 0 1 8 0" fill="none" stroke="${fg}" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="17" r="1.3" fill="${fg}"/>`;
-      if (isBrutal) {
-        return `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="19" height="19" rx="4" fill="#111"/><rect x="1.5" y="1.5" width="19" height="19" rx="4" fill="${plate}" stroke="#111" stroke-width="1.8"/><g transform="translate(-1,-1)">${g}</g></svg>`;
+      const sw = "1.55";
+      if (kind === "storage") {
+        return `<svg viewBox="0 0 24 24"><rect x="4" y="6.2" width="16" height="11.6" rx="2.6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="${sw}"/><line x1="4.4" y1="13.2" x2="19.6" y2="13.2" stroke="currentColor" stroke-width="${sw}"/><circle cx="16.2" cy="15.5" r="1.05" fill="currentColor"/></svg>`;
       }
-      return `<svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="${plate}"/>${g}</svg>`;
+      if (kind === "memory") {
+        return `<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="${sw}"/><path d="M9.2 3.5V6M14.8 3.5V6M9.2 18v2.5M14.8 18v2.5M3.5 9.2H6M3.5 14.8H6M18 9.2h2.5M18 14.8h2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+      }
+      if (kind === "cpu") {
+        return `<svg viewBox="0 0 24 24"><path d="M4.6 16.5a8.2 8.2 0 1 1 14.8 0" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/><path d="M12 13.8l3.5-3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="13.8" r="1.2" fill="currentColor"/></svg>`;
+      }
+      return `<svg viewBox="0 0 24 24"><path d="M4.6 10.2a10.4 10.4 0 0 1 14.8 0M7.8 13.6a6 6 0 0 1 8.4 0" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round"/><circle cx="12" cy="17.1" r="1.3" fill="currentColor"/></svg>`;
     }
 
     function refreshDeckIcons() {
