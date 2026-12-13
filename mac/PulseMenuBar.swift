@@ -10,12 +10,17 @@ final class CanopyMenuBarPanel: NSPanel {
 /// Native macOS Menu Bar Sanctuary (`NSStatusItem` + Dual-Pane Floating Frosted-Glass Companion `NSPanel`) for Canopy Pulse.
 /// Uses 0.0% idle background CPU — live 2.0s telemetry polling runs ONLY while the Menu Bar deck is open on screen.
 final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
-    private let singleWidth: CGFloat = 434
-    private let dualWidth: CGFloat = 864
-    private let panelHeight: CGFloat = 612
+    private let paneWidth: CGFloat = 416
+    private let paneGap: CGFloat = 12
+    private var singleWidth: CGFloat { paneWidth }
+    private var dualWidth: CGFloat { paneWidth * 2 + paneGap }
+    private let panelHeight: CGFloat = 626
 
     private var statusItem: NSStatusItem?
     private var panel: CanopyMenuBarPanel?
+    private var containerView: NSView?
+    private var leftVibrancyView: NSVisualEffectView?
+    private var rightVibrancyView: NSVisualEffectView?
     private var webView: WKWebView?
     private var isWebLoaded = false
     private var pendingLoadCallbacks: [() -> Void] = []
@@ -101,6 +106,70 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
         return img
     }
 
+    /// Resizable 9-part vector alpha mask so NSVisualEffectView has razor-sharp rounded corners and zero WindowServer halo.
+    private static func makeRoundedMask(radius: CGFloat) -> NSImage {
+        let r = max(4.0, radius)
+        let edge = r * 2.0 + 4.0
+        let img = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
+            return true
+        }
+        img.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
+        img.resizingMode = .stretch
+        return img
+    }
+
+    private func cornerRadiusForTheme(_ theme: String) -> CGFloat {
+        switch theme.lowercased() {
+        case "neobrutalism": return 15.0
+        case "glassmorphism": return 22.0
+        case "cinema": return 18.0
+        default: return 20.0
+        }
+    }
+
+    private func makePaneVibrancyView(width: CGFloat, height: CGFloat) -> NSVisualEffectView {
+        let v = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        v.blendingMode = .behindWindow
+        v.material = .popover
+        v.state = .active
+        v.isEmphasized = true
+        v.wantsLayer = true
+        v.maskImage = Self.makeRoundedMask(radius: cornerRadiusForTheme(activeTheme))
+        return v
+    }
+
+    private func applyVibrancyThemeAndMask() {
+        let isLight = (activeMode.lowercased() == "light")
+        let app = NSAppearance(named: isLight ? .aqua : .darkAqua)
+        panel?.appearance = app
+        let mat: NSVisualEffectView.Material = isLight ? .popover : .hudWindow
+        let mask = Self.makeRoundedMask(radius: cornerRadiusForTheme(activeTheme))
+        for v in [leftVibrancyView, rightVibrancyView].compactMap({ $0 }) {
+            v.appearance = app
+            v.material = mat
+            v.state = .active
+            v.maskImage = mask
+        }
+        panel?.invalidateShadow()
+    }
+
+    private func layoutVibrancyPanes(totalWidth: CGFloat) {
+        containerView?.frame = NSRect(x: 0, y: 0, width: totalWidth, height: panelHeight)
+        webView?.frame = NSRect(x: 0, y: 0, width: totalWidth, height: panelHeight)
+        if isExpanded {
+            leftVibrancyView?.frame = NSRect(x: 0, y: 0, width: paneWidth, height: panelHeight)
+            leftVibrancyView?.isHidden = false
+            rightVibrancyView?.frame = NSRect(x: paneWidth + paneGap, y: 0, width: paneWidth, height: panelHeight)
+        } else {
+            leftVibrancyView?.isHidden = true
+            leftVibrancyView?.frame = NSRect(x: 0, y: 0, width: paneWidth, height: panelHeight)
+            rightVibrancyView?.frame = NSRect(x: 0, y: 0, width: paneWidth, height: panelHeight)
+        }
+        panel?.invalidateShadow()
+    }
+
     private func ensurePanelLoaded(onReady: (() -> Void)? = nil) {
         if panel != nil {
             if isWebLoaded {
@@ -133,23 +202,33 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
         )
         pnl.isOpaque = false
         pnl.backgroundColor = .clear
-        pnl.hasShadow = false
+        pnl.hasShadow = true
         pnl.level = .popUpMenu
         pnl.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         pnl.isReleasedWhenClosed = false
-        pnl.appearance = NSAppearance(named: .darkAqua)
 
         let container = NSView(frame: NSRect(x: 0, y: 0, width: initW, height: panelHeight))
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.clear.cgColor
+
+        let leftV = makePaneVibrancyView(width: paneWidth, height: panelHeight)
+        let rightV = makePaneVibrancyView(width: paneWidth, height: panelHeight)
+        container.addSubview(leftV)
+        container.addSubview(rightV)
         container.addSubview(wv)
         pnl.contentView = container
 
-        let htmlURL = webDir.appendingPathComponent("menubar.html")
-        wv.loadFileURL(htmlURL, allowingReadAccessTo: webDir)
-
+        self.containerView = container
+        self.leftVibrancyView = leftV
+        self.rightVibrancyView = rightV
         self.webView = wv
         self.panel = pnl
+
+        applyVibrancyThemeAndMask()
+        layoutVibrancyPanes(totalWidth: initW)
+
+        let htmlURL = webDir.appendingPathComponent("menubar.html")
+        wv.loadFileURL(htmlURL, allowingReadAccessTo: webDir)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -160,26 +239,26 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
     }
 
     private func computeAnchorFromStatusButton() {
-        guard let btn = statusItem?.button, let btnWin = btn.window else {
-            if let scr = NSScreen.main {
-                anchorMaxX = scr.visibleFrame.maxX - 12
-                anchorTopY = scr.visibleFrame.maxY - 4
+        if let btn = statusItem?.button,
+           let btnWin = btn.window,
+           btnWin.frame.width > 4 {
+            let btnRect = btnWin.convertToScreen(btn.convert(btn.bounds, to: nil))
+            if let scr = NSScreen.screens.first(where: { $0.frame.insetBy(dx: -40, dy: -40).intersects(btnRect) }),
+               btnRect.minY > scr.frame.midY {
+                let vis = scr.visibleFrame
+                var desiredMaxX = btnRect.midX + (singleWidth * 0.5)
+                desiredMaxX = min(desiredMaxX, vis.maxX - 8)
+                desiredMaxX = max(desiredMaxX, vis.minX + min(dualWidth, vis.width - 16) + 8)
+                if desiredMaxX > vis.maxX - 8 { desiredMaxX = vis.maxX - 8 }
+                anchorMaxX = round(desiredMaxX)
+                anchorTopY = round(min(scr.frame.maxY - 26, max(vis.minY + panelHeight + 8, btnRect.minY - 6)))
+                return
             }
-            return
         }
-        let btnRect = btnWin.convertToScreen(btn.convert(btn.bounds, to: nil))
-        let scr = NSScreen.screens.first(where: { $0.frame.intersects(btnRect) }) ?? NSScreen.main
-        let vis = scr?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-
-        // Align the Right Control Deck centered/flush beneath the status bar icon while guaranteeing room on the left for the Dual-Pane Flyout
-        var desiredMaxX = btnRect.midX + (singleWidth * 0.5)
-        desiredMaxX = min(desiredMaxX, vis.maxX - 6)
-        desiredMaxX = max(desiredMaxX, vis.minX + dualWidth + 6)
-        if desiredMaxX > vis.maxX - 6 {
-            desiredMaxX = vis.maxX - 6
-        }
-        anchorMaxX = round(desiredMaxX)
-        anchorTopY = round(btnRect.minY - 2)
+        let fallbackScr = NSApp.keyWindow?.screen ?? NSScreen.main ?? NSScreen.screens.first
+        let vis = fallbackScr?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        anchorMaxX = round(vis.maxX - 12)
+        anchorTopY = round(max(vis.minY + panelHeight + 8, vis.maxY - 6))
     }
 
     private func updatePanelFrameForExpansion() {
@@ -192,6 +271,7 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
             height: panelHeight
         )
         pnl.setFrame(frame, display: true, animate: false)
+        layoutVibrancyPanes(totalWidth: targetW)
     }
 
     @objc func togglePopover(_ sender: AnyObject?) {
@@ -202,8 +282,16 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
         ensurePanelLoaded { [weak self] in
             guard let self = self, let pnl = self.panel else { return }
             self.computeAnchorFromStatusButton()
+            self.applyVibrancyThemeAndMask()
             self.updatePanelFrameForExpansion()
+            pnl.alphaValue = 0.0
             pnl.makeKeyAndOrderFront(nil)
+            pnl.invalidateShadow()
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.18
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.3, 1.0)
+                pnl.animator().alphaValue = 1.0
+            }
             self.webView?.evaluateJavaScript("window.__onPopoverShown && window.__onPopoverShown();", completionHandler: nil)
             self.installDismissMonitors()
             self.pushLiveSnapshot()
@@ -217,7 +305,7 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
         if let f = font, !f.isEmpty { activeFont = f }
         if let wm = wallpaperMode { activeWallpaperMode = wm }
         if let wu = wallpaperUrl { activeWallpaperUrl = wu }
-        panel?.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+        applyVibrancyThemeAndMask()
         if isWebLoaded {
             let safeT = theme.replacingOccurrences(of: "'", with: "")
             let safeM = mode.replacingOccurrences(of: "'", with: "")
@@ -231,6 +319,7 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
     func closePopover() {
         stopLivePolling()
         removeDismissMonitors()
+        webView?.evaluateJavaScript("window.__onPopoverHidden && window.__onPopoverHidden();", completionHandler: nil)
         panel?.orderOut(nil)
     }
 
@@ -401,10 +490,13 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
                 return
             }
             self.computeAnchorFromStatusButton()
+            self.applyVibrancyThemeAndMask()
             let wantExpanded = (lens != "none" && !lens.isEmpty)
             self.isExpanded = wantExpanded
             self.updatePanelFrameForExpansion()
+            pnl.alphaValue = 1.0
             pnl.orderFront(nil)
+            self.webView?.evaluateJavaScript("window.__onPopoverShown && window.__onPopoverShown();", completionHandler: nil)
 
             self.pushLiveSnapshot {
                 let safeLens = lens.replacingOccurrences(of: "'", with: "")
@@ -557,6 +649,7 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
             activeTheme = t
             activeMode = m
             if !f.isEmpty { activeFont = f }
+            applyVibrancyThemeAndMask()
             if fontOnly && !f.isEmpty {
                 onOpenMainApp?("setFont", f, nil)
             } else if !f.isEmpty {

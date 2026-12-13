@@ -3406,6 +3406,14 @@ html[data-theme="cinema"] body.in-canopy-studio {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+@media (max-width: 1260px) {
+  .lx-top-sanctuary-pill .lx-top-sep,
+  .lx-top-sanctuary-pill .lx-top-tag {
+    display: none;
+  }
 }
 html[data-theme="neobrutalism"] .lx-top-sanctuary-pill {
   border-radius: 8px;

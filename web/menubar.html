@@ -5,97 +5,239 @@
   <title>Canopy Pulse Menu Bar</title>
   <style>
     /* ============================================================================
-       CANOPY PULSE MENU BAR COMPANION — 5 ARCHITECTURAL THEMES × DARK & LIGHT
-       Tight Zero-Gap Bento Composition · Live Spline Waveforms · Spring Flyout
+       CANOPY PULSE MENU BAR SANCTUARY — 10X LUXURY INSTRUMENT EDITION
+       Zero-Halo Native Vibrancy · 30fps Live Retina Oscilloscopes · Liquid Glider
+       5 Architectural Themes × Light/Dark × 5 Theme-Paired Mix-and-Match Fonts
     ============================================================================ */
+
+    /* 1. CANOPY AURORA (Bioluminescent Sapphire & Frosted Pearl) */
     :root,
     html[data-theme="aurora"][data-mode="dark"] {
-      --win-bg: #0c131f;
-      --win-crown: radial-gradient(280px 150px at 18% 0%, rgba(45, 212, 191, 0.19), transparent 72%),
-                   radial-gradient(260px 150px at 88% 4%, rgba(56, 189, 248, 0.16), transparent 74%);
-      --card-bg: rgba(21, 32, 48, 0.86);
-      --card-hi: rgba(28, 43, 64, 0.95);
-      --hdr-bg: rgba(23, 36, 54, 0.88);
+      --win-bg: rgba(11, 17, 27, 0.78);
+      --win-crown: radial-gradient(320px 160px at 14% 0%, rgba(45, 212, 191, 0.17), transparent 72%),
+                   radial-gradient(290px 150px at 88% 2%, rgba(56, 189, 248, 0.14), transparent 74%);
+      --card-bg: rgba(20, 30, 45, 0.76);
+      --card-hi: rgba(28, 42, 62, 0.90);
+      --hdr-bg: rgba(22, 34, 51, 0.80);
+      --dock-bg: rgba(9, 14, 22, 0.62);
       --track-bg: rgba(148, 184, 218, 0.14);
-      --border: rgba(148, 197, 235, 0.15);
-      --border-strong: rgba(45, 212, 191, 0.55);
-      --specular: rgba(255, 255, 255, 0.08);
-      --text: #f1f7fd;
-      --sub: #9cb2cb;
-      --muted: #68819e;
+      --border: rgba(165, 210, 248, 0.14);
+      --win-border: rgba(185, 224, 255, 0.20);
+      --border-strong: rgba(45, 212, 191, 0.62);
+      --specular: rgba(255, 255, 255, 0.11);
+      --text: #f3f8fe;
+      --sub: #9eb4cd;
+      --muted: #6c85a2;
       --accent: #2dd4bf;
-      --accent-fg: #061517;
+      --accent-rgb: 45, 212, 191;
+      --accent-fg: #041517;
       --accent-2: #38bdf8;
+      --accent-2-rgb: 56, 189, 248;
       --accent-3: #a855f7;
       --ok: #10b981;
       --warn: #f59e0b;
       --danger: #fb7185;
       --win-radius: 20px;
-      --card-radius: 13px;
+      --card-radius: 14px;
       --border-w: 1px;
-      --win-shadow: 0 22px 46px rgba(0, 0, 0, 0.56), 0 0 0 0.5px rgba(255, 255, 255, 0.10);
-      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 14px rgba(0, 0, 0, 0.16);
+      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 14px rgba(0, 0, 0, 0.18);
       --btn-shadow: none;
       --dot-rgb: 45, 212, 191;
     }
 
     html[data-theme="aurora"][data-mode="light"] {
-      --win-bg: #eef4fa;
-      --win-crown: radial-gradient(300px 160px at 15% 0%, rgba(20, 184, 166, 0.16), transparent 72%),
-                   radial-gradient(280px 160px at 90% 4%, rgba(14, 165, 233, 0.14), transparent 74%);
-      --card-bg: rgba(255, 255, 255, 0.88);
-      --card-hi: #ffffff;
-      --hdr-bg: rgba(255, 255, 255, 0.92);
-      --track-bg: rgba(15, 23, 42, 0.08);
-      --border: rgba(15, 23, 42, 0.09);
-      --border-strong: rgba(13, 148, 136, 0.55);
-      --specular: rgba(255, 255, 255, 0.95);
+      --win-bg: rgba(242, 247, 252, 0.82);
+      --win-crown: radial-gradient(320px 160px at 14% 0%, rgba(13, 148, 136, 0.12), transparent 72%),
+                   radial-gradient(290px 150px at 88% 2%, rgba(2, 132, 199, 0.10), transparent 74%);
+      --card-bg: rgba(255, 255, 255, 0.84);
+      --card-hi: rgba(255, 255, 255, 0.98);
+      --hdr-bg: rgba(255, 255, 255, 0.88);
+      --dock-bg: rgba(15, 23, 42, 0.055);
+      --track-bg: rgba(15, 23, 42, 0.075);
+      --border: rgba(15, 23, 42, 0.085);
+      --win-border: rgba(15, 23, 42, 0.13);
+      --border-strong: rgba(13, 148, 136, 0.58);
+      --specular: rgba(255, 255, 255, 0.92);
       --text: #0f172a;
       --sub: #475569;
       --muted: #64748b;
       --accent: #0d9488;
+      --accent-rgb: 13, 148, 136;
       --accent-fg: #ffffff;
       --accent-2: #0284c7;
+      --accent-2-rgb: 2, 132, 199;
       --accent-3: #7c3aed;
       --ok: #059669;
       --warn: #d97706;
       --danger: #e11d48;
       --win-radius: 20px;
-      --card-radius: 13px;
+      --card-radius: 14px;
       --border-w: 1px;
-      --win-shadow: 0 20px 44px rgba(15, 23, 42, 0.20), 0 0 0 0.5px rgba(15, 23, 42, 0.08);
-      --card-shadow: inset 0 1px 0 #ffffff, 0 3px 10px rgba(15, 23, 42, 0.05);
+      --card-shadow: inset 0 1px 0 #ffffff, 0 2px 8px rgba(15, 23, 42, 0.045);
       --btn-shadow: none;
       --dot-rgb: 13, 148, 136;
     }
 
-    /* NEO-BRUTALISM (Light & Dark): Risograph Paper/Ink, Hard Shadows, Hatched Bars */
+    /* 2. FROSTED LIQUID GLASS (Wallpaper + Behind-Window Optical Refraction) */
+    html[data-theme="glassmorphism"][data-mode="dark"] {
+      --win-bg: rgba(15, 22, 34, 0.64);
+      --win-crown: radial-gradient(300px 150px at 20% 0%, rgba(255, 255, 255, 0.15), transparent 72%);
+      --card-bg: rgba(20, 28, 42, 0.54);
+      --card-hi: rgba(30, 41, 60, 0.72);
+      --hdr-bg: rgba(22, 31, 47, 0.60);
+      --dock-bg: rgba(10, 15, 24, 0.52);
+      --track-bg: rgba(255, 255, 255, 0.15);
+      --border: rgba(255, 255, 255, 0.18);
+      --win-border: rgba(255, 255, 255, 0.28);
+      --border-strong: rgba(253, 224, 71, 0.72);
+      --specular: rgba(255, 255, 255, 0.28);
+      --text: #ffffff;
+      --sub: #dce6f2;
+      --muted: #a8bbd2;
+      --accent: #fde047;
+      --accent-rgb: 253, 224, 71;
+      --accent-fg: #0b111a;
+      --accent-2: #38bdf8;
+      --accent-2-rgb: 56, 189, 248;
+      --accent-3: #c084fc;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+      --win-radius: 22px;
+      --card-radius: 15px;
+      --border-w: 1px;
+      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 18px rgba(0, 0, 0, 0.16);
+      --btn-shadow: none;
+      --dot-rgb: 224, 242, 254;
+    }
+
+    html[data-theme="glassmorphism"][data-mode="light"] {
+      --win-bg: rgba(238, 244, 252, 0.68);
+      --win-crown: radial-gradient(300px 150px at 20% 0%, rgba(255, 255, 255, 0.85), transparent 72%);
+      --card-bg: rgba(255, 255, 255, 0.64);
+      --card-hi: rgba(255, 255, 255, 0.86);
+      --hdr-bg: rgba(255, 255, 255, 0.72);
+      --dock-bg: rgba(15, 23, 42, 0.06);
+      --track-bg: rgba(15, 23, 42, 0.09);
+      --border: rgba(255, 255, 255, 0.74);
+      --win-border: rgba(255, 255, 255, 0.88);
+      --border-strong: rgba(99, 102, 241, 0.56);
+      --specular: #ffffff;
+      --text: #0f172a;
+      --sub: #334155;
+      --muted: #64748b;
+      --accent: #6366f1;
+      --accent-rgb: 99, 102, 241;
+      --accent-fg: #ffffff;
+      --accent-2: #0284c7;
+      --accent-2-rgb: 2, 132, 199;
+      --accent-3: #ec4899;
+      --ok: #059669;
+      --warn: #d97706;
+      --danger: #e11d48;
+      --win-radius: 22px;
+      --card-radius: 15px;
+      --border-w: 1px;
+      --card-shadow: inset 0 1px 0 #ffffff, 0 4px 12px rgba(15, 23, 42, 0.05);
+      --btn-shadow: none;
+      --dot-rgb: 99, 102, 241;
+    }
+
+    /* 3. EDITORIAL SWISS BENTO (Dieter Rams / Braun Precision Grid) */
+    html[data-theme="bento"][data-mode="light"] {
+      --win-bg: rgba(240, 242, 246, 0.90);
+      --win-crown: radial-gradient(280px 140px at 86% 0%, rgba(249, 115, 22, 0.10), transparent 72%);
+      --card-bg: rgba(255, 255, 255, 0.96);
+      --card-hi: #ffffff;
+      --hdr-bg: rgba(255, 255, 255, 0.97);
+      --dock-bg: rgba(17, 24, 39, 0.06);
+      --track-bg: #e7ebf0;
+      --border: rgba(17, 24, 39, 0.085);
+      --win-border: rgba(17, 24, 39, 0.14);
+      --border-strong: #f97316;
+      --specular: #ffffff;
+      --text: #111827;
+      --sub: #4b5563;
+      --muted: #6b7280;
+      --accent: #f97316;
+      --accent-rgb: 249, 115, 22;
+      --accent-fg: #ffffff;
+      --accent-2: #4f46e5;
+      --accent-2-rgb: 79, 70, 229;
+      --accent-3: #0d9488;
+      --ok: #10b981;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --win-radius: 20px;
+      --card-radius: 14px;
+      --border-w: 1px;
+      --card-shadow: 0 2px 7px rgba(17, 24, 39, 0.04);
+      --btn-shadow: none;
+      --dot-rgb: 249, 115, 22;
+    }
+
+    html[data-theme="bento"][data-mode="dark"] {
+      --win-bg: rgba(18, 19, 25, 0.88);
+      --win-crown: radial-gradient(280px 140px at 86% 0%, rgba(249, 115, 22, 0.14), transparent 72%);
+      --card-bg: rgba(27, 29, 37, 0.92);
+      --card-hi: rgba(35, 38, 48, 0.96);
+      --hdr-bg: rgba(25, 27, 35, 0.94);
+      --dock-bg: rgba(0, 0, 0, 0.36);
+      --track-bg: rgba(255, 255, 255, 0.09);
+      --border: rgba(255, 255, 255, 0.09);
+      --win-border: rgba(255, 255, 255, 0.16);
+      --border-strong: #f97316;
+      --specular: rgba(255, 255, 255, 0.06);
+      --text: #f9fafb;
+      --sub: #d1d5db;
+      --muted: #9ca3af;
+      --accent: #f97316;
+      --accent-rgb: 249, 115, 22;
+      --accent-fg: #ffffff;
+      --accent-2: #818cf8;
+      --accent-2-rgb: 129, 140, 248;
+      --accent-3: #2dd4bf;
+      --ok: #10b981;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+      --win-radius: 20px;
+      --card-radius: 14px;
+      --border-w: 1px;
+      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      --btn-shadow: none;
+      --dot-rgb: 249, 115, 22;
+    }
+
+    /* 4. NEO-BRUTALISM (Tactile Risograph Vellum, Hard Ink Borders, Pop Accents) */
     html[data-theme="neobrutalism"][data-mode="light"] {
       --win-bg: #faf5eb;
       --win-crown: none;
       --card-bg: #fffdf9;
       --card-hi: #fff8dc;
       --hdr-bg: #fde047;
-      --track-bg: #f1eadc;
+      --dock-bg: #f1eadc;
+      --track-bg: #efe7d6;
       --border: #111111;
+      --win-border: #111111;
       --border-strong: #111111;
       --specular: transparent;
       --text: #111111;
-      --sub: #2b2b2b;
+      --sub: #292524;
       --muted: #57534e;
-      --accent: #fde047;
+      --accent: #ff6b6b;
+      --accent-rgb: 255, 107, 107;
       --accent-fg: #111111;
-      --accent-2: #3b82f6;
-      --accent-3: #8b5cf6;
-      --ok: #10b981;
-      --warn: #f59e0b;
-      --danger: #ef4444;
+      --accent-2: #2563eb;
+      --accent-2-rgb: 37, 99, 235;
+      --accent-3: #7c3aed;
+      --ok: #059669;
+      --warn: #d97706;
+      --danger: #dc2626;
       --win-radius: 15px;
-      --card-radius: 10px;
-      --border-w: 2.2px;
-      --win-shadow: 5px 5px 0px #111111;
+      --card-radius: 11px;
+      --border-w: 2px;
       --card-shadow: 3px 3px 0px #111111;
-      --btn-shadow: 2px 2px 0px #111111;
+      --btn-shadow: 1.8px 1.8px 0px #111111;
       --dot-rgb: 17, 17, 17;
     }
 
@@ -104,207 +246,99 @@
       --win-crown: none;
       --card-bg: #1e2029;
       --card-hi: #272a36;
-      --hdr-bg: #242633;
+      --hdr-bg: #232532;
+      --dock-bg: #0f1016;
       --track-bg: #111218;
       --border: #e7e4dc;
+      --win-border: #facc15;
       --border-strong: #facc15;
       --specular: transparent;
       --text: #faf8f5;
       --sub: #d1cec7;
       --muted: #9ca3af;
       --accent: #facc15;
+      --accent-rgb: 250, 204, 21;
       --accent-fg: #111111;
       --accent-2: #38bdf8;
+      --accent-2-rgb: 56, 189, 248;
       --accent-3: #c084fc;
       --ok: #34d399;
       --warn: #fbbf24;
       --danger: #fb7185;
       --win-radius: 15px;
-      --card-radius: 10px;
-      --border-w: 2.1px;
-      --win-shadow: 5px 5px 0px #facc15;
+      --card-radius: 11px;
+      --border-w: 2px;
       --card-shadow: 3px 3px 0px #e7e4dc;
-      --btn-shadow: 2px 2px 0px #facc15;
+      --btn-shadow: 1.8px 1.8px 0px #facc15;
       --dot-rgb: 250, 204, 21;
     }
 
-    /* FROSTED LIQUID GLASS (Dark & Light — Refracts Active Scenic / Custom Wallpaper!) */
-    html[data-theme="glassmorphism"][data-mode="dark"] {
-      --win-bg: rgba(15, 22, 34, 0.84);
-      --win-crown: radial-gradient(260px 150px at 20% 0%, rgba(255, 255, 255, 0.14), transparent 72%);
-      --card-bg: rgba(18, 25, 38, 0.56);
-      --card-hi: rgba(28, 38, 56, 0.72);
-      --hdr-bg: rgba(20, 28, 42, 0.62);
-      --track-bg: rgba(255, 255, 255, 0.14);
-      --border: rgba(255, 255, 255, 0.18);
-      --border-strong: rgba(253, 224, 71, 0.68);
-      --specular: rgba(255, 255, 255, 0.26);
-      --text: #ffffff;
-      --sub: #dce6f2;
-      --muted: #a3b5cc;
-      --accent: #fde047;
-      --accent-fg: #0b111a;
-      --accent-2: #38bdf8;
-      --accent-3: #c084fc;
-      --ok: #34d399;
-      --warn: #fbbf24;
-      --danger: #fb7185;
-      --win-radius: 22px;
-      --card-radius: 15px;
-      --border-w: 1px;
-      --win-shadow: 0 22px 48px rgba(0, 0, 0, 0.58);
-      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 18px rgba(0, 0, 0, 0.18);
-      --btn-shadow: none;
-      --dot-rgb: 224, 242, 254;
-    }
-
-    html[data-theme="glassmorphism"][data-mode="light"] {
-      --win-bg: rgba(238, 244, 252, 0.84);
-      --win-crown: radial-gradient(280px 150px at 20% 0%, rgba(255, 255, 255, 0.80), transparent 72%);
-      --card-bg: rgba(255, 255, 255, 0.64);
-      --card-hi: rgba(255, 255, 255, 0.84);
-      --hdr-bg: rgba(255, 255, 255, 0.72);
-      --track-bg: rgba(15, 23, 42, 0.09);
-      --border: rgba(255, 255, 255, 0.72);
-      --border-strong: rgba(99, 102, 241, 0.52);
-      --specular: #ffffff;
-      --text: #0f172a;
-      --sub: #334155;
-      --muted: #64748b;
-      --accent: #6366f1;
-      --accent-fg: #ffffff;
-      --accent-2: #0284c7;
-      --accent-3: #ec4899;
-      --ok: #059669;
-      --warn: #d97706;
-      --danger: #e11d48;
-      --win-radius: 22px;
-      --card-radius: 15px;
-      --border-w: 1px;
-      --win-shadow: 0 20px 42px rgba(15, 23, 42, 0.22);
-      --card-shadow: inset 0 1px 0 #ffffff, 0 4px 14px rgba(15, 23, 42, 0.06);
-      --btn-shadow: none;
-      --dot-rgb: 99, 102, 241;
-    }
-
-    /* EDITORIAL SWISS BENTO (Light & Dark — Dieter Rams / Teenage Engineering) */
-    html[data-theme="bento"][data-mode="light"] {
-      --win-bg: #eff1f5;
-      --win-crown: radial-gradient(280px 140px at 85% 0%, rgba(249, 115, 22, 0.11), transparent 72%);
-      --card-bg: #ffffff;
-      --card-hi: #fcfcfd;
-      --hdr-bg: #ffffff;
-      --track-bg: #ebeef3;
-      --border: rgba(17, 24, 39, 0.09);
-      --border-strong: #f97316;
-      --specular: #ffffff;
-      --text: #111827;
-      --sub: #4b5563;
-      --muted: #6b7280;
-      --accent: #f97316;
-      --accent-fg: #ffffff;
-      --accent-2: #6366f1;
-      --accent-3: #14b8a6;
-      --ok: #10b981;
-      --warn: #d97706;
-      --danger: #dc2626;
-      --win-radius: 20px;
-      --card-radius: 14px;
-      --border-w: 1px;
-      --win-shadow: 0 20px 42px rgba(17, 24, 39, 0.18), 0 0 0 0.5px rgba(17, 24, 39, 0.08);
-      --card-shadow: 0 2px 8px rgba(17, 24, 39, 0.04);
-      --btn-shadow: none;
-      --dot-rgb: 249, 115, 22;
-    }
-
-    html[data-theme="bento"][data-mode="dark"] {
-      --win-bg: #121318;
-      --win-crown: radial-gradient(280px 140px at 85% 0%, rgba(249, 115, 22, 0.14), transparent 72%);
-      --card-bg: #1a1c23;
-      --card-hi: #22252f;
-      --hdr-bg: #181a21;
-      --track-bg: rgba(255, 255, 255, 0.08);
-      --border: rgba(255, 255, 255, 0.09);
-      --border-strong: #f97316;
-      --specular: rgba(255, 255, 255, 0.05);
-      --text: #f9fafb;
-      --sub: #d1d5db;
-      --muted: #9ca3af;
-      --accent: #f97316;
-      --accent-fg: #ffffff;
-      --accent-2: #818cf8;
-      --accent-3: #2dd4bf;
-      --ok: #10b981;
-      --warn: #fbbf24;
-      --danger: #fb7185;
-      --win-radius: 20px;
-      --card-radius: 14px;
-      --border-w: 1px;
-      --win-shadow: 0 22px 46px rgba(0, 0, 0, 0.58);
-      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-      --btn-shadow: none;
-      --dot-rgb: 249, 115, 22;
-    }
-
-    /* CINEMA CONSOLE (Dark & Light — Warm Tungsten Grading Bay) */
+    /* 5. CINEMA CONSOLE (OLED Espresso & Warm Tungsten Grading Bay) */
     html[data-theme="cinema"][data-mode="dark"] {
-      --win-bg: #110e0c;
-      --win-crown: radial-gradient(300px 130px at 50% 0%, rgba(245, 158, 11, 0.16), transparent 74%);
-      --card-bg: #1a1512;
-      --card-hi: #241d19;
-      --hdr-bg: #171310;
-      --track-bg: rgba(245, 158, 11, 0.12);
+      --win-bg: rgba(16, 13, 11, 0.88);
+      --win-crown: radial-gradient(320px 140px at 50% 0%, rgba(245, 158, 11, 0.16), transparent 74%);
+      --card-bg: rgba(27, 22, 18, 0.90);
+      --card-hi: rgba(37, 30, 25, 0.96);
+      --hdr-bg: rgba(24, 19, 16, 0.92);
+      --dock-bg: rgba(9, 7, 6, 0.64);
+      --track-bg: rgba(245, 158, 11, 0.13);
       --border: rgba(251, 191, 36, 0.15);
+      --win-border: rgba(251, 191, 36, 0.24);
       --border-strong: #f59e0b;
-      --specular: rgba(251, 191, 36, 0.08);
+      --specular: rgba(251, 191, 36, 0.09);
       --text: #faf5ef;
-      --sub: #c6b4a1;
-      --muted: #8c7a68;
+      --sub: #c9b7a4;
+      --muted: #8f7d6b;
       --accent: #f59e0b;
+      --accent-rgb: 245, 158, 11;
       --accent-fg: #120d08;
       --accent-2: #fb923c;
+      --accent-2-rgb: 251, 146, 60;
       --accent-3: #eab308;
       --ok: #34d399;
       --warn: #fbbf24;
       --danger: #f87171;
       --win-radius: 18px;
-      --card-radius: 12px;
+      --card-radius: 13px;
       --border-w: 1px;
-      --win-shadow: 0 22px 46px rgba(0, 0, 0, 0.68);
-      --card-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.06);
+      --card-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.06), 0 4px 12px rgba(0, 0, 0, 0.28);
       --btn-shadow: none;
       --dot-rgb: 245, 158, 11;
     }
 
     html[data-theme="cinema"][data-mode="light"] {
-      --win-bg: #f3ede3;
-      --win-crown: radial-gradient(300px 130px at 50% 0%, rgba(217, 119, 6, 0.13), transparent 74%);
-      --card-bg: #fffcf7;
+      --win-bg: rgba(244, 238, 229, 0.90);
+      --win-crown: radial-gradient(320px 140px at 50% 0%, rgba(217, 119, 6, 0.12), transparent 74%);
+      --card-bg: rgba(255, 252, 247, 0.94);
       --card-hi: #ffffff;
-      --hdr-bg: #faf4e9;
+      --hdr-bg: rgba(252, 246, 236, 0.95);
+      --dock-bg: rgba(68, 52, 36, 0.065);
       --track-bg: rgba(68, 52, 36, 0.09);
-      --border: rgba(68, 52, 36, 0.13);
+      --border: rgba(68, 52, 36, 0.12);
+      --win-border: rgba(68, 52, 36, 0.18);
       --border-strong: #d97706;
       --specular: #ffffff;
       --text: #231b14;
       --sub: #5c4b3c;
       --muted: #8a7765;
       --accent: #d97706;
+      --accent-rgb: 217, 119, 6;
       --accent-fg: #ffffff;
       --accent-2: #ea580c;
+      --accent-2-rgb: 234, 88, 12;
       --accent-3: #b45309;
       --ok: #059669;
       --warn: #d97706;
       --danger: #dc2626;
       --win-radius: 18px;
-      --card-radius: 12px;
+      --card-radius: 13px;
       --border-w: 1px;
-      --win-shadow: 0 18px 38px rgba(68, 52, 36, 0.22);
       --card-shadow: inset 0 1px 0 #ffffff, 0 2px 8px rgba(68, 52, 36, 0.05);
       --btn-shadow: none;
       --dot-rgb: 217, 119, 6;
     }
 
+    /* 5 CURATED THEME-PAIRED TYPEFACES */
     :root,
     html[data-font="avenir"] {
       --mb-font: "Avenir Next", "Avenir", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -332,60 +366,62 @@
       color: var(--text);
       font-family: var(--mb-font);
       -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
     }
     html[data-font="mono"] body {
-      letter-spacing: -0.015em;
+      letter-spacing: -0.02em;
     }
 
+    /* ZERO OUTER PADDING = ZERO HALO! Native NSVisualEffectView + WindowServer casts exact alpha shadow */
     .stage {
       width: 100%;
       height: 100%;
-      padding: 8px 11px 14px;
+      padding: 0;
       display: flex;
       justify-content: flex-end;
       align-items: stretch;
-      gap: 10px;
+      gap: 12px;
     }
 
-    /* ==================== FLOATING ARCHITECTURAL SHELL & ATMOSPHERIC LAYERS ==================== */
     .pane {
+      width: 416px;
       height: 100%;
+      flex-shrink: 0;
       border-radius: var(--win-radius);
       background-color: var(--win-bg);
-      border: var(--border-w) solid var(--border);
-      box-shadow: var(--win-shadow);
+      box-shadow: inset 0 0 0 var(--border-w) var(--win-border), inset 0 1px 0 var(--specular);
       display: flex;
       flex-direction: column;
       overflow: hidden;
       position: relative;
       isolation: isolate;
-      transition: background-color 220ms ease, border-color 220ms ease;
+      transition: background-color 240ms ease, box-shadow 240ms ease, border-radius 240ms ease;
     }
     html[data-theme="neobrutalism"] .pane {
-      border-color: var(--border-strong);
+      box-shadow: inset 0 0 0 2.4px var(--win-border);
     }
 
-    /* Scenic Wallpaper Refraction Layer (Active in Liquid Glass or Custom Wallpaper) */
+    /* Wallpaper Refraction Layer */
     .pane-wp {
       position: absolute;
-      inset: -14px;
+      inset: -18px;
       background-size: cover;
       background-position: center;
-      filter: blur(14px) saturate(135%);
+      filter: blur(18px) saturate(140%);
       opacity: 0;
       pointer-events: none;
       z-index: 0;
-      transition: opacity 280ms ease;
+      transition: opacity 300ms ease;
     }
     html[data-theme="glassmorphism"] .pane-wp,
     body.has-wp .pane-wp {
-      opacity: 0.56;
+      opacity: 0.48;
     }
     html[data-theme="glassmorphism"][data-mode="light"] .pane-wp {
-      opacity: 0.42;
+      opacity: 0.36;
     }
 
-    /* Theme Surface Crown & Architectural Grid Layer */
+    /* Architectural Surface Texture Layer */
     .pane-surface {
       position: absolute;
       inset: 0;
@@ -398,21 +434,21 @@
         var(--win-crown),
         linear-gradient(var(--border) 1px, transparent 1px),
         linear-gradient(90deg, var(--border) 1px, transparent 1px);
-      background-size: 100% 100%, 28px 28px, 28px 28px;
+      background-size: 100% 100%, 26px 26px, 26px 26px;
     }
     html[data-theme="neobrutalism"] .pane-surface {
-      background-image: radial-gradient(rgba(var(--dot-rgb), 0.13) 1.15px, transparent 1.15px);
-      background-size: 15px 15px;
+      background-image: radial-gradient(rgba(var(--dot-rgb), 0.11) 1.1px, transparent 1.1px);
+      background-size: 16px 16px;
     }
 
-    /* Interactive Magnetic Cursor Canvas inside Deck */
+    /* Interactive Magnetic Cursor Sheen Canvas */
     .pane-canvas {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       pointer-events: none;
-      z-index: 0;
+      z-index: 1;
     }
 
     .pane-inner {
@@ -422,96 +458,100 @@
       min-height: 0;
       display: flex;
       flex-direction: column;
-      padding: 12px;
-      gap: 8.5px;
+      padding: 13px;
+      gap: 9.5px;
     }
 
-    /* ==================== SPRING FLYOUT COMPANION PANE ==================== */
+    /* ==================== CHOREOGRAPHED SPRING ANIMATIONS ==================== */
     .flyout-pane {
-      width: 420px;
-      flex-shrink: 0;
       transform-origin: right center;
       animation: mbFlyoutSpringIn 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
     }
     .flyout-pane.closing {
-      animation: mbFlyoutRetract 180ms cubic-bezier(0.4, 0, 1, 1) both;
+      animation: mbFlyoutRetract 170ms cubic-bezier(0.4, 0, 1, 1) both;
     }
     .flyout-pane.hidden { display: none !important; }
 
     @keyframes mbFlyoutSpringIn {
-      from { opacity: 0; transform: translateX(26px) scale(0.968); }
+      from { opacity: 0; transform: translateX(22px) scale(0.972); }
       to   { opacity: 1; transform: translateX(0) scale(1); }
     }
     @keyframes mbFlyoutRetract {
       from { opacity: 1; transform: translateX(0) scale(1); }
-      to   { opacity: 0; transform: translateX(22px) scale(0.975); }
+      to   { opacity: 0; transform: translateX(18px) scale(0.98); }
     }
-    @keyframes mbCardCascade {
-      from { opacity: 0; transform: translateY(8px) scale(0.985); }
+    @keyframes mbDeckDropIn {
+      from { opacity: 0; transform: translateY(-5px) scale(0.99); }
       to   { opacity: 1; transform: translateY(0) scale(1); }
     }
-    @keyframes mbLensCrossFade {
-      from { opacity: 0; transform: translateY(5px); }
+    @keyframes mbCardCascade {
+      from { opacity: 0; transform: translateY(7px); }
       to   { opacity: 1; transform: translateY(0); }
     }
-    @keyframes mbBeaconPulse {
-      0%, 100% { transform: scale(1); opacity: 0.38; }
-      50%      { transform: scale(1.65); opacity: 0; }
+    @keyframes mbSlideFromRight {
+      from { opacity: 0; transform: translateX(12px); }
+      to   { opacity: 1; transform: translateX(0); }
     }
-    @keyframes mbDonutDraw {
-      from { stroke-dashoffset: 180; opacity: 0.4; }
-      to   { stroke-dashoffset: 0; opacity: 1; }
+    @keyframes mbSlideFromLeft {
+      from { opacity: 0; transform: translateX(-12px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes mbPulseDraw {
+      0%   { stroke-dashoffset: 34; opacity: 0.55; }
+      55%  { stroke-dashoffset: 0; opacity: 1; }
+      100% { stroke-dashoffset: 0; opacity: 0.92; }
+    }
+    @keyframes mbAuraBreathe {
+      0%, 100% { opacity: 0.35; }
+      50%      { opacity: 0.85; }
+    }
+    @keyframes mbDonutSweep {
+      from { stroke-dasharray: 0 400; opacity: 0.45; }
     }
 
-    .control-pane {
-      width: 412px;
-      flex-shrink: 0;
+    body.play-entrance .control-pane {
+      animation: mbDeckDropIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
     }
-
     body.play-entrance .mb-stagger {
-      animation: mbCardCascade 310ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i, 0) * 28ms) both;
+      animation: mbCardCascade 300ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i, 0) * 24ms) both;
     }
-    .fly-body.lens-morph > * {
-      animation: mbLensCrossFade 230ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--fi, 0) * 24ms) both;
+    .fly-body.morph-right > * {
+      animation: mbSlideFromRight 230ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--fi, 0) * 20ms) both;
+    }
+    .fly-body.morph-left > * {
+      animation: mbSlideFromLeft 230ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--fi, 0) * 20ms) both;
     }
 
-    /* ==================== CROWN HEADER ==================== */
+    /* ==================== ROW 1: CROWN HEADER ==================== */
     .deck-hdr {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 9px 11px;
+      gap: 10px;
+      padding: 10px 12px;
       border-radius: var(--card-radius);
       background: var(--hdr-bg);
       border: var(--border-w) solid var(--border);
       box-shadow: var(--card-shadow);
       flex-shrink: 0;
-    }
-    html[data-theme="glassmorphism"] .deck-hdr,
-    html[data-theme="glassmorphism"] .w-card,
-    html[data-theme="glassmorphism"] .q-btn,
-    html[data-theme="glassmorphism"] .box-card,
-    html[data-theme="glassmorphism"] .proc-row {
-      backdrop-filter: blur(22px) saturate(175%);
-      -webkit-backdrop-filter: blur(22px) saturate(175%);
+      transition: background 220ms ease, border-color 220ms ease;
     }
 
     .hdr-left {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 10px;
       min-width: 0;
       flex: 1;
       overflow: hidden;
     }
     .live-beacon {
       position: relative;
-      width: 26px;
-      height: 26px;
-      border-radius: 8px;
+      width: 31px;
+      height: 31px;
+      border-radius: 9.5px;
       background: color-mix(in srgb, var(--accent) 16%, var(--card-bg));
-      border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border));
+      border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -526,39 +566,40 @@
     .live-beacon::after {
       content: "";
       position: absolute;
-      inset: -2px;
-      border-radius: 10px;
-      border: 1.5px solid var(--accent);
-      opacity: 0;
-      animation: mbBeaconPulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      inset: 0;
+      border-radius: 9.5px;
+      box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.28);
+      opacity: 0.65;
+      animation: mbAuraBreathe 3.2s ease-in-out infinite;
       pointer-events: none;
     }
-    .live-beacon svg { width: 15px; height: 15px; }
+    .live-beacon svg { width: 16.5px; height: 16.5px; }
 
     .health-title-row {
       display: flex;
       align-items: center;
-      gap: 5.5px;
+      gap: 6px;
       min-width: 0;
       overflow: hidden;
     }
     .health-title {
       font-family: var(--mb-font);
-      font-size: 14px;
+      font-size: 14.5px;
       font-weight: 740;
-      letter-spacing: -0.015em;
+      letter-spacing: -0.018em;
       line-height: 1.15;
       white-space: nowrap;
     }
     .status-pill {
       font-size: 9.5px;
       font-weight: 740;
-      padding: 1.5px 6.5px;
+      padding: 1.5px 7px;
       border-radius: 999px;
       background: color-mix(in srgb, var(--ok) 16%, var(--card-bg));
       color: var(--ok);
       border: 1px solid color-mix(in srgb, var(--ok) 36%, transparent);
       letter-spacing: 0.01em;
+      flex-shrink: 0;
     }
     html[data-theme="neobrutalism"][data-mode="light"] .status-pill {
       background: #a7f3d0;
@@ -566,67 +607,74 @@
       border: 1.6px solid #111111;
       border-radius: 5px;
     }
-    .health-sub {
-      font-size: 11px;
-      font-weight: 530;
-      color: var(--sub);
-      margin-top: 1.5px;
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      font-variant-numeric: tabular-nums;
-    }
     .test-badge {
       font-size: 8px;
       font-weight: 800;
       padding: 1px 4.5px;
       border-radius: 4px;
-      background: color-mix(in srgb, var(--warn) 22%, var(--card-bg));
+      background: color-mix(in srgb, var(--warn) 20%, var(--card-bg));
       color: var(--warn);
-      border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+      border: 1px solid color-mix(in srgb, var(--warn) 42%, transparent);
       letter-spacing: 0.05em;
+      flex-shrink: 0;
     }
     html[data-theme="neobrutalism"][data-mode="light"] .test-badge {
       background: #111111;
       color: #fde047;
       border-color: #111111;
     }
+    .health-sub {
+      font-size: 10.8px;
+      font-weight: 530;
+      color: var(--sub);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
 
-    .hdr-actions {
-      display: flex;
+    /* Unified Machined 3-Control Style Capsule [ Theme · Aa · Polarity ] */
+    .hdr-capsule {
+      display: inline-flex;
       align-items: center;
-      gap: 5px;
+      padding: 2.5px;
+      gap: 2px;
+      border-radius: 9.5px;
+      background: var(--dock-bg);
+      border: var(--border-w) solid var(--border);
       flex-shrink: 0;
     }
-    .icon-chip {
+    html[data-theme="neobrutalism"][data-mode="light"] .hdr-capsule {
+      background: #fffdf9;
+      box-shadow: 2px 2px 0px #111111;
+    }
+    .cap-chip {
       width: 26px;
-      height: 26px;
+      height: 25px;
       border-radius: 7px;
-      border: var(--border-w) solid var(--border);
-      background: var(--card-bg);
+      border: none;
+      background: transparent;
       color: var(--sub);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
-      box-shadow: var(--btn-shadow);
+      transition: background 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .icon-chip:hover {
+    .cap-chip:hover {
       color: var(--text);
       background: var(--card-hi);
-      transform: translateY(-1px);
+      transform: translateY(-0.5px);
     }
-    .icon-chip svg { width: 13.5px; height: 13.5px; }
+    .cap-chip:active { transform: scale(0.93); }
+    .cap-chip svg { width: 13.5px; height: 13.5px; }
 
-    /* ==================== INSTRUMENT BENTO CARDS (CURSOR-SPOTLIGHT + LIVE CHARTS) ==================== */
+    /* ==================== BENTO INSTRUMENT CARDS ==================== */
     .grid-2 {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 8.5px;
+      gap: 9.5px;
       flex-shrink: 0;
     }
 
@@ -636,20 +684,18 @@
       background: var(--card-bg);
       border: var(--border-w) solid var(--border);
       box-shadow: var(--card-shadow);
-      padding: 10px 11px;
+      padding: 11px 12.5px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 6px;
+      gap: 7px;
       cursor: pointer;
       overflow: hidden;
-      transition:
-        transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 160ms ease,
-        border-color 160ms ease,
-        box-shadow 200ms ease;
+      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 180ms ease,
+                  background-color 180ms ease,
+                  box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    /* Cursor-Tracking Radial Specular Sheen */
     .w-card::after {
       content: "";
       position: absolute;
@@ -658,11 +704,10 @@
       opacity: 0;
       background: radial-gradient(
         180px circle at var(--mx, 50%) var(--my, 0%),
-        color-mix(in srgb, var(--accent) 15%, rgba(255, 255, 255, 0.08)),
+        rgba(var(--accent-rgb), 0.14),
         transparent 72%
       );
-      transition: opacity 180ms ease;
-      z-index: 0;
+      transition: opacity 200ms ease;
     }
     .w-card:hover::after { opacity: 1; }
     .w-card > * { position: relative; z-index: 1; }
@@ -670,7 +715,10 @@
     .w-card:hover {
       background: var(--card-hi);
       transform: translateY(-1.5px);
-      border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+      border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+    }
+    .w-card:active {
+      transform: scale(0.988);
     }
     html[data-theme="neobrutalism"] .w-card:hover {
       transform: translate(-1.5px, -1.5px);
@@ -678,12 +726,12 @@
       box-shadow: 4.5px 4.5px 0px var(--border-strong);
     }
     .w-card.active {
-      border-color: var(--border-strong) !important;
       background: var(--card-hi);
-      box-shadow: 0 0 0 1.5px var(--accent), var(--card-shadow);
+      border-color: var(--border-strong);
+      box-shadow: 0 0 0 1.5px var(--border-strong), var(--card-shadow);
     }
     html[data-theme="neobrutalism"][data-mode="light"] .w-card.active {
-      background: #fff4b8;
+      background: #fff5be;
       box-shadow: 4px 4px 0px #111111;
     }
 
@@ -696,14 +744,14 @@
     .w-label-grp {
       display: flex;
       align-items: center;
-      gap: 5.5px;
+      gap: 6.5px;
       min-width: 0;
     }
     .w-ico {
-      width: 21px;
-      height: 21px;
-      border-radius: 6px;
-      background: color-mix(in srgb, var(--accent) 12%, var(--track-bg));
+      width: 22px;
+      height: 22px;
+      border-radius: 6.5px;
+      background: color-mix(in srgb, var(--accent) 13%, var(--track-bg));
       color: var(--accent);
       flex-shrink: 0;
       display: inline-flex;
@@ -721,41 +769,54 @@
     html[data-theme="neobrutalism"][data-mode="light"] .w-card[data-lens="cpu"]     .w-ico { background: #fde047; }
     html[data-theme="neobrutalism"][data-mode="light"] .w-card[data-lens="network"] .w-ico { background: #bae6fd; }
     html[data-theme="neobrutalism"][data-mode="light"] .w-card[data-lens="devices"] .w-ico { background: #fecdd3; }
-    .w-ico svg { width: 14.5px; height: 14.5px; display: block; overflow: visible; }
+    .w-ico svg { width: 14px; height: 14px; display: block; overflow: visible; }
 
     .w-title {
-      font-size: 12px;
+      font-size: 12.2px;
       font-weight: 680;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.012em;
       color: var(--text);
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
+    .w-tag {
+      font-size: 10px;
+      font-weight: 660;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
     .w-hero {
       display: flex;
       align-items: baseline;
       gap: 5px;
-      margin-top: 1px;
     }
     .w-bignum {
       font-family: var(--mb-font);
-      font-size: 20px;
+      font-size: 21px;
       font-weight: 760;
-      letter-spacing: -0.03em;
-      line-height: 1.05;
+      letter-spacing: -0.032em;
+      line-height: 1.02;
       font-variant-numeric: tabular-nums;
       color: var(--text);
     }
     .w-unit {
       font-size: 11px;
-      font-weight: 580;
+      font-weight: 560;
       color: var(--sub);
       white-space: nowrap;
     }
+
+    .w-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
     .w-meta {
-      font-size: 10.5px;
-      font-weight: 530;
+      font-size: 10.4px;
+      font-weight: 540;
       color: var(--muted);
       white-space: nowrap;
       overflow: hidden;
@@ -763,7 +824,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* Live Multi-Segment Smooth Bars */
+    /* Smooth Multi-Segment Gauges */
     .seg-bar {
       width: 100%;
       height: 6.5px;
@@ -771,58 +832,81 @@
       background: var(--track-bg);
       overflow: hidden;
       display: flex;
-      gap: 1px;
+      gap: 1.5px;
     }
     html[data-theme="neobrutalism"] .seg-bar {
-      height: 9px;
+      height: 8px;
       border-radius: 4px;
-      border: 1.6px solid var(--border-strong);
-      padding: 0.5px;
+      border: 1.5px solid var(--border-strong);
+      gap: 0;
     }
     .seg-fill {
       height: 100%;
       border-radius: 999px;
       transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .seg-fill.c1 { background: var(--accent); }
-    .seg-fill.c2 { background: var(--accent-2); }
-    .seg-fill.c3 { background: var(--accent-3); }
+    .seg-fill.c1   { background: var(--accent); }
+    .seg-fill.c2   { background: var(--accent-2); }
+    .seg-fill.c3   { background: var(--accent-3); }
     .seg-fill.warn { background: var(--warn); }
     html[data-theme="neobrutalism"][data-mode="light"] .seg-fill.c1 { background: #10b981; }
     html[data-theme="neobrutalism"] .seg-fill {
-      border-radius: 2px;
-      background-image: repeating-linear-gradient(-45deg, rgba(17,17,17,0.16) 0 2.5px, transparent 2.5px 5.5px);
+      border-radius: 0;
+      background-image: repeating-linear-gradient(-45deg, rgba(255,255,255,0.24) 0 3px, transparent 3px 6px);
     }
 
-    /* Inline Live Card Sparklines (CPU & Network) */
-    .mini-spark {
+    /* Live Retina <canvas> Oscilloscope Containers */
+    .osc-wrap {
+      position: relative;
       width: 100%;
-      height: 32px;
-      margin-top: 1px;
-      border-radius: 7px;
+      height: 38px;
+      border-radius: 8px;
       overflow: hidden;
     }
-    .mini-spark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .osc-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .osc-overlay-btn {
+      position: absolute;
+      right: 0;
+      bottom: 2px;
+      z-index: 2;
+    }
 
     .net-rates {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 4px;
-      font-size: 11px;
-      font-weight: 660;
+      gap: 6px;
+      font-size: 11.4px;
+      font-weight: 710;
       font-variant-numeric: tabular-nums;
     }
-    .rate-down { color: var(--accent-2); }
-    .rate-up   { color: var(--danger); }
+    .rate-down { color: var(--accent-2); white-space: nowrap; }
+    .rate-up   { color: var(--danger); white-space: nowrap; }
     html[data-theme="neobrutalism"][data-mode="light"] .rate-down { color: #1d4ed8; }
     html[data-theme="neobrutalism"][data-mode="light"] .rate-up   { color: #be123c; }
 
-    /* Full-Width Connected Volumes, Cloud & Bluetooth Card */
+    /* ==================== ROW 4: VOLUMES, CLOUD & BLUETOOTH BENTO ==================== */
     .devices-card {
       flex: 1;
-      min-height: 118px;
-      justify-content: space-between;
+      min-height: 0;
+      gap: 7px;
+    }
+    .disclosure-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10.6px;
+      font-weight: 640;
+      color: var(--sub);
+      transition: color 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .devices-card:hover .disclosure-link {
+      color: var(--accent);
+      transform: translateX(2px);
     }
     .vol-rows {
       display: flex;
@@ -831,27 +915,27 @@
     }
     .vol-row {
       display: grid;
-      grid-template-columns: 16px minmax(64px, 1fr) 72px auto auto;
+      grid-template-columns: 15px minmax(64px, 1fr) 74px auto 24px;
       align-items: center;
-      gap: 7px;
-      padding: 4.5px 7px;
-      border-radius: 8px;
-      background: color-mix(in srgb, var(--track-bg) 60%, transparent);
-      font-size: 11.3px;
-      transition: background 140ms ease;
+      gap: 8px;
+      padding: 5.5px 8.5px;
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--track-bg) 55%, transparent);
+      font-size: 11.4px;
+      transition: background 150ms ease;
     }
     .vol-row:hover {
-      background: color-mix(in srgb, var(--accent) 12%, var(--track-bg));
+      background: var(--track-bg);
     }
     .vol-ico {
-      width: 15px;
-      height: 15px;
+      width: 14px;
+      height: 14px;
       color: var(--accent-2);
       display: inline-flex;
       align-items: center;
       justify-content: center;
     }
-    .vol-ico svg { width: 14px; height: 14px; }
+    .vol-ico svg { width: 13.5px; height: 13.5px; }
     .vol-name {
       font-weight: 660;
       color: var(--text);
@@ -860,8 +944,8 @@
       text-overflow: ellipsis;
     }
     .vol-free {
-      font-size: 10.3px;
-      font-weight: 560;
+      font-size: 10.4px;
+      font-weight: 580;
       color: var(--sub);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
@@ -871,20 +955,19 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding-top: 2px;
-      font-size: 10.5px;
+      font-size: 10.4px;
       color: var(--sub);
     }
     .bt-pill {
       display: inline-flex;
       align-items: center;
-      gap: 4.5px;
-      padding: 2px 7px;
+      gap: 5px;
+      padding: 2.5px 8px;
       border-radius: 999px;
       background: var(--track-bg);
       font-weight: 620;
       font-variant-numeric: tabular-nums;
-      max-width: 210px;
+      max-width: 225px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -897,14 +980,13 @@
       flex-shrink: 0;
     }
 
-    /* Tactile Micro Buttons */
+    /* Micro Tactile Buttons */
     .act-btn {
-      padding: 2.5px 7px;
+      padding: 2.5px 8px;
       border-radius: 6.5px;
       border: var(--border-w) solid var(--border);
-      background: color-mix(in srgb, var(--track-bg) 75%, var(--card-bg));
+      background: color-mix(in srgb, var(--track-bg) 70%, var(--card-bg));
       color: var(--text);
-      font-family: inherit;
       font-size: 10.2px;
       font-weight: 680;
       flex-shrink: 0;
@@ -919,96 +1001,113 @@
       border-color: var(--accent);
       transform: translateY(-1px);
     }
-    html[data-theme="neobrutalism"] .act-btn {
-      background: var(--card-bg);
-      border-color: var(--border-strong);
-      font-weight: 760;
-    }
+    .act-btn:active { transform: scale(0.95); }
     html[data-theme="neobrutalism"][data-mode="light"] .act-btn:hover {
       background: #fde047;
       color: #111111;
       border-color: #111111;
     }
     .ej-mini {
-      padding: 1.5px 5.5px;
-      font-size: 10px;
-      line-height: 1.2;
+      padding: 1.5px 0;
+      width: 24px;
+      text-align: center;
+      font-size: 10.5px;
     }
 
-    /* ==================== QUICK MAINTENANCE STRIP & FOOTER DOCK ==================== */
+    /* ==================== ROW 5: 3-PILL QUICK CARE STRIP ==================== */
     .quick-strip {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 7px;
+      gap: 8px;
       flex-shrink: 0;
     }
     .q-btn {
-      padding: 7px 6px;
-      border-radius: 10px;
-      background: var(--card-bg);
+      padding: 8px 8px;
+      border-radius: 10.5px;
       border: var(--border-w) solid var(--border);
-      box-shadow: var(--card-shadow);
+      background: var(--card-bg);
       color: var(--text);
-      font-family: inherit;
-      font-size: 11px;
-      font-weight: 660;
+      box-shadow: var(--card-shadow);
+      font-size: 11.3px;
+      font-weight: 670;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 5px;
-      transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
+      gap: 5.5px;
+      white-space: nowrap;
+      transition: all 160ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .q-btn svg { width: 13px; height: 13px; color: var(--accent); flex-shrink: 0; }
+    .q-btn svg {
+      width: 13.5px;
+      height: 13.5px;
+      color: var(--accent);
+      flex-shrink: 0;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
     .q-btn:hover {
       background: var(--card-hi);
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
       transform: translateY(-1.5px);
-      border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
     }
+    .q-btn:hover svg { transform: scale(1.14) rotate(-4deg); }
+    .q-btn:active { transform: scale(0.97); }
     html[data-theme="neobrutalism"][data-mode="light"] .q-btn svg { color: #111111; }
     html[data-theme="neobrutalism"][data-mode="light"] .q-btn:nth-child(1) { background: #a7f3d0; }
     html[data-theme="neobrutalism"][data-mode="light"] .q-btn:nth-child(2) { background: #bfdbfe; }
     html[data-theme="neobrutalism"][data-mode="light"] .q-btn:nth-child(3) { background: #fecdd3; }
 
+    /* ==================== ROW 6: RECESSED MACHINED NAVIGATION DOCK ==================== */
     .deck-ftr {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding-top: 7px;
-      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.45fr 0.85fr;
+      gap: 5px;
+      padding: 4px;
+      border-radius: 13px;
+      background: var(--dock-bg);
+      border: var(--border-w) solid var(--border);
       flex-shrink: 0;
     }
+    html[data-theme="neobrutalism"][data-mode="light"] .deck-ftr {
+      border-radius: 11px;
+      box-shadow: var(--card-shadow);
+    }
     .ftr-btn {
-      padding: 6px 9px;
+      padding: 7px 6px;
       border-radius: 9px;
-      border: var(--border-w) solid var(--border);
-      background: var(--card-bg);
-      box-shadow: var(--btn-shadow);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 11px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--sub);
+      font-size: 11.3px;
       font-weight: 680;
       cursor: pointer;
-      transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
       white-space: nowrap;
+      transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .ftr-btn:hover {
-      background: var(--card-hi);
-      transform: translateY(-1px);
+      color: var(--text);
+      background: var(--card-bg);
     }
+    .ftr-btn:active { transform: scale(0.96); }
     .ftr-btn.primary {
       background: var(--accent);
       color: var(--accent-fg);
-      border-color: color-mix(in srgb, var(--accent) 80%, var(--border-strong));
-      font-weight: 740;
-      flex: 1;
+      font-weight: 760;
+      box-shadow: 0 2px 10px rgba(var(--accent-rgb), 0.28);
+    }
+    .ftr-btn.primary:hover {
+      filter: brightness(1.06);
+      transform: translateY(-0.5px);
+    }
+    html[data-theme="neobrutalism"][data-mode="light"] .ftr-btn {
+      color: #111111;
     }
     html[data-theme="neobrutalism"][data-mode="light"] .ftr-btn.primary {
       background: #ff6b6b;
       color: #111111;
-      border-color: #111111;
+      border: 1.8px solid #111111;
+      box-shadow: 2px 2px 0px #111111;
     }
-    .ftr-btn.primary:hover { filter: brightness(1.06); }
 
     /* ==================== LEFT COMPANION FLYOUT INSPECTOR ==================== */
     .fly-hdr {
@@ -1016,57 +1115,76 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding-bottom: 6px;
+      padding-bottom: 7px;
       border-bottom: 1px solid var(--border);
       flex-shrink: 0;
     }
     .fly-title-grp {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 8px;
       min-width: 0;
     }
     .fly-title {
       font-family: var(--mb-font);
-      font-size: 16px;
-      font-weight: 750;
-      letter-spacing: -0.02em;
+      font-size: 16.5px;
+      font-weight: 760;
+      letter-spacing: -0.022em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+
+    /* Liquid Sliding 5-Lens Segmented Glider Bar */
     .fly-lens-tabs {
+      position: relative;
       display: grid;
       grid-template-columns: repeat(5, 1fr);
-      gap: 4px;
+      gap: 2px;
       padding: 3px;
-      border-radius: 9px;
-      background: var(--track-bg);
+      border-radius: 10px;
+      background: var(--dock-bg);
+      border: var(--border-w) solid var(--border);
       flex-shrink: 0;
     }
+    .fly-tab-glider {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 3px;
+      width: calc((100% - 6px) / 5);
+      border-radius: 7px;
+      background: var(--card-hi);
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.16);
+      transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      z-index: 0;
+    }
+    html[data-theme="neobrutalism"][data-mode="light"] .fly-tab-glider {
+      background: #fde047;
+      border: 1.6px solid #111111;
+      box-shadow: 1.5px 1.5px 0px #111111;
+    }
     .fly-tab {
-      padding: 4px 2px;
-      border-radius: 6.5px;
+      position: relative;
+      z-index: 1;
+      padding: 5px 2px;
+      border-radius: 7px;
       border: none;
       background: transparent;
       color: var(--sub);
-      font-family: inherit;
-      font-size: 10.3px;
+      font-size: 10.6px;
       font-weight: 660;
       cursor: pointer;
-      transition: all 140ms ease;
+      transition: color 160ms ease;
     }
     .fly-tab:hover { color: var(--text); }
     .fly-tab.active {
-      background: var(--card-bg);
       color: var(--text);
-      font-weight: 740;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+      font-weight: 750;
     }
     html[data-theme="neobrutalism"][data-mode="light"] .fly-tab.active {
-      background: #fde047;
       color: #111111;
-      border: 1.5px solid #111111;
     }
 
     .fly-body {
@@ -1075,7 +1193,7 @@
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 8.5px;
+      gap: 9px;
       padding-right: 2px;
     }
     .fly-body::-webkit-scrollbar { width: 4px; }
@@ -1083,10 +1201,10 @@
 
     .donut-split {
       display: grid;
-      grid-template-columns: 138px minmax(0, 1fr);
-      gap: 11px;
+      grid-template-columns: 142px minmax(0, 1fr);
+      gap: 12px;
       align-items: center;
-      padding: 8px 10px;
+      padding: 10px 12px;
       border-radius: var(--card-radius);
       background: var(--card-bg);
       border: var(--border-w) solid var(--border);
@@ -1094,15 +1212,15 @@
     }
     .donut-wrap {
       position: relative;
-      width: 138px;
-      height: 138px;
+      width: 142px;
+      height: 142px;
       display: flex;
       align-items: center;
       justify-content: center;
     }
-    .donut-wrap svg { width: 138px; height: 138px; }
+    .donut-wrap svg { width: 142px; height: 142px; }
     .donut-arc-anim {
-      animation: mbDonutDraw 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation: mbDonutSweep 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
     .donut-center {
       position: absolute;
@@ -1116,7 +1234,7 @@
     }
     .donut-big {
       font-family: var(--mb-font);
-      font-size: 17.5px;
+      font-size: 18px;
       font-weight: 780;
       letter-spacing: -0.025em;
       font-variant-numeric: tabular-nums;
@@ -1125,171 +1243,212 @@
       font-size: 10px;
       font-weight: 540;
       color: var(--sub);
-      margin-top: 1px;
-      max-width: 92px;
+      margin-top: 1.5px;
+      max-width: 96px;
     }
 
-    .legend-list { display: flex; flex-direction: column; gap: 6px; }
-    .legend-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
-    .legend-lbl { display: flex; align-items: center; gap: 6px; color: var(--sub); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .legend-dot { width: 7.5px; height: 7.5px; border-radius: 50%; flex-shrink: 0; }
-    .legend-val { font-weight: 720; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .legend-list { display: flex; flex-direction: column; gap: 6.5px; }
+    .legend-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.2px; }
+    .legend-lbl { display: flex; align-items: center; gap: 6.5px; color: var(--sub); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .legend-val { font-weight: 730; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
     .box-card {
+      padding: 10px 12px;
       border-radius: var(--card-radius);
       background: var(--card-bg);
       border: var(--border-w) solid var(--border);
       box-shadow: var(--card-shadow);
-      padding: 9px 11px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 6px;
     }
     .kicker-lbl {
       font-size: 9.5px;
-      font-weight: 730;
-      letter-spacing: 0.06em;
+      font-weight: 750;
       text-transform: uppercase;
+      letter-spacing: 0.06em;
       color: var(--muted);
     }
-    .stat-val {
-      font-size: 13px;
-      font-weight: 730;
-      color: var(--text);
-      font-variant-numeric: tabular-nums;
-    }
-
     .bar-track {
+      width: 100%;
       height: 6.5px;
-      border-radius: 99px;
+      border-radius: 999px;
       background: var(--track-bg);
       overflow: hidden;
     }
     html[data-theme="neobrutalism"] .bar-track {
-      height: 8.5px;
+      height: 8px;
       border-radius: 4px;
-      border: 1.5px solid var(--border-strong);
+      border: 1.4px solid var(--border-strong);
     }
     .bar-fill {
       height: 100%;
+      border-radius: 999px;
       background: var(--accent);
-      border-radius: 99px;
-      transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: width 460ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .sec-title {
       font-size: 11px;
-      font-weight: 720;
+      font-weight: 730;
       color: var(--sub);
-      letter-spacing: 0.01em;
-      margin-top: 2px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      margin-top: 2px;
     }
-
     .proc-row {
-      display: flex;
+      display: grid;
+      grid-template-columns: 20px minmax(0, 1fr) auto auto;
       align-items: center;
-      gap: 8px;
-      padding: 6px 9px;
+      gap: 8.5px;
+      padding: 7px 9.5px;
       border-radius: 10px;
       background: var(--card-bg);
       border: var(--border-w) solid var(--border);
-      transition: background 130ms ease, transform 130ms ease;
+      font-size: 11.5px;
+      transition: background 150ms ease, transform 150ms ease;
     }
     .proc-row:hover {
       background: var(--card-hi);
       transform: translateX(1.5px);
     }
-    .proc-ico { width: 20px; height: 20px; border-radius: 5px; object-fit: contain; flex-shrink: 0; }
-    .proc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-    .proc-name { font-size: 11.5px; font-weight: 640; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .proc-mini-bar { height: 3px; border-radius: 99px; background: var(--track-bg); overflow: hidden; }
-    .proc-mini-fill { height: 100%; border-radius: 99px; background: var(--accent-2); }
-    .proc-val { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--sub); white-space: nowrap; }
+    .proc-ico {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      object-fit: contain;
+      background: var(--track-bg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+    }
+    .proc-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .proc-name { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .proc-mini-track { width: 100%; height: 3.5px; border-radius: 99px; background: var(--track-bg); overflow: hidden; }
+    .proc-mini-fill { height: 100%; border-radius: 99px; background: var(--accent-2); transition: width 400ms ease; }
+    .proc-val { font-size: 11px; font-weight: 730; color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-    .cpu-osc {
-      height: 112px;
+    /* Bluetooth Circular Battery Ring Tiles */
+    .bt-ring-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 11px;
       border-radius: var(--card-radius);
       background: var(--card-bg);
       border: var(--border-w) solid var(--border);
       box-shadow: var(--card-shadow);
-      overflow: hidden;
-      position: relative;
     }
-    .cpu-osc svg { width: 100%; height: 100%; display: block; }
-
-    .speed-gauge-btn {
+    .bt-ring-svg {
       position: relative;
-      width: 92px;
-      height: 92px;
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+    }
+    .bt-ring-svg svg { width: 44px; height: 44px; display: block; }
+    .bt-ring-pct {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10.5px;
+      font-weight: 780;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Radial HTTPS Speedometer */
+    .speed-ring-btn {
+      position: relative;
+      width: 96px;
+      height: 96px;
       border-radius: 50%;
       border: none;
       background: transparent;
       color: var(--text);
+      font-weight: 760;
+      font-size: 11.5px;
       cursor: pointer;
-      flex-shrink: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
       transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .speed-gauge-btn:hover { transform: scale(1.04); }
-    .speed-gauge-btn svg { position: absolute; inset: 0; width: 92px; height: 92px; }
-    @keyframes mbSpinGauge {
-      to { transform: rotate(360deg); }
+    .speed-ring-btn:hover { transform: scale(1.04); }
+    .speed-ring-btn svg {
+      position: absolute;
+      inset: 0;
+      width: 96px;
+      height: 96px;
     }
-    .speed-spinning { transform-origin: 46px 46px; animation: mbSpinGauge 1.1s linear infinite; }
+
+    .close-x {
+      width: 25px;
+      height: 25px;
+      border-radius: 7.5px;
+      border: var(--border-w) solid var(--border);
+      background: var(--card-bg);
+      color: var(--sub);
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 140ms ease;
+    }
+    .close-x:hover { background: var(--card-hi); color: var(--text); }
 
     .toast-bar {
       position: fixed;
-      right: 22px;
       bottom: 58px;
-      width: 340px;
-      padding: 8px 12px;
-      border-radius: 10px;
-      background: var(--card-hi);
-      border: 1.5px solid var(--border-strong);
-      color: var(--text);
-      font-size: 11.5px;
-      font-weight: 680;
-      text-align: center;
-      box-shadow: var(--win-shadow);
+      right: 24px;
+      padding: 6.5px 13px;
+      border-radius: 999px;
+      background: var(--text);
+      color: var(--win-bg);
+      font-size: 11px;
+      font-weight: 730;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.30);
       opacity: 0;
       transform: translateY(6px);
       pointer-events: none;
-      transition: opacity 170ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
-      z-index: 60;
+      transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 90;
     }
     .toast-bar.show { opacity: 1; transform: translateY(0); }
   </style>
 </head>
-<body class="play-entrance">
+<body>
   <div class="stage">
     <!-- LEFT COMPANION FLYOUT INSPECTOR -->
-    <aside id="flyout-pane" class="pane flyout-pane hidden">
+    <aside class="pane flyout-pane hidden" id="flyout-pane">
       <div class="pane-wp" id="wp-flyout"></div>
       <div class="pane-surface"></div>
+
       <div class="pane-inner">
         <div class="fly-hdr">
           <div class="fly-title-grp">
-            <div class="fly-title" id="fly-title">Macintosh HD</div>
+            <span class="fly-title" id="fly-title">Macintosh HD</span>
           </div>
-          <div style="display:flex;gap:5px;align-items:center">
-            <div id="fly-extra-act"></div>
-            <button type="button" class="act-btn" id="btn-close-flyout" title="Collapse Inspector">✕</button>
+          <div style="display:flex;align-items:center;gap:6px">
+            <div id="fly-hdr-extra"></div>
+            <button type="button" class="close-x" id="btn-close-flyout" title="Collapse Inspector">×</button>
           </div>
         </div>
 
-        <!-- Instant 1-Click Lens Switcher Bar -->
-        <div class="fly-lens-tabs" role="tablist">
-          <button type="button" class="fly-tab" data-fly-tab="storage">Disk</button>
-          <button type="button" class="fly-tab" data-fly-tab="memory">Memory</button>
-          <button type="button" class="fly-tab" data-fly-tab="cpu">Silicon</button>
-          <button type="button" class="fly-tab" data-fly-tab="network">Network</button>
-          <button type="button" class="fly-tab" data-fly-tab="devices">Volumes</button>
+        <div class="fly-lens-tabs" id="fly-lens-tabs" role="tablist">
+          <div class="fly-tab-glider" id="fly-tab-glider"></div>
+          <button type="button" class="fly-tab active" data-fly-tab="storage" data-idx="0">Disk</button>
+          <button type="button" class="fly-tab" data-fly-tab="memory" data-idx="1">Memory</button>
+          <button type="button" class="fly-tab" data-fly-tab="cpu" data-idx="2">Silicon</button>
+          <button type="button" class="fly-tab" data-fly-tab="network" data-idx="3">Network</button>
+          <button type="button" class="fly-tab" data-fly-tab="devices" data-idx="4">Volumes</button>
         </div>
 
         <div class="fly-body" id="fly-body"></div>
@@ -1316,10 +1475,11 @@
               <div class="health-sub" id="dk-mac-model">Apple Silicon</div>
             </div>
           </div>
-          <div class="hdr-actions">
-            <button type="button" class="icon-chip" id="btn-cycle-theme" title="Cycle Canopy Design Language"></button>
-            <button type="button" class="icon-chip" id="btn-cycle-font" title="Mix &amp; Match Typography (5 Theme Fonts)" style="font-size:10.8px;font-weight:760;letter-spacing:-0.02em">Aa</button>
-            <button type="button" class="icon-chip" id="btn-flip-mode" title="Toggle Light / Dark Polarity"></button>
+
+          <div class="hdr-capsule">
+            <button type="button" class="cap-chip" id="btn-cycle-theme" title="Cycle Design Language"></button>
+            <button type="button" class="cap-chip" id="btn-cycle-font" title="Mix &amp; Match Typography (5 Theme Fonts)" style="font-size:10.8px;font-weight:760;letter-spacing:-0.02em">Aa</button>
+            <button type="button" class="cap-chip" id="btn-flip-mode" title="Flip Light / Dark Polarity"></button>
           </div>
         </header>
 
@@ -1331,7 +1491,7 @@
                 <span class="w-ico" id="ico-storage"></span>
                 <span class="w-title" id="dk-disk-name">Macintosh HD</span>
               </div>
-              <button type="button" class="act-btn" id="act-disk-purify">Sweep</button>
+              <span class="w-tag" id="dk-disk-pct">50%</span>
             </div>
             <div class="w-hero">
               <span class="w-bignum" id="dk-disk-avail">--</span>
@@ -1341,16 +1501,19 @@
               <div class="seg-fill c1" id="dk-disk-bar" style="width:48%"></div>
               <div class="seg-fill c2" id="dk-disk-purge-bar" style="width:4%"></div>
             </div>
-            <div class="w-meta" id="dk-disk-purge">APFS</div>
+            <div class="w-foot">
+              <span class="w-meta" id="dk-disk-purge">APFS</span>
+              <button type="button" class="act-btn" id="act-disk-purify">Sweep</button>
+            </div>
           </div>
 
           <div class="w-card" data-lens="memory">
             <div class="w-top">
               <div class="w-label-grp">
                 <span class="w-ico" id="ico-memory"></span>
-                <span class="w-title">Unified RAM</span>
+                <span class="w-title">Memory</span>
               </div>
-              <button type="button" class="act-btn" id="act-ram-purify">Purify</button>
+              <span class="w-tag" id="dk-ram-pressure">Nominal</span>
             </div>
             <div class="w-hero">
               <span class="w-bignum" id="dk-ram-pct">--%</span>
@@ -1361,25 +1524,30 @@
               <div class="seg-fill warn" id="dk-ram-b2" style="width:20%"></div>
               <div class="seg-fill c3" id="dk-ram-b3" style="width:22%"></div>
             </div>
-            <div class="w-meta" id="dk-ram-swap">Nominal · Swap 0 B</div>
+            <div class="w-foot">
+              <span class="w-meta" id="dk-ram-swap">Swap 0 B</span>
+              <button type="button" class="act-btn" id="act-ram-purify">Purify</button>
+            </div>
           </div>
         </div>
 
-        <!-- ROW 3: LIVE WAVEFORM BENTO PAIR (APPLE SILICON CPU + WI-FI THROUGHPUT) -->
+        <!-- ROW 3: LIVE 30FPS RETINA OSCILLOSCOPE PAIR (APPLE SILICON + WI-FI) -->
         <div class="grid-2 mb-stagger" style="--i:2">
           <div class="w-card" data-lens="cpu">
             <div class="w-top">
               <div class="w-label-grp">
                 <span class="w-ico" id="ico-cpu"></span>
-                <span class="w-title">Silicon CPU</span>
+                <span class="w-title">Apple Silicon</span>
               </div>
-              <span class="w-meta" id="dk-cpu-load">Avg --</span>
+              <span class="w-tag" id="dk-cpu-thermal">Cool</span>
             </div>
             <div class="w-hero">
               <span class="w-bignum" id="dk-cpu-pct">--%</span>
-              <span class="w-unit" id="dk-cpu-thermal">Nominal</span>
+              <span class="w-unit" id="dk-cpu-load">Avg --</span>
             </div>
-            <div class="mini-spark" id="dk-cpu-spark"></div>
+            <div class="osc-wrap">
+              <canvas class="osc-canvas" id="cv-deck-cpu"></canvas>
+            </div>
           </div>
 
           <div class="w-card" data-lens="network">
@@ -1388,37 +1556,39 @@
                 <span class="w-ico" id="ico-net"></span>
                 <span class="w-title" id="dk-net-title">Wi-Fi</span>
               </div>
-              <button type="button" class="act-btn" id="act-test-speed" style="padding:2px 7px">Speed</button>
+              <button type="button" class="act-btn" id="act-test-speed">Speed</button>
             </div>
             <div class="net-rates">
               <span class="rate-down">↓ <span id="dk-net-down">0 B/s</span></span>
               <span class="rate-up">↑ <span id="dk-net-up">0 B/s</span></span>
             </div>
-            <div class="mini-spark" id="dk-net-spark"></div>
+            <div class="osc-wrap">
+              <canvas class="osc-canvas" id="cv-deck-net"></canvas>
+            </div>
           </div>
         </div>
 
-        <!-- ROW 4: FULL-WIDTH CONNECTED VOLUMES, CLOUD & BLUETOOTH BENTO -->
+        <!-- ROW 4: FULL-WIDTH VOLUMES, CLOUD & BLUETOOTH BENTO -->
         <div class="w-card devices-card mb-stagger" data-lens="devices" style="--i:3">
           <div class="w-top">
             <div class="w-label-grp">
               <span class="w-ico" id="ico-devices"></span>
               <span class="w-title">Volumes, Cloud &amp; Devices</span>
             </div>
-            <span class="w-meta" id="dk-dev-count">-- connected →</span>
+            <span class="disclosure-link" id="dk-dev-count">-- active →</span>
           </div>
           <div class="vol-rows" id="dk-dev-mini"></div>
           <div class="dev-footer-pills" id="dk-dev-footer"></div>
         </div>
 
-        <!-- ROW 5: TACTILE QUICK MAINTENANCE STRIP -->
+        <!-- ROW 5: TACTILE 1-CLICK QUICK CARE STRIP -->
         <div class="quick-strip mb-stagger" style="--i:4">
-          <button type="button" class="q-btn" id="q-sweep"><span id="q-ico-sweep"></span><span>Sweep</span></button>
+          <button type="button" class="q-btn" id="q-sweep"><span id="q-ico-sweep"></span><span>Sweep Disk</span></button>
           <button type="button" class="q-btn" id="q-apps"><span id="q-ico-apps"></span><span>Apps</span></button>
           <button type="button" class="q-btn" id="q-dns"><span id="q-ico-dns"></span><span>Flush DNS</span></button>
         </div>
 
-        <!-- ROW 6: NAVIGATION DOCK -->
+        <!-- ROW 6: RECESSED MACHINED NAVIGATION DOCK -->
         <footer class="deck-ftr mb-stagger" style="--i:5">
           <button type="button" class="ftr-btn" id="btn-open-studio">Studio ↗</button>
           <button type="button" class="ftr-btn" id="btn-open-omni" title="Open Canopy Omni Launcher (⌥Space)">⌘ Omni</button>
@@ -1434,6 +1604,7 @@
   <script>
     const THEMES = ["aurora", "glassmorphism", "bento", "neobrutalism", "cinema"];
     const FONTS = ["avenir", "rounded", "swiss", "mono", "editorial"];
+    const LENS_ORDER = ["storage", "memory", "cpu", "network", "devices"];
     const THEME_DEFAULT_FONTS = {
       aurora: "avenir",
       glassmorphism: "rounded",
@@ -1459,12 +1630,34 @@
 
     let latestSnap = null;
     let activeLens = null;
-    let lastRenderedLens = null;
+    let lastLensIdx = 0;
     let activeWallpaperMode = "none";
     let activeWallpaperUrl = "";
-    let cpuHistory = Array.from({ length: 28 }, (_, i) => ({ u: 6 + Math.sin(i * 0.4) * 2.5, s: 2.5 + Math.cos(i * 0.3) * 1 }));
-    let netHistory = Array.from({ length: 24 }, (_, i) => ({ down: 1400 + Math.sin(i * 0.5) * 600, up: 450 + Math.cos(i * 0.4) * 180 }));
     let speedTestState = { running: false, result: null };
+
+    // Continuous 30fps Live Retina Oscilloscope Buffers (Auto-sleep to 0.0% CPU when popover closes!)
+    let isPopoverVisible = true;
+    let oscRafId = 0;
+    let lastOscTick = 0;
+    let targetCpuUser = 11;
+    let targetCpuSys = 5;
+    let smoothCpuUser = 11;
+    let smoothCpuSys = 5;
+    let targetNetDown = 1800;
+    let targetNetUp = 650;
+    let smoothNetDown = 1800;
+    let smoothNetUp = 650;
+    let phaseClock = 0;
+
+    const STREAM_LEN = 46;
+    let liveCpuStream = Array.from({ length: STREAM_LEN }, (_, i) => ({
+      u: 10 + Math.sin(i * 0.25) * 3.2,
+      s: 4.5 + Math.cos(i * 0.22) * 1.4
+    }));
+    let liveNetStream = Array.from({ length: STREAM_LEN }, (_, i) => ({
+      down: 1800 + Math.sin(i * 0.28) * 700,
+      up: 620 + Math.cos(i * 0.24) * 260
+    }));
 
     function callMenu(cmd, args = {}) {
       if (!window.webkit?.messageHandlers?.pulseMenu) return Promise.resolve({});
@@ -1491,185 +1684,347 @@
 
     let toastTimer = null;
     function showToast(msg) {
-      const el = document.getElementById("mb-toast");
-      el.textContent = msg;
-      el.classList.add("show");
+      const t = document.getElementById("mb-toast");
+      t.textContent = msg;
+      t.classList.add("show");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+      toastTimer = setTimeout(() => t.classList.remove("show"), 2100);
     }
 
-    /* ==================== MINIMAL 1.5PX OPTICAL MONOLINE ICONS ==================== */
-    function minIcon(kind, cpuAngleDeg = -18) {
-      const sw = "1.6";
+    /* ==================== MINIMAL 1.5PX MONOLINE INSTRUMENT ICONS ==================== */
+    function minIcon(kind, dynamicDeg = -45) {
+      const p = 'fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"';
       switch (kind) {
         case "pulse":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M3 12h4l2.3-5 3.4 10 2.3-5h6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><path d="M2.5 12h4.2l2.4-6.2 4.1 12.4 2.7-6.2h5.6"/></svg>`;
         case "storage":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><rect x="3.8" y="6" width="16.4" height="12" rx="2.6" fill="currentColor" fill-opacity="0.12"/><line x1="4.2" y1="13.2" x2="19.8" y2="13.2"/><circle cx="16.4" cy="15.6" r="1.05" fill="currentColor" stroke="none"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 13h17"/><circle cx="7.5" cy="16" r="0.9" fill="currentColor" stroke="none"/></svg>`;
         case "memory":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><rect x="6" y="6" width="12" height="12" rx="2.4" fill="currentColor" fill-opacity="0.12"/><path d="M9.2 3.4V6M14.8 3.4V6M9.2 18v2.6M14.8 18v2.6M3.4 9.2H6M3.4 14.8H6M18 9.2h2.6M18 14.8h2.6" stroke-linecap="round"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><rect x="6.5" y="6.5" width="11" height="11" rx="2.2"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></svg>`;
         case "cpu":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M4.5 16.6a8.3 8.3 0 1 1 15 0" stroke-linecap="round"/><g style="transform-origin:12px 14px;transform:rotate(${cpuAngleDeg}deg);transition:transform 520ms cubic-bezier(0.22,1,0.36,1)"><path d="M12 14V7.8" stroke-width="1.75" stroke-linecap="round"/></g><circle cx="12" cy="14" r="1.35" fill="currentColor" stroke="none"/></svg>`;
-        case "net":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M4.4 10.2a10.6 10.6 0 0 1 15.2 0M7.7 13.7a6.1 6.1 0 0 1 8.6 0" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.35" fill="currentColor" stroke="none"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><path d="M4.5 16.8a8 8 0 1 1 15 0"/><g style="transform-origin:12px 15px;transform:rotate(${dynamicDeg}deg);transition:transform 460ms cubic-bezier(0.22,1,0.36,1)"><path d="M12 15V8.5"/></g><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>`;
+        case "network":
+          return `<svg viewBox="0 0 24 24" ${p}><path d="M3.5 9.5a12.5 12.5 0 0 1 17 0"/><path d="M6.8 13a8 8 0 0 1 10.4 0"/><path d="M10.1 16.4a3.5 3.5 0 0 1 3.8 0"/><circle cx="12" cy="19.2" r="1" fill="currentColor" stroke="none"/></svg>`;
         case "devices":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><rect x="3.5" y="4.5" width="17" height="6.2" rx="2" fill="currentColor" fill-opacity="0.12"/><rect x="3.5" y="13.3" width="17" height="6.2" rx="2"/><circle cx="17" cy="7.6" r="0.95" fill="currentColor" stroke="none"/><circle cx="17" cy="16.4" r="0.95" fill="currentColor" stroke="none"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><rect x="4" y="4.5" width="16" height="6.2" rx="2"/><rect x="4" y="13.3" width="16" height="6.2" rx="2"/><circle cx="7.6" cy="7.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="7.6" cy="16.4" r="0.9" fill="currentColor" stroke="none"/></svg>`;
         case "sweep":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M12 3.5l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7L12 3.5Z" fill="currentColor" fill-opacity="0.15" stroke-linejoin="round"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><path d="M12 3.5c.6 4.2 4.3 7.9 8.5 8.5-4.2.6-7.9 4.3-8.5 8.5-.6-4.2-4.3-7.9-8.5-8.5 4.2-.6 7.9-4.3 8.5-8.5Z"/></svg>`;
         case "apps":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" fill="currentColor" fill-opacity="0.18"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>`;
         case "dns":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M4.5 12a7.5 7.5 0 0 1 12.8-5.3M19.5 12a7.5 7.5 0 0 1-12.8 5.3" stroke-linecap="round"/><polyline points="14.2 6.7 17.5 6.7 17.5 3.4" stroke-linecap="round" stroke-linejoin="round"/><polyline points="9.8 17.3 6.5 17.3 6.5 20.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><path d="M20 11a8 8 0 0 0-14.5-4.6L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.6L20 16"/><path d="M20 20v-4h-4"/></svg>`;
         case "palette":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><circle cx="12" cy="12" r="8.2"/><circle cx="9.2" cy="10" r="1.1" fill="currentColor"/><circle cx="14.6" cy="9.8" r="1.1" fill="currentColor"/><circle cx="15.2" cy="14.2" r="1.1" fill="currentColor"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10" r="1.1" fill="currentColor" stroke="none"/><circle cx="13" cy="8.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>`;
         case "sun":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" stroke-linecap="round"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg>`;
         case "moon":
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><path d="M19.5 14.5A7.8 7.8 0 0 1 9.5 4.5a7.8 7.8 0 1 0 10 10Z" stroke-linejoin="round"/></svg>`;
+          return `<svg viewBox="0 0 24 24" ${p}><path d="M20 14.5A7.5 7.5 0 0 1 9.5 4a7.5 7.5 0 1 0 10.5 10.5Z"/></svg>`;
         default:
-          return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}"><circle cx="12" cy="12" r="8"/></svg>`;
+          return "";
       }
-    }
-
-    function applyWallpaperBackdrop() {
-      const th = document.documentElement.dataset.theme || "aurora";
-      const md = document.documentElement.dataset.mode || "dark";
-      let bg = "";
-      if (activeWallpaperMode === "custom" && activeWallpaperUrl) {
-        bg = `url("${activeWallpaperUrl}")`;
-      } else if (SCENIC_WALLPAPERS[activeWallpaperMode]) {
-        bg = SCENIC_WALLPAPERS[activeWallpaperMode];
-      } else if (th === "glassmorphism") {
-        bg = md === "light" ? SCENIC_WALLPAPERS["pastel-prism"] : SCENIC_WALLPAPERS["misty-highlands"];
-      }
-      document.body.classList.toggle("has-wp", !!bg && activeWallpaperMode !== "none");
-      ["wp-control", "wp-flyout"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.style.backgroundImage = bg || "none";
-      });
     }
 
     function refreshDeckIcons(cpuPct = 15) {
-      const angle = Math.round(-52 + (Math.min(100, Math.max(0, cpuPct)) / 100) * 104);
-      const md = document.documentElement.dataset.mode || "dark";
+      const needleDeg = Math.round(-72 + (Math.min(100, Math.max(0, cpuPct)) / 100) * 144);
       document.getElementById("hdr-beacon-ico").innerHTML = minIcon("pulse");
       document.getElementById("ico-storage").innerHTML = minIcon("storage");
       document.getElementById("ico-memory").innerHTML = minIcon("memory");
-      document.getElementById("ico-cpu").innerHTML = minIcon("cpu", angle);
-      document.getElementById("ico-net").innerHTML = minIcon("net");
+      document.getElementById("ico-cpu").innerHTML = minIcon("cpu", needleDeg);
+      document.getElementById("ico-net").innerHTML = minIcon("network");
       document.getElementById("ico-devices").innerHTML = minIcon("devices");
       document.getElementById("q-ico-sweep").innerHTML = minIcon("sweep");
       document.getElementById("q-ico-apps").innerHTML = minIcon("apps");
       document.getElementById("q-ico-dns").innerHTML = minIcon("dns");
       document.getElementById("btn-cycle-theme").innerHTML = minIcon("palette");
-      document.getElementById("btn-flip-mode").innerHTML = minIcon(md === "light" ? "moon" : "sun");
-      applyWallpaperBackdrop();
+      const mode = document.documentElement.dataset.mode || "dark";
+      document.getElementById("btn-flip-mode").innerHTML = mode === "light" ? minIcon("moon") : minIcon("sun");
+      applyWallpaperSurfaces();
     }
 
-    /* ==================== SMOOTH CATMULL-ROM / CUBIC BEZIER AREA WAVEFORMS ==================== */
-    function smoothPathFromPoints(pts) {
-      if (!pts.length) return "";
-      if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
-      let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-      for (let i = 0; i < pts.length - 1; i++) {
-        const p0 = pts[Math.max(0, i - 1)];
-        const p1 = pts[i];
-        const p2 = pts[i + 1];
-        const p3 = pts[Math.min(pts.length - 1, i + 2)];
-        const cp1x = p1.x + (p2.x - p0.x) / 6;
-        const cp1y = p1.y + (p2.y - p0.y) / 6;
-        const cp2x = p2.x - (p3.x - p1.x) / 6;
-        const cp2y = p2.y - (p3.y - p1.y) / 6;
-        d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    function applyWallpaperSurfaces() {
+      let bg = "none";
+      if (activeWallpaperMode === "custom" && activeWallpaperUrl) {
+        bg = `url('${activeWallpaperUrl}')`;
+      } else if (SCENIC_WALLPAPERS[activeWallpaperMode]) {
+        bg = SCENIC_WALLPAPERS[activeWallpaperMode];
       }
-      return d;
+      const has = bg !== "none";
+      document.body.classList.toggle("has-wp", has);
+      document.getElementById("wp-control").style.backgroundImage = bg;
+      document.getElementById("wp-flyout").style.backgroundImage = bg;
     }
 
-    function buildAreaSparkSVG(vals, strokeCol, uid, w = 148, h = 32, fixedMax = null) {
-      const maxV = fixedMax || Math.max(2048, ...vals);
-      const pts = vals.map((v, i) => ({
-        x: (i / Math.max(1, vals.length - 1)) * (w - 6) + 2,
-        y: h - 3.5 - Math.min(h - 7, (fixedMax ? (Math.max(0, v) / maxV) : Math.pow(Math.max(0, v) / maxV, 0.45)) * (h - 8))
-      }));
-      const lineD = smoothPathFromPoints(pts);
-      const last = pts[pts.length - 1] || { x: w - 4, y: h - 4 };
-      const areaD = `${lineD} L ${last.x.toFixed(1)} ${h} L ${pts[0].x.toFixed(1)} ${h} Z`;
-      return `
-        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="${uid}" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="${strokeCol}" stop-opacity="0.30"/>
-              <stop offset="100%" stop-color="${strokeCol}" stop-opacity="0.01"/>
-            </linearGradient>
-          </defs>
-          <path d="${areaD}" fill="url(#${uid})"/>
-          <path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="1.75" stroke-linecap="round"/>
-          <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.3" fill="${strokeCol}"/>
-        </svg>`;
+    /* ==================== LIVE 30FPS RETINA OSCILLOSCOPE RENDERER ==================== */
+    function readCssColor(varName, fallback) {
+      const v = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+      return v || fallback;
     }
 
-    function buildDualNetSparkSVG(hist, w = 148, h = 32) {
-      const maxV = Math.max(4096, ...hist.map(x => Math.max(x.down, x.up)));
-      const mapPts = (key) => hist.map((x, i) => ({
-        x: (i / Math.max(1, hist.length - 1)) * (w - 6) + 2,
-        y: h - 3.5 - Math.min(h - 7, Math.pow(Math.max(0, x[key]) / maxV, 0.42) * (h - 8))
-      }));
-      const dPts = mapPts("down");
-      const uPts = mapPts("up");
-      const dLine = smoothPathFromPoints(dPts);
-      const uLine = smoothPathFromPoints(uPts);
-      const dLast = dPts[dPts.length - 1] || { x: w - 4, y: h - 4 };
-      const dArea = `${dLine} L ${dLast.x.toFixed(1)} ${h} L ${dPts[0].x.toFixed(1)} ${h} Z`;
-      return `
-        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="mbNetD" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--accent-2)" stop-opacity="0.26"/>
-              <stop offset="100%" stop-color="var(--accent-2)" stop-opacity="0.0"/>
-            </linearGradient>
-          </defs>
-          <path d="${dArea}" fill="url(#mbNetD)"/>
-          <path d="${uLine}" fill="none" stroke="var(--danger)" stroke-opacity="0.72" stroke-width="1.35" stroke-linecap="round"/>
-          <path d="${dLine}" fill="none" stroke="var(--accent-2)" stroke-width="1.75" stroke-linecap="round"/>
-          <circle cx="${dLast.x.toFixed(1)}" cy="${dLast.y.toFixed(1)}" r="2.2" fill="var(--accent-2)"/>
-        </svg>`;
-    }
-
-    /* ==================== INTERACTIVE ZERO-IDLE-CPU DECK CANVAS ==================== */
-    (function initDeckInteractiveCanvas() {
-      const pane = document.getElementById("control-pane");
-      const cvs = document.getElementById("mb-bg-canvas");
-      if (!pane || !cvs) return;
-      const ctx = cvs.getContext("2d");
-      let tx = -999, ty = -999, cx = -999, cy = -999, active = false, raf = null;
-
-      function draw() {
-        const r = pane.getBoundingClientRect();
-        if (r.width < 10) { raf = null; return; }
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-        if (cvs.width !== Math.round(r.width * dpr) || cvs.height !== Math.round(r.height * dpr)) {
-          cvs.width = Math.round(r.width * dpr);
-          cvs.height = Math.round(r.height * dpr);
+    function hexOrRgbWithAlpha(col, alpha) {
+      if (col.startsWith("#")) {
+        let h = col.slice(1);
+        if (h.length === 3) h = h.split("").map(c => c + c).join("");
+        const n = parseInt(h, 16);
+        if (!Number.isNaN(n)) {
+          return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
         }
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, r.width, r.height);
+      }
+      if (col.startsWith("rgb(")) {
+        return col.replace("rgb(", "rgba(").replace(")", `, ${alpha})`);
+      }
+      return col;
+    }
 
-        if (active) {
-          if (cx < -400) { cx = tx; cy = ty; }
-          cx += (tx - cx) * 0.14;
-          cy += (ty - cy) * 0.14;
+    function prepareRetinaCanvas(cv) {
+      if (!cv) return null;
+      const rect = cv.getBoundingClientRect();
+      if (rect.width < 4 || rect.height < 4) return null;
+      const dpr = Math.min(2, window.devicePixelRatio || 2);
+      const pw = Math.round(rect.width * dpr);
+      const ph = Math.round(rect.height * dpr);
+      if (cv.width !== pw || cv.height !== ph) {
+        cv.width = pw;
+        cv.height = ph;
+      }
+      const ctx = cv.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      return { ctx, w: rect.width, h: rect.height };
+    }
+
+    function drawSplineRibbon(ctx, pts, w, h, strokeCol, fillTopAlpha = 0.24, drawComet = true, lineW = 1.85) {
+      if (pts.length < 2) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const xc = (pts[i].x + pts[i + 1].x) * 0.5;
+        const yc = (pts[i].y + pts[i + 1].y) * 0.5;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
+      }
+      const last = pts[pts.length - 1];
+      ctx.lineTo(last.x, last.y);
+
+      if (fillTopAlpha > 0) {
+        ctx.save();
+        ctx.lineTo(last.x, h);
+        ctx.lineTo(pts[0].x, h);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, 2, 0, h);
+        grad.addColorStop(0, hexOrRgbWithAlpha(strokeCol, fillTopAlpha));
+        grad.addColorStop(1, hexOrRgbWithAlpha(strokeCol, 0.0));
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.restore();
+
+        // Re-trace stroke cleanly
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const xc = (pts[i].x + pts[i + 1].x) * 0.5;
+          const yc = (pts[i].y + pts[i + 1].y) * 0.5;
+          ctx.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
+        }
+        ctx.lineTo(last.x, last.y);
+      }
+
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = lineW;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.stroke();
+
+      if (drawComet) {
+        const pulseR = 3.6 + Math.sin(phaseClock * 3.4) * 1.1;
+        ctx.beginPath();
+        ctx.arc(last.x, last.y, pulseR + 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = hexOrRgbWithAlpha(strokeCol, 0.24);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(last.x, last.y, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = strokeCol;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawHorizonLines(ctx, w, h) {
+      const borderCol = readCssColor("--border", "rgba(128,128,128,0.14)");
+      ctx.save();
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 0.75;
+      ctx.setLineDash([2.5, 3.5]);
+      [0.32, 0.68].forEach(r => {
+        const y = Math.round(h * r) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    function paintAllLiveOscilloscopes() {
+      const accent = readCssColor("--accent", "#2dd4bf");
+      const accent2 = readCssColor("--accent-2", "#38bdf8");
+      const danger = readCssColor("--danger", "#fb7185");
+
+      // 1. Right-Deck Apple Silicon CPU Oscilloscope
+      const cpuPrep = prepareRetinaCanvas(document.getElementById("cv-deck-cpu"));
+      if (cpuPrep) {
+        const { ctx, w, h } = cpuPrep;
+        drawHorizonLines(ctx, w, h);
+        const spanW = w - 5;
+        const pts = liveCpuStream.map((p, i) => {
+          const total = Math.min(100, Math.max(1.5, p.u + p.s));
+          const x = (i / (liveCpuStream.length - 1)) * spanW;
+          const y = h - 4 - (total / 100) * (h - 9);
+          return { x, y };
+        });
+        drawSplineRibbon(ctx, pts, w, h, accent, 0.26, true, 1.85);
+      }
+
+      // 2. Right-Deck Dual-Stream Wi-Fi Waveform
+      const netPrep = prepareRetinaCanvas(document.getElementById("cv-deck-net"));
+      if (netPrep) {
+        const { ctx, w, h } = netPrep;
+        drawHorizonLines(ctx, w, h);
+        let peak = 2048;
+        liveNetStream.forEach(p => { peak = Math.max(peak, p.down, p.up); });
+        const spanW = w - 6;
+        const downPts = liveNetStream.map((p, i) => ({
+          x: (i / (liveNetStream.length - 1)) * spanW,
+          y: h - 4 - (Math.min(peak, p.down) / peak) * (h - 10)
+        }));
+        const upPts = liveNetStream.map((p, i) => ({
+          x: (i / (liveNetStream.length - 1)) * spanW,
+          y: h - 4 - (Math.min(peak, p.up) / peak) * (h - 10)
+        }));
+        drawSplineRibbon(ctx, upPts, w, h, danger, 0.14, true, 1.55);
+        drawSplineRibbon(ctx, downPts, w, h, accent2, 0.24, true, 1.85);
+      }
+
+      // 3. Left Companion Flyout Live Silicon / Network Oscilloscopes (if open)
+      if (activeLens === "cpu") {
+        const flyCpu = prepareRetinaCanvas(document.getElementById("cv-fly-cpu"));
+        if (flyCpu) {
+          const { ctx, w, h } = flyCpu;
+          drawHorizonLines(ctx, w, h);
+          const spanW = w - 6;
+          const totPts = liveCpuStream.map((p, i) => ({
+            x: (i / (liveCpuStream.length - 1)) * spanW,
+            y: h - 5 - (Math.min(100, p.u + p.s) / 100) * (h - 12)
+          }));
+          const sysPts = liveCpuStream.map((p, i) => ({
+            x: (i / (liveCpuStream.length - 1)) * spanW,
+            y: h - 5 - (Math.min(100, p.s) / 100) * (h - 12)
+          }));
+          drawSplineRibbon(ctx, totPts, w, h, accent2, 0.24, true, 2.0);
+          drawSplineRibbon(ctx, sysPts, w, h, danger, 0.16, false, 1.6);
+        }
+      } else if (activeLens === "network") {
+        let peak = 2048;
+        liveNetStream.forEach(p => { peak = Math.max(peak, p.down, p.up); });
+        const flyDown = prepareRetinaCanvas(document.getElementById("cv-fly-down"));
+        if (flyDown) {
+          const { ctx, w, h } = flyDown;
+          const pts = liveNetStream.map((p, i) => ({
+            x: (i / (liveNetStream.length - 1)) * (w - 5),
+            y: h - 4 - (Math.min(peak, p.down) / peak) * (h - 10)
+          }));
+          drawSplineRibbon(ctx, pts, w, h, accent2, 0.24, true, 1.85);
+        }
+        const flyUp = prepareRetinaCanvas(document.getElementById("cv-fly-up"));
+        if (flyUp) {
+          const { ctx, w, h } = flyUp;
+          const pts = liveNetStream.map((p, i) => ({
+            x: (i / (liveNetStream.length - 1)) * (w - 5),
+            y: h - 4 - (Math.min(peak, p.up) / peak) * (h - 10)
+          }));
+          drawSplineRibbon(ctx, pts, w, h, danger, 0.22, true, 1.85);
+        }
+      }
+    }
+
+    function stepOscilloscopes(now) {
+      if (!isPopoverVisible) {
+        oscRafId = 0;
+        return;
+      }
+      if (now - lastOscTick >= 42) { // ~24fps silky instrument scroll with ultra-low GPU/CPU footprint
+        lastOscTick = now;
+        phaseClock += 0.085;
+        smoothCpuUser += (targetCpuUser - smoothCpuUser) * 0.18;
+        smoothCpuSys += (targetCpuSys - smoothCpuSys) * 0.18;
+        smoothNetDown += (targetNetDown - smoothNetDown) * 0.20;
+        smoothNetUp += (targetNetUp - smoothNetUp) * 0.20;
+
+        // Subtle organic micro-breathing around real kernel telemetry so trace stays visibly alive
+        const jitterU = Math.sin(phaseClock * 1.9) * 0.55;
+        const jitterS = Math.cos(phaseClock * 1.5) * 0.25;
+        liveCpuStream.push({
+          u: Math.max(0.4, smoothCpuUser + jitterU),
+          s: Math.max(0.2, smoothCpuSys + jitterS)
+        });
+        if (liveCpuStream.length > STREAM_LEN) liveCpuStream.shift();
+
+        const netWave = 1 + Math.sin(phaseClock * 2.1) * 0.04;
+        liveNetStream.push({
+          down: Math.max(80, smoothNetDown * netWave),
+          up: Math.max(60, smoothNetUp * (2 - netWave))
+        });
+        if (liveNetStream.length > STREAM_LEN) liveNetStream.shift();
+
+        paintAllLiveOscilloscopes();
+      }
+      oscRafId = requestAnimationFrame(stepOscilloscopes);
+    }
+
+    function startOscilloscopes() {
+      isPopoverVisible = true;
+      if (!oscRafId) {
+        lastOscTick = 0;
+        oscRafId = requestAnimationFrame(stepOscilloscopes);
+      }
+    }
+
+    function stopOscilloscopes() {
+      isPopoverVisible = false;
+      if (oscRafId) {
+        cancelAnimationFrame(oscRafId);
+        oscRafId = 0;
+      }
+    }
+
+    /* ==================== INTERACTIVE CURSOR SPOTLIGHT ==================== */
+    (function initInteractiveDeckPhysics() {
+      const pane = document.getElementById("control-pane");
+      const cv = document.getElementById("mb-bg-canvas");
+      const ctx = cv.getContext("2d");
+      let mx = -999, my = -999, tx = -999, ty = -999, raf = 0;
+
+      function resize() {
+        const dpr = Math.min(2, window.devicePixelRatio || 2);
+        cv.width = Math.round(pane.clientWidth * dpr);
+        cv.height = Math.round(pane.clientHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+
+      function tick() {
+        raf = 0;
+        mx += (tx - mx) * 0.22;
+        my += (ty - my) * 0.22;
+        ctx.clearRect(0, 0, pane.clientWidth, pane.clientHeight);
+        if (tx > -100) {
           const rgb = getComputedStyle(document.documentElement).getPropertyValue("--dot-rgb").trim() || "45, 212, 191";
-          const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 175);
-          g.addColorStop(0, `rgba(${rgb}, 0.15)`);
+          const g = ctx.createRadialGradient(mx, my, 0, mx, my, 175);
+          g.addColorStop(0, `rgba(${rgb}, 0.11)`);
           g.addColorStop(1, `rgba(${rgb}, 0)`);
           ctx.fillStyle = g;
-          ctx.fillRect(0, 0, r.width, r.height);
-        }
-
-        if (active && (Math.abs(tx - cx) + Math.abs(ty - cy) > 0.3)) {
-          raf = requestAnimationFrame(draw);
-        } else {
-          raf = null;
+          ctx.fillRect(0, 0, pane.clientWidth, pane.clientHeight);
+          if (Math.hypot(tx - mx, ty - my) > 0.6) raf = requestAnimationFrame(tick);
         }
       }
 
@@ -1677,26 +2032,22 @@
         const r = pane.getBoundingClientRect();
         tx = e.clientX - r.left;
         ty = e.clientY - r.top;
-        active = true;
-        if (!raf) raf = requestAnimationFrame(draw);
-      }, { passive: true });
-
+        if (mx < -100) { mx = tx; my = ty; }
+        if (!raf) raf = requestAnimationFrame(tick);
+      });
       pane.addEventListener("pointerleave", () => {
-        active = false;
-        ctx.clearRect(0, 0, cvs.width, cvs.height);
-      }, { passive: true });
+        tx = -999; ty = -999;
+        ctx.clearRect(0, 0, pane.clientWidth, pane.clientHeight);
+      });
     })();
 
-    // Bind Cursor-Tracking Radial Specular Sheen on Cards
-    function bindCardSpotlights(root = document) {
-      root.querySelectorAll(".w-card").forEach(card => {
-        if (card.__spotBound) return;
-        card.__spotBound = true;
+    function bindCardSpotlights() {
+      document.querySelectorAll(".w-card").forEach(card => {
         card.addEventListener("pointermove", (e) => {
           const r = card.getBoundingClientRect();
-          card.style.setProperty("--mx", `${Math.round(e.clientX - r.left)}px`);
-          card.style.setProperty("--my", `${Math.round(e.clientY - r.top)}px`);
-        }, { passive: true });
+          card.style.setProperty("--mx", `${(e.clientX - r.left).toFixed(1)}px`);
+          card.style.setProperty("--my", `${(e.clientY - r.top).toFixed(1)}px`);
+        });
       });
     }
 
@@ -1704,6 +2055,11 @@
       document.body.classList.remove("play-entrance");
       void document.body.offsetWidth;
       document.body.classList.add("play-entrance");
+      startOscilloscopes();
+    };
+
+    window.__onPopoverHidden = function() {
+      stopOscilloscopes();
     };
 
     window.__setMenuBarTheme = function(theme, mode, wpMode, wpUrl, font) {
@@ -1719,9 +2075,11 @@
       if (wpUrl !== undefined) activeWallpaperUrl = wpUrl || "";
       refreshDeckIcons(latestSnap?.vitals?.cpuPercent ?? 15);
       if (latestSnap) renderMainDeck(latestSnap);
-      if (activeLens) renderFlyoutInspector(false);
+      if (activeLens) renderFlyoutInspector(0);
+      paintAllLiveOscilloscopes();
     };
 
+    /* ==================== SVG RADIAL DONUT & BATTERY RING BUILDERS ==================== */
     function polar(cx, cy, r, deg) {
       const rad = (deg * Math.PI) / 180;
       return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
@@ -1733,11 +2091,11 @@
       return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${span > 180 ? 1 : 0} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
     }
     function buildDonutSVG(segments, usedRatio = 0.55, animateArcs = false) {
-      const cx = 69, cy = 69, r = 54, sw = 13.5;
+      const cx = 71, cy = 71, r = 56, sw = 13;
       const total = Math.max(1, segments.reduce((a, b) => a + (Number(b.bytes) || 0), 0));
-      const sweepTotal = Math.min(342, Math.max(42, Math.round(usedRatio * 360)));
+      const sweepTotal = Math.min(344, Math.max(44, Math.round(usedRatio * 360)));
       const activeSegs = segments.filter(s => (Number(s.bytes) || 0) > 0);
-      const gap = activeSegs.length > 1 ? 3.2 : 0;
+      const gap = activeSegs.length > 1 ? 3.5 : 0;
       const availDeg = Math.max(20, sweepTotal - gap * activeSegs.length);
       let cur = -90;
       const cls = animateArcs ? ' class="donut-arc-anim"' : "";
@@ -1747,7 +2105,25 @@
         cur += deg + gap;
         return `<path${cls} d="${d}" fill="none" stroke="${seg.color}" stroke-width="${sw}" stroke-linecap="round"/>`;
       }).join("");
-      return `<svg viewBox="0 0 138 138"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--track-bg)" stroke-width="${sw}"/>${paths}</svg>`;
+      return `<svg viewBox="0 0 142 142"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--track-bg)" stroke-width="${sw}"/>${paths}</svg>`;
+    }
+
+    function buildBatteryRingSVG(pct) {
+      const p = Math.min(100, Math.max(3, Number(pct) || 0));
+      const col = p <= 20 ? "var(--danger)" : (p <= 45 ? "var(--warn)" : "var(--ok)");
+      const span = (p / 100) * 359;
+      return `<svg viewBox="0 0 44 44">
+        <circle cx="22" cy="22" r="17.5" fill="none" stroke="var(--track-bg)" stroke-width="4.2"/>
+        <path class="donut-arc-anim" d="${arcPath(22, 22, 17.5, -90, -90 + span)}" fill="none" stroke="${col}" stroke-width="4.2" stroke-linecap="round"/>
+      </svg>`;
+    }
+
+    function syncFlyoutGlider(lens) {
+      const idx = Math.max(0, LENS_ORDER.indexOf(lens));
+      const glider = document.getElementById("fly-tab-glider");
+      if (glider) {
+        glider.style.transform = `translateX(calc(${idx * 100}% + ${idx * 0.4}px))`;
+      }
     }
 
     async function setActiveLens(lens) {
@@ -1758,271 +2134,300 @@
       document.querySelectorAll("[data-fly-tab]").forEach(t => t.classList.toggle("active", t.dataset.flyTab === next));
 
       if (!next) {
-        activeLens = null;
-        lastRenderedLens = null;
-        if (!fly.classList.contains("hidden")) {
+        if (activeLens) {
+          activeLens = null;
           fly.classList.add("closing");
-          await new Promise(r => setTimeout(r, 175));
-          fly.classList.remove("closing");
+          setTimeout(() => {
+            if (!activeLens) {
+              fly.classList.remove("closing");
+              fly.classList.add("hidden");
+              callMenu("setExpanded", { expanded: false });
+            }
+          }, 160);
+        } else {
           fly.classList.add("hidden");
+          await callMenu("setExpanded", { expanded: false });
         }
-        await callMenu("setExpanded", { expanded: false });
-      } else {
-        const isSwitching = lastRenderedLens !== next;
-        activeLens = next;
-        await callMenu("setExpanded", { expanded: true });
-        fly.classList.remove("closing", "hidden");
-        renderFlyoutInspector(isSwitching);
-        lastRenderedLens = next;
+        return;
       }
+
+      const nextIdx = Math.max(0, LENS_ORDER.indexOf(next));
+      const dir = activeLens ? (nextIdx >= lastLensIdx ? 1 : -1) : 1;
+      lastLensIdx = nextIdx;
+      const wasClosed = !activeLens;
+      activeLens = next;
+      syncFlyoutGlider(next);
+
+      if (wasClosed) {
+        await callMenu("setExpanded", { expanded: true });
+        fly.classList.remove("closing");
+        fly.classList.remove("hidden");
+      }
+      renderFlyoutInspector(dir);
+      requestAnimationFrame(paintAllLiveOscilloscopes);
     }
+    window.__setMenuBarLens = setActiveLens;
 
-    window.__setMenuBarLens = function(lens) {
-      activeLens = (lens === "none" || !lens) ? null : lens;
-      lastRenderedLens = activeLens;
-      document.querySelectorAll(".w-card[data-lens]").forEach(c => c.classList.toggle("active", c.dataset.lens === activeLens));
-      document.querySelectorAll("[data-fly-tab]").forEach(t => t.classList.toggle("active", t.dataset.flyTab === activeLens));
-      const fly = document.getElementById("flyout-pane");
-      if (!activeLens) fly.classList.add("hidden");
-      else { fly.classList.remove("hidden"); renderFlyoutInspector(false); }
-    };
-
-    function renderProcRows(list, mode, maxRef) {
-      const items = (list || []).slice(0, 5);
-      const topVal = maxRef || Math.max(1, ...items.map(p => mode === "cpu" ? Number(p.cpuPercent || 0) : Number(p.memBytes || 0)));
-      return items.map((pr, idx) => {
-        const raw = mode === "cpu" ? Number(pr.cpuPercent || 0) : Number(pr.memBytes || 0);
-        const pct = Math.min(100, Math.max(6, Math.round((raw / topVal) * 100)));
-        return `
-          <div class="proc-row" style="--fi:${idx + 2}">
-            ${pr.appPath
-              ? `<img class="proc-ico" src="canopy-thumb://icon?path=${encodeURIComponent(pr.appPath)}&size=48" alt=""/>`
-              : `<span class="proc-ico" style="display:inline-flex;align-items:center;justify-content:center;background:var(--track-bg);font-size:10px">⚙</span>`}
-            <div class="proc-main">
-              <span class="proc-name">${esc(pr.name)}</span>
-              <div class="proc-mini-bar"><div class="proc-mini-fill" style="width:${pct}%"></div></div>
-            </div>
-            <span class="proc-val">${esc(mode === "cpu" ? `${raw.toFixed(1)}%` : fmtBytes(raw))}</span>
-            ${pr.isApp ? `<button type="button" class="act-btn" data-quit-pid="${pr.pid}" data-quit-name="${esc(pr.name)}">Quit</button>` : ""}
-          </div>`;
-      }).join("");
-    }
-
-    function renderFlyoutInspector(animateMorph = false) {
-      if (!activeLens || !latestSnap) return;
+    function renderFlyoutInspector(slideDir = 0) {
+      if (!latestSnap || !activeLens) return;
       const v = latestSnap.vitals || {};
       const comp = latestSnap.companion || {};
-      const titleEl = document.getElementById("fly-title");
-      const extraEl = document.getElementById("fly-extra-act");
       const bodyEl = document.getElementById("fly-body");
+      const titleEl = document.getElementById("fly-title");
+      const extraEl = document.getElementById("fly-hdr-extra");
       extraEl.innerHTML = "";
 
-      if (animateMorph) {
-        bodyEl.classList.remove("lens-morph");
+      if (slideDir !== 0) {
+        bodyEl.classList.remove("morph-right", "morph-left");
         void bodyEl.offsetWidth;
-        bodyEl.classList.add("lens-morph");
-      } else {
-        bodyEl.classList.remove("lens-morph");
+        bodyEl.classList.add(slideDir > 0 ? "morph-right" : "morph-left");
       }
 
       if (activeLens === "storage") {
         const disk = comp.primaryDisk || {};
-        const segs = disk.segments || [];
-        const tot = Math.max(1, Number(disk.totalBytes) || 1);
-        const free = Number(disk.freeBytes) || 0;
+        const usedRatio = (disk.totalBytes > 0) ? ((disk.totalBytes - disk.freeBytes) / disk.totalBytes) : 0.55;
         titleEl.textContent = disk.name || "Macintosh HD";
-        extraEl.innerHTML = `<button type="button" class="act-btn" id="fly-open-disk">↗ Studio</button>`;
+        extraEl.innerHTML = `<button type="button" class="act-btn" id="fly-open-sweep">Sweep ↗</button>`;
+        const segs = (disk.segments || []).map((s, idx) => ({
+          ...s,
+          color: ["#2dd4bf", "#38bdf8", "#a855f7", "#f59e0b", "#fb7185"][idx % 5]
+        }));
+
         bodyEl.innerHTML = `
           <div class="donut-split" style="--fi:0">
             <div class="donut-wrap">
-              ${buildDonutSVG(segs, (tot - free) / tot, animateMorph)}
+              ${buildDonutSVG(segs, usedRatio, slideDir !== 0)}
               <div class="donut-center">
-                <div class="donut-big">${esc(fmtBytes(free))}</div>
-                <div class="donut-sub">of ${esc(fmtBytes(tot))} free</div>
+                <span class="donut-big">${esc(String(disk.freeFormatted || "--").replace(/\s*free$/i, ""))}</span>
+                <span class="donut-sub">free of ${esc(disk.totalFormatted || "--")}</span>
               </div>
             </div>
             <div class="legend-list">
-              ${segs.map(s => `
+              ${segs.slice(0, 5).map(s => `
                 <div class="legend-row">
                   <span class="legend-lbl"><span class="legend-dot" style="background:${s.color}"></span>${esc(s.label)}</span>
-                  <span class="legend-val">${esc(s.formatted || fmtBytes(s.bytes))}</span>
+                  <span class="legend-val">${esc(s.formatted)}</span>
                 </div>`).join("")}
             </div>
           </div>
+
           <div class="grid-2" style="--fi:1">
             <div class="box-card">
-              <div class="kicker-lbl">Format &amp; Security</div>
-              <div class="stat-val">${esc(disk.fileSystem || "APFS")} · ${disk.fileVaultEncrypted ? "FileVault On" : "Standard"}</div>
+              <span class="kicker-lbl">macOS Purgeable</span>
+              <strong style="font-size:15px">${esc(disk.purgeableFormatted || "0 B")}</strong>
+              <span class="w-meta">${esc(disk.fileSystem || "APFS")} · Zero Auto-Delete</span>
             </div>
             <div class="box-card">
-              <div class="kicker-lbl">APFS Purgeable</div>
-              <div class="stat-val">${esc(disk.purgeableFormatted || "0 B")}</div>
-            </div>
-          </div>
-          <div class="box-card" style="--fi:2">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <div>
-                <div style="font-size:12px;font-weight:700">macOS Trash Bin</div>
-                <div style="font-size:11px;color:var(--sub);margin-top:1px">${esc(disk.trashReadable ? (disk.trashFormatted || "0 B") : "Protected by Full Disk Access")}</div>
+              <span class="kicker-lbl">User Trash Bin</span>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                <strong style="font-size:15px">${esc(comp.trashFormatted || "0 B")}</strong>
+                ${(comp.trashBytes || 0) > 0 ? `<button type="button" class="act-btn" id="fly-empty-trash">Empty</button>` : ""}
               </div>
-              <button type="button" class="act-btn" id="fly-empty-trash">${disk.trashReadable ? "Empty Trash" : "Grant Access ↗"}</button>
+              <span class="w-meta">${comp.trashItems ?? 0} items in ~/.Trash</span>
             </div>
           </div>
-          <button type="button" class="ftr-btn primary" id="fly-open-sweep" style="--fi:3;text-align:center">Open Deep Sweep Workbench →</button>`;
 
-        document.getElementById("fly-open-disk")?.addEventListener("click", () => callMenu("openApp", { page: "studio", drivePath: "/" }));
+          <div class="box-card" style="--fi:2;flex-direction:row;align-items:center;justify-content:space-between">
+            <div>
+              <div style="font-size:12px;font-weight:720">Interactive Treemap &amp; Sweep Ledger</div>
+              <div class="w-meta">Inspect installers, ~/.cache weights &amp; largest hubs</div>
+            </div>
+            <button type="button" class="act-btn" id="fly-open-spacemap">Space Map ↗</button>
+          </div>`;
+
         document.getElementById("fly-open-sweep")?.addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "purify" }));
+        document.getElementById("fly-open-spacemap")?.addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "spacemap" }));
         document.getElementById("fly-empty-trash")?.addEventListener("click", async () => {
           const r = await callMenu("emptyTrash");
-          showToast(r.message || "Done");
+          showToast(r.message || "Trash emptied");
         });
       }
       else if (activeLens === "memory") {
-        const tot = Math.max(1, Number(v.ramTotalBytes) || 1);
-        const avail = Number(v.ramAvailableBytes) || 0;
-        const segs = [
-          { label: "Active App", bytes: v.ramAppBytes || 0, color: "#38bdf8" },
-          { label: "Wired Kernel", bytes: v.ramWiredBytes || 0, color: "#f59e0b" },
-          { label: "Compressed", bytes: v.ramCompressedBytes || 0, color: "#a855f7" }
-        ];
         titleEl.textContent = "Unified Memory";
-        extraEl.innerHTML = `<button type="button" class="act-btn" id="fly-free-ram">⚡ Purify</button>`;
+        extraEl.innerHTML = `<button type="button" class="act-btn" id="fly-purify-ram">⚡ Purify</button>`;
+        const tot = Math.max(1, Number(v.ramTotalBytes) || 1);
+        const usedRatio = (tot - (Number(v.ramAvailableBytes) || 0)) / tot;
+        const segs = [
+          { label: "Active App", bytes: v.ramAppBytes || 0, formatted: fmtBytes(v.ramAppBytes || 0), color: "#38bdf8" },
+          { label: "Wired Kernel", bytes: v.ramWiredBytes || 0, formatted: fmtBytes(v.ramWiredBytes || 0), color: "#f59e0b" },
+          { label: "Compressed", bytes: v.ramCompressedBytes || 0, formatted: fmtBytes(v.ramCompressedBytes || 0), color: "#a855f7" }
+        ];
+        const procs = (v.topRAMProcesses || v.topProcesses || []).slice(0, 5);
+        const maxRam = Math.max(1, Number(procs[0]?.memBytes || procs[0]?.rssBytes) || 1);
+
         bodyEl.innerHTML = `
           <div class="donut-split" style="--fi:0">
             <div class="donut-wrap">
-              ${buildDonutSVG(segs, (tot - avail) / tot, animateMorph)}
+              ${buildDonutSVG(segs, usedRatio, slideDir !== 0)}
               <div class="donut-center">
-                <div class="donut-big">${esc(fmtBytes(avail))}</div>
-                <div class="donut-sub">of ${esc(fmtBytes(tot))} free</div>
+                <span class="donut-big">${fmtBytes(v.ramAvailableBytes || 0)}</span>
+                <span class="donut-sub">of ${fmtBytes(tot)} free</span>
               </div>
             </div>
             <div class="legend-list">
               ${segs.map(s => `
                 <div class="legend-row">
                   <span class="legend-lbl"><span class="legend-dot" style="background:${s.color}"></span>${esc(s.label)}</span>
-                  <span class="legend-val">${esc(fmtBytes(s.bytes))}</span>
+                  <span class="legend-val">${esc(s.formatted)}</span>
                 </div>`).join("")}
             </div>
           </div>
-          <div class="grid-2" style="--fi:1">
-            <div class="box-card"><div class="kicker-lbl">Memory Pressure</div><div class="stat-val">${v.ramUsedPercent || 0}% · ${esc(v.ramPressure || "Nominal")}</div></div>
-            <div class="box-card"><div class="kicker-lbl">Kernel Swap</div><div class="stat-val">${esc(v.swapFormatted || "0 B")}</div></div>
-          </div>
-          <div class="sec-title" style="--fi:2"><span>Top Memory Consumers</span></div>
-          <div style="display:flex;flex-direction:column;gap:5px">${renderProcRows(v.topRAMProcesses || v.topProcesses, "ram")}</div>`;
 
-        document.getElementById("fly-free-ram")?.addEventListener("click", async () => {
+          <div class="grid-2" style="--fi:1">
+            <div class="box-card">
+              <span class="kicker-lbl">Memory Pressure</span>
+              <strong style="font-size:14.5px">${v.ramUsedPercent || 0}% · ${esc(v.ramPressure || "Nominal")}</strong>
+            </div>
+            <div class="box-card">
+              <span class="kicker-lbl">Kernel Swap</span>
+              <strong style="font-size:14.5px">${esc(v.swapFormatted || "0 B")}</strong>
+            </div>
+          </div>
+
+          <div class="sec-title" style="--fi:2"><span>Top Memory Consumers</span></div>
+          ${procs.map((p, idx) => {
+            const pBytes = Number(p.memBytes ?? p.rssBytes) || 0;
+            const pct = Math.max(8, Math.round((pBytes / maxRam) * 100));
+            const icoSrc = p.iconUrl || (p.appPath ? `canopy-thumb://icon?path=${encodeURIComponent(p.appPath)}` : "");
+            return `
+              <div class="proc-row" style="--fi:${idx + 3}">
+                ${icoSrc ? `<img class="proc-ico" src="${esc(icoSrc)}" alt="" />` : `<span class="proc-ico">⚙</span>`}
+                <div class="proc-main">
+                  <span class="proc-name">${esc(p.name)}</span>
+                  <div class="proc-mini-track"><div class="proc-mini-fill" style="width:${pct}%"></div></div>
+                </div>
+                <span class="proc-val">${esc(p.memFormatted || p.ramFormatted || fmtBytes(pBytes))}</span>
+                ${p.isApp ? `<button type="button" class="act-btn" data-quit-pid="${p.pid}">Quit</button>` : `<span></span>`}
+              </div>`;
+          }).join("")}`;
+
+        document.getElementById("fly-purify-ram")?.addEventListener("click", async () => {
           const r = await callMenu("freeRAM");
-          showToast(r.freedFormatted ? `Freed ${r.freedFormatted} RAM` : "Memory Purified");
+          showToast(r.freedFormatted ? `⚡ Freed ${r.freedFormatted} Unified RAM` : "⚡ Memory Purified");
         });
       }
       else if (activeLens === "cpu") {
         titleEl.textContent = v.chipBrand || "Apple Silicon";
-        extraEl.innerHTML = `<span class="status-pill">${esc(v.coreTopology || "Silicon")}</span>`;
-        const w = 236, h = 112;
-        const totVals = cpuHistory.map(pt => Math.min(100, pt.u + pt.s));
-        const sysVals = cpuHistory.map(pt => Math.min(100, pt.s));
-        const mapY = (arr) => arr.map((val, i) => ({
-          x: (i / Math.max(1, arr.length - 1)) * (w - 8) + 3,
-          y: h - 6 - Math.min(h - 14, (val / 100) * (h - 16))
-        }));
-        const uPts = mapY(totVals);
-        const sPts = mapY(sysVals);
-        const uLine = smoothPathFromPoints(uPts);
-        const sLine = smoothPathFromPoints(sPts);
-        const uLast = uPts[uPts.length - 1] || { x: w - 5, y: h - 6 };
-        const uArea = `${uLine} L ${uLast.x.toFixed(1)} ${h} L ${uPts[0].x.toFixed(1)} ${h} Z`;
+        extraEl.innerHTML = `<span class="status-pill">${esc(v.coreTopology || "")}</span>`;
+        const procs = (v.topCPUProcesses || v.topProcesses || []).slice(0, 5);
+        const maxCpu = Math.max(10, Number(procs[0]?.cpuPercent) || 10);
+        const idleVal = v.cpuAvailExact ?? Math.max(0, 100 - (Number(v.cpuUserExact || 0) + Number(v.cpuSysExact || 0))).toFixed(1);
 
         bodyEl.innerHTML = `
-          <div style="display:grid;grid-template-columns:1fr 92px;gap:9px;align-items:stretch;--fi:0">
-            <div class="cpu-osc">
-              <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="oscU" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="var(--accent-2)" stop-opacity="0.32"/>
-                    <stop offset="100%" stop-color="var(--accent-2)" stop-opacity="0.01"/>
-                  </linearGradient>
-                </defs>
-                <path d="${uArea}" fill="url(#oscU)"/>
-                <path d="${sLine}" fill="none" stroke="var(--danger)" stroke-width="1.6" stroke-linecap="round"/>
-                <path d="${uLine}" fill="none" stroke="var(--accent-2)" stroke-width="2" stroke-linecap="round"/>
-                <circle cx="${uLast.x.toFixed(1)}" cy="${uLast.y.toFixed(1)}" r="2.8" fill="var(--accent-2)"/>
-              </svg>
+          <div style="display:grid;grid-template-columns:1.45fr 1fr;gap:8.5px" style="--fi:0">
+            <div class="box-card" style="justify-content:flex-end;padding:8px 10px;height:112px">
+              <canvas class="osc-canvas" id="cv-fly-cpu"></canvas>
             </div>
-            <div class="box-card" style="justify-content:space-between;padding:8px 10px">
-              <div><div class="stat-val">${Number(v.cpuAvailExact ?? 85).toFixed(1)}%</div><div class="kicker-lbl">Idle</div></div>
-              <div style="color:var(--accent-2)"><div class="stat-val" style="color:inherit">${Number(v.cpuUserExact ?? 9).toFixed(1)}%</div><div class="kicker-lbl">User</div></div>
-              <div style="color:var(--danger)"><div class="stat-val" style="color:inherit">${Number(v.cpuSysExact ?? 5).toFixed(1)}%</div><div class="kicker-lbl">System</div></div>
+            <div class="box-card" style="justify-content:space-between">
+              <div><div style="font-size:13.5px;font-weight:760">${idleVal}%</div><div class="kicker-lbl">Idle</div></div>
+              <div><div style="font-size:13.5px;font-weight:760;color:var(--accent-2)">${v.cpuUserExact ?? 0}%</div><div class="kicker-lbl">User</div></div>
+              <div><div style="font-size:13.5px;font-weight:760;color:var(--danger)">${v.cpuSysExact ?? 0}%</div><div class="kicker-lbl">System</div></div>
             </div>
           </div>
+
           <div class="grid-2" style="--fi:1">
-            <div class="box-card"><div class="kicker-lbl">Load Avg (1m · 5m · 15m)</div><div class="stat-val">${esc(v.loadAvgFormatted || "—")}</div></div>
-            <div class="box-card"><div class="kicker-lbl">Thermal &amp; Uptime</div><div class="stat-val">${esc((v.thermalLabel || "Nominal").split("·")[0].trim())} · ${esc(v.uptimeFormatted || "—")}</div></div>
+            <div class="box-card">
+              <span class="kicker-lbl">Load Avg (1m · 5m · 15m)</span>
+              <strong style="font-size:13px;font-variant-numeric:tabular-nums">${esc(v.loadAvgFormatted || "--")}</strong>
+            </div>
+            <div class="box-card">
+              <span class="kicker-lbl">Thermal &amp; Uptime</span>
+              <strong style="font-size:13px">${esc((v.thermalLabel || "Nominal").split("·")[0].trim())} · ${esc(v.uptimeFormatted || "--")}</strong>
+            </div>
           </div>
+
           <div class="sec-title" style="--fi:2"><span>Top Silicon Consumers</span></div>
-          <div style="display:flex;flex-direction:column;gap:5px">${renderProcRows(v.topCPUProcesses || v.topProcesses, "cpu", 100)}</div>`;
+          ${procs.map((p, idx) => {
+            const pct = Math.max(6, Math.round(((Number(p.cpuPercent) || 0) / maxCpu) * 100));
+            const icoSrc = p.iconUrl || (p.appPath ? `canopy-thumb://icon?path=${encodeURIComponent(p.appPath)}` : "");
+            return `
+              <div class="proc-row" style="--fi:${idx + 3}">
+                ${icoSrc ? `<img class="proc-ico" src="${esc(icoSrc)}" alt="" />` : `<span class="proc-ico">⚙</span>`}
+                <div class="proc-main">
+                  <span class="proc-name">${esc(p.name)}</span>
+                  <div class="proc-mini-track"><div class="proc-mini-fill" style="width:${pct}%"></div></div>
+                </div>
+                <span class="proc-val">${Number(p.cpuPercent || 0).toFixed(1)}%</span>
+                ${p.isApp ? `<button type="button" class="act-btn" data-quit-pid="${p.pid}">Quit</button>` : `<span></span>`}
+              </div>`;
+          }).join("")}`;
       }
       else if (activeLens === "network") {
         const net = comp.networkInfo || {};
-        const sp = speedTestState.result;
         titleEl.textContent = "Network & Speed";
-        extraEl.innerHTML = net.ipAddress ? `<span class="status-pill">${esc(net.ipAddress)}</span>` : "";
+        if (net.localIP) extraEl.innerHTML = `<span class="status-pill">${esc(net.localIP)}</span>`;
+
+        const res = speedTestState.result;
+        const mbps = res && res.ok ? Number(res.downloadMbps) || 0 : 0;
+        const speedSweep = speedTestState.running ? 230 : (mbps > 0 ? Math.min(345, Math.max(36, (mbps / 500) * 345)) : 80);
+
         bodyEl.innerHTML = `
           <div class="box-card" style="--fi:0">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <strong style="font-size:13px">${esc(net.title || "Wi-Fi")}</strong>
-              <span class="kicker-lbl">${esc(net.interface || "en0")}</span>
+              <strong style="font-size:13.5px">${esc(net.title || "Wi-Fi")}</strong>
+              <span class="kicker-lbl">${esc(net.interfaceName || "en0")}</span>
             </div>
-            <div style="font-size:11.5px;color:var(--sub)">Security: <strong style="color:var(--text)">${esc(net.security || "WPA3 Personal")}</strong> (${esc(net.rating || "Strong")})</div>
+            <div class="w-meta">Security: <strong style="color:var(--text)">${esc(net.security || "WPA3 Personal")}</strong> (${esc(net.securityRating || "Strong")})</div>
           </div>
+
           <div class="grid-2" style="--fi:1">
             <div class="box-card">
-              <div style="display:flex;justify-content:space-between;font-size:11.5px"><strong class="rate-down">↓ Down</strong><strong>${esc(v.netDownFormatted || "0 B/s")}</strong></div>
+              <div style="display:flex;justify-content:space-between;align-items:baseline">
+                <span style="font-size:11.5px;font-weight:720;color:var(--accent-2)">↓ Down</span>
+                <strong style="font-size:12.5px;font-variant-numeric:tabular-nums">${esc(v.netDownFormatted || "0 B/s")}</strong>
+              </div>
               <div class="w-meta">Session: ${esc(v.netTotalInFormatted || "0 B")}</div>
-              <div class="mini-spark">${buildAreaSparkSVG(netHistory.map(x => x.down), "var(--accent-2)", "flyNetD", 145, 34)}</div>
+              <div style="height:36px"><canvas class="osc-canvas" id="cv-fly-down"></canvas></div>
             </div>
             <div class="box-card">
-              <div style="display:flex;justify-content:space-between;font-size:11.5px"><strong class="rate-up">↑ Up</strong><strong>${esc(v.netUpFormatted || "0 B/s")}</strong></div>
+              <div style="display:flex;justify-content:space-between;align-items:baseline">
+                <span style="font-size:11.5px;font-weight:720;color:var(--danger)">↑ Up</span>
+                <strong style="font-size:12.5px;font-variant-numeric:tabular-nums">${esc(v.netUpFormatted || "0 B/s")}</strong>
+              </div>
               <div class="w-meta">Session: ${esc(v.netTotalOutFormatted || "0 B")}</div>
-              <div class="mini-spark">${buildAreaSparkSVG(netHistory.map(x => x.up), "var(--danger)", "flyNetU", 145, 34)}</div>
+              <div style="height:36px"><canvas class="osc-canvas" id="cv-fly-up"></canvas></div>
             </div>
           </div>
-          <div class="box-card" style="flex-direction:row;align-items:center;gap:14px;padding:12px;--fi:2">
-            <button type="button" class="speed-gauge-btn" id="btn-fly-speed">
-              <svg viewBox="0 0 92 92">
-                <circle cx="46" cy="46" r="40" fill="var(--card-hi)" stroke="var(--track-bg)" stroke-width="5"/>
-                <circle cx="46" cy="46" r="40" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"
-                  stroke-dasharray="${speedTestState.running ? "70 190" : (sp && sp.ok ? "215 260" : "180 260")}"
-                  class="${speedTestState.running ? "speed-spinning" : ""}" transform="rotate(-90 46 46)"/>
+
+          <div class="box-card" style="--fi:2;flex-direction:row;align-items:center;gap:14px;padding:12px 14px">
+            <button type="button" class="speed-ring-btn" id="fly-btn-speed">
+              <svg viewBox="0 0 96 96">
+                <circle cx="48" cy="48" r="41" fill="none" stroke="var(--track-bg)" stroke-width="5.5"/>
+                <path d="${arcPath(48, 48, 41, -90, -90 + speedSweep)}" fill="none" stroke="var(--accent)" stroke-width="5.5" stroke-linecap="round"/>
               </svg>
               ${speedTestState.running
-                ? `<span style="position:relative;font-size:11px;font-weight:740">Testing…</span>`
-                : (sp && sp.ok
-                    ? `<span style="position:relative;font-size:17px;font-weight:780">${sp.downloadMbps}</span><span style="position:relative;font-size:9.5px;color:var(--sub)">Mbps</span>`
-                    : `<span style="position:relative;font-size:11.5px;font-weight:740">Test Speed</span>`)}
+                ? `<span>Testing…</span>`
+                : (res && res.ok
+                  ? `<span style="font-size:15px;font-weight:800">${res.downloadMbps}</span><span style="font-size:9.5px;color:var(--sub)">Mbps · ${res.latencyMs}ms</span>`
+                  : `<span>Test Speed</span>`)}
             </button>
-            <div style="flex:1">
-              <div style="font-size:13px;font-weight:740">${sp && sp.ok ? `Ping: ${sp.latencyMs} ms` : "Live HTTPS Throughput"}</div>
-              <div style="font-size:11.2px;color:var(--sub);margin-top:3px;line-height:1.38">${sp ? esc(sp.grade) : "Measures real encrypted download throughput & round-trip latency."}</div>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:13px;font-weight:740;margin-bottom:3px">${res && res.ok ? `Verified ${res.downloadMbps} Mbps` : "Live HTTPS Throughput"}</div>
+              <div class="w-meta" style="white-space:normal;line-height:1.38">Measures real encrypted download throughput &amp; round-trip latency.</div>
             </div>
           </div>`;
-        document.getElementById("btn-fly-speed")?.addEventListener("click", runMenuSpeedTest);
+
+        document.getElementById("fly-btn-speed")?.addEventListener("click", runMenuSpeedTest);
       }
       else if (activeLens === "devices") {
+        titleEl.textContent = "Volumes & Devices";
         const acc = comp.accessories || [];
         const ext = latestSnap.externalDrives || [];
         const clouds = latestSnap.cloudVaults || [];
-        titleEl.textContent = "Volumes & Devices";
+
         bodyEl.innerHTML = `
           ${acc.length > 0 ? `<div class="grid-2" style="--fi:0">${acc.map(a => `
-            <div class="box-card">
-              <div style="display:flex;justify-content:space-between;align-items:center">
-                <span class="kicker-lbl">${esc(a.transport || "Bluetooth")}</span>
-                <strong style="font-size:14.5px;color:var(--ok)">${a.batteryPercent}%</strong>
+            <div class="bt-ring-card">
+              <div class="bt-ring-svg">
+                ${buildBatteryRingSVG(a.batteryPercent)}
+                <span class="bt-ring-pct">${a.batteryPercent}%</span>
               </div>
-              <div style="font-size:11.8px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.name)}</div>
-              <div class="bar-track"><div class="bar-fill" style="width:${a.batteryPercent}%"></div></div>
+              <div style="min-width:0;flex:1">
+                <div style="font-size:11.6px;font-weight:720;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.name)}</div>
+                <div class="kicker-lbl" style="margin-top:2px">${esc(a.transport || "Bluetooth")}</div>
+              </div>
             </div>`).join("")}</div>` : ""}
+
           <div class="sec-title" style="--fi:1">
             <span>External Drives (${ext.length})</span>
             ${ext.length > 0 ? `<button type="button" class="act-btn" id="fly-eject-all">Eject All</button>` : ""}
@@ -2039,10 +2444,11 @@
               <div class="bar-track"><div class="bar-fill" style="width:${d.usedPercent || 18}%"></div></div>
               <div class="w-meta">${esc(String(d.freeFormatted || "").replace(/\s*free$/i, ""))} free of ${esc(d.totalFormatted || "")}</div>
             </div>`).join("") || `<div class="w-meta">No removable drives currently mounted.</div>`}
+
           ${clouds.length > 0 ? `
             <div class="sec-title" style="--fi:5"><span>Cloud Vaults (${clouds.length} · 0 B Auto-Pull)</span></div>
             ${clouds.map(c => `
-              <div class="proc-row" style="cursor:pointer" data-open-drive="${esc(c.path)}">
+              <div class="proc-row" style="cursor:pointer;grid-template-columns:1fr auto" data-open-drive="${esc(c.path)}">
                 <span class="proc-name">${esc(c.name)}</span>
                 <span class="act-btn">↗ Studio</span>
               </div>`).join("")}` : ""}`;
@@ -2068,11 +2474,11 @@
     async function runMenuSpeedTest() {
       if (speedTestState.running) return;
       speedTestState.running = true;
-      if (activeLens === "network") renderFlyoutInspector(false);
+      if (activeLens === "network") renderFlyoutInspector(0);
       const res = await callMenu("speedTest");
       speedTestState.running = false;
       speedTestState.result = res;
-      if (activeLens === "network") renderFlyoutInspector(false);
+      if (activeLens === "network") renderFlyoutInspector(0);
     }
 
     function renderMainDeck(snap) {
@@ -2091,21 +2497,22 @@
       const upTxt = v.uptimeFormatted ? ` · Up ${v.uptimeFormatted}` : "";
       document.getElementById("dk-mac-model").textContent = `${v.chipBrand || "Apple Silicon"} · ${v.coreTopology || ""}${upTxt}`;
 
-      // 1. Storage Card + Live Capacity Bar
+      // 1. Storage Card
       const dTot = Math.max(1, Number(disk.totalBytes) || 1);
       const dFree = Number(disk.freeBytes) || 0;
       const dPurge = Number(disk.purgeableBytes) || 0;
       const usedPct = Math.min(96, Math.max(4, Math.round(((dTot - dFree) / dTot) * 100)));
       const purgePct = Math.min(20, Math.round((dPurge / dTot) * 100));
       document.getElementById("dk-disk-name").textContent = disk.name || "Macintosh HD";
-      document.getElementById("dk-disk-avail").textContent = disk.freeFormatted || fmtBytes(dFree);
+      document.getElementById("dk-disk-pct").textContent = `${usedPct}%`;
+      document.getElementById("dk-disk-avail").textContent = String(disk.freeFormatted || fmtBytes(dFree)).replace(/\s*free$/i, "");
       document.getElementById("dk-disk-bar").style.width = `${Math.max(4, usedPct - purgePct)}%`;
       document.getElementById("dk-disk-purge-bar").style.width = `${purgePct}%`;
       document.getElementById("dk-disk-purge").textContent = dPurge > 0
-        ? `${usedPct}% used · ${disk.purgeableFormatted} purgeable`
-        : `${usedPct}% of ${disk.totalFormatted || fmtBytes(dTot)} · ${disk.fileSystem || "APFS"}`;
+        ? `${disk.purgeableFormatted} purgeable`
+        : `${disk.fileSystem || "APFS"} · ${disk.totalFormatted || fmtBytes(dTot)}`;
 
-      // 2. Unified Memory Card + 3-Segment Mach VM Bar
+      // 2. Unified Memory Card
       const rTot = Math.max(1, Number(v.ramTotalBytes) || 1);
       const rAvail = Number(v.ramAvailableBytes) || 0;
       const wApp = Math.max(6, Math.round(((Number(v.ramAppBytes) || 0) / rTot) * 100));
@@ -2113,29 +2520,22 @@
       const wCmp = Math.max(3, Math.round(((Number(v.ramCompressedBytes) || 0) / rTot) * 100));
       document.getElementById("dk-ram-pct").textContent = `${ram}%`;
       document.getElementById("dk-ram-avail").textContent = `${fmtBytes(rAvail)} free`;
+      document.getElementById("dk-ram-pressure").textContent = v.ramPressure || "Nominal";
       document.getElementById("dk-ram-b1").style.width = `${wApp}%`;
       document.getElementById("dk-ram-b2").style.width = `${wWir}%`;
       document.getElementById("dk-ram-b3").style.width = `${wCmp}%`;
-      document.getElementById("dk-ram-swap").textContent = `${v.ramPressure || "Nominal"} · Swap ${v.swapFormatted || "0 B"}`;
+      document.getElementById("dk-ram-swap").textContent = `Swap ${v.swapFormatted || "0 B"}`;
 
-      // 3. Silicon CPU Card + Live Smooth Spline Area Waveform
+      // 3. Apple Silicon CPU Card
       document.getElementById("dk-cpu-pct").textContent = `${cpu}%`;
       document.getElementById("dk-cpu-load").textContent = `Avg ${v.loadAvg1m ?? "--"}`;
-      document.getElementById("dk-cpu-thermal").textContent = (v.thermalLabel || "Nominal").split("·")[0].trim();
-      document.getElementById("dk-cpu-spark").innerHTML = buildAreaSparkSVG(
-        cpuHistory.map(p => Math.min(100, p.u + p.s)),
-        "var(--accent)",
-        "dkCpuGrad",
-        148,
-        32,
-        100
-      );
+      document.getElementById("dk-cpu-thermal").textContent = (v.thermalLabel || "Cool").split("·")[0].trim();
 
-      // 4. Wi-Fi / Network Card + Live Dual-Channel Area Waveform
-      document.getElementById("dk-net-title").textContent = net.title || "Wi-Fi";
+      // 4. Wi-Fi / Network Card
+      const rawNetTitle = (net.title || "Wi-Fi").split("·")[0].trim() || "Wi-Fi";
+      document.getElementById("dk-net-title").textContent = rawNetTitle;
       document.getElementById("dk-net-up").textContent = v.netUpFormatted || "0 B/s";
       document.getElementById("dk-net-down").textContent = v.netDownFormatted || "0 B/s";
-      document.getElementById("dk-net-spark").innerHTML = buildDualNetSparkSVG(netHistory, 148, 32);
 
       // 5. Full-Width Connected Volumes, Cloud & Bluetooth Card
       const ext = snap.externalDrives || [];
@@ -2162,7 +2562,7 @@
       } else {
         const cleanDiskFree = String(disk.freeFormatted || "--").replace(/\s*free$/i, "");
         mini.innerHTML = `
-          <div class="vol-row" style="grid-template-columns:16px 1fr auto">
+          <div class="vol-row" style="grid-template-columns:15px 1fr auto">
             <span class="vol-ico">${minIcon("storage")}</span>
             <span class="vol-name">${esc(disk.name || "Macintosh HD")} (Internal APFS)</span>
             <span class="vol-free">${esc(cleanDiskFree)} free</span>
@@ -2185,7 +2585,7 @@
       if (extraDrives > 0) rightSummary.push(`+${extraDrives} drive`);
       if (clouds.length > 0) rightSummary.push(`${clouds.length} cloud`);
       if (acc.length > 1) rightSummary.push(`+${acc.length - 1} BT`);
-      ftr.innerHTML = `${btHTML}<span style="font-weight:620;white-space:nowrap">${esc(rightSummary.join(" · ") || "Inspect all →")}</span>`;
+      ftr.innerHTML = `${btHTML}<span style="font-weight:630;white-space:nowrap">${esc(rightSummary.join(" · ") || "Inspect all →")}</span>`;
     }
 
     window.__onMenuBarSnapshot = function(snap) {
@@ -2203,17 +2603,19 @@
 
       const v = snap.vitals || {};
       const cpu = Number(v.cpuPercent) || 0;
-      cpuHistory.push({ u: Number(v.cpuUserExact) || cpu * 0.65, s: Number(v.cpuSysExact) || cpu * 0.35 });
-      if (cpuHistory.length > 28) cpuHistory.shift();
-      netHistory.push({ down: Math.max(64, Number(v.netDownBps) || 0), up: Math.max(64, Number(v.netUpBps) || 0) });
-      if (netHistory.length > 24) netHistory.shift();
+      targetCpuUser = Number(v.cpuUserExact) || cpu * 0.65;
+      targetCpuSys = Number(v.cpuSysExact) || cpu * 0.35;
+      targetNetDown = Math.max(120, Number(v.netDownBps) || 0);
+      targetNetUp = Math.max(90, Number(v.netUpBps) || 0);
 
       renderMainDeck(snap);
-      if (activeLens) renderFlyoutInspector(false);
+      if (activeLens) renderFlyoutInspector(0);
+      paintAllLiveOscilloscopes();
     };
 
     // Interactive Bindings
     bindCardSpotlights();
+    startOscilloscopes();
 
     document.querySelectorAll(".w-card[data-lens]").forEach(c => c.addEventListener("click", (ev) => {
       if (ev.target.closest("button")) return;
@@ -2224,7 +2626,7 @@
     }));
     document.getElementById("btn-close-flyout").addEventListener("click", () => setActiveLens(null));
 
-    // Inline Theme Cycler, Font Mix-and-Match Cycler & Light/Dark Polarity Flipper (Syncs Live Back to Main Canopy Window!)
+    // Inline Machined Capsule Controls: Theme Cycler · Font Mix-and-Match · Polarity Flipper
     document.getElementById("btn-cycle-theme").addEventListener("click", () => {
       const cur = document.documentElement.dataset.theme || "aurora";
       const next = THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length];
@@ -2279,8 +2681,10 @@
     document.getElementById("btn-open-atelier").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "atelier" }));
     document.getElementById("btn-open-atelier").addEventListener("contextmenu", (e) => { e.preventDefault(); callMenu("quit"); });
 
-    refreshDeckIcons(15);
-    callMenu("snapshot").then(window.__onMenuBarSnapshot);
+    refreshDeckIcons(12);
+    callMenu("snapshot").then(snap => {
+      if (snap && snap.vitals) window.__onMenuBarSnapshot(snap);
+    });
   </script>
 </body>
 </html>
