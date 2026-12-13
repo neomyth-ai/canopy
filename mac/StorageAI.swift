@@ -445,6 +445,41 @@ enum StorageAI {
         var volTopFolders: [String: [String: FolderAcc]] = [:]
         var volTopFiles: [String: [[String: Any]]] = [:]
 
+        // Fast precomputed 12-month timeline buckets + 7x4 weekday/time heatmap + 5 file-age freshness buckets + per-media top files
+        let cal = Calendar.current
+        let monthShortFmt = DateFormatter()
+        monthShortFmt.dateFormat = "MMM"
+        let monthFullFmt = DateFormatter()
+        monthFullFmt.dateFormat = "MMM yyyy"
+        let curMonthStart = cal.date(from: cal.dateComponents([.year, .month], from: Date())) ?? Date()
+        var monthWindows: [(start: Double, short: String, full: String)] = []
+        for offset in stride(from: -11, through: 0, by: 1) {
+            if let d = cal.date(byAdding: .month, value: offset, to: curMonthStart) {
+                monthWindows.append((d.timeIntervalSince1970, monthShortFmt.string(from: d), monthFullFmt.string(from: d)))
+            }
+        }
+        var globalMonthBytes = Array(repeating: Int64(0), count: monthWindows.count)
+        var globalMonthCounts = Array(repeating: 0, count: monthWindows.count)
+        var volMonthBytes: [String: [Int64]] = [:]
+
+        let tzOffsetSec = Double(TimeZone.current.secondsFromGMT())
+        // 7 weekdays (0=Mon..6=Sun) x 4 dayparts (0=00-06, 1=06-12, 2=12-18, 3=18-24)
+        var globalHeatmap = Array(repeating: Array(repeating: 0, count: 4), count: 7)
+        var volHeatmap: [String: [[Int]]] = [:]
+
+        let ageSpecs: [(id: String, short: String, label: String, color: String)] = [
+            ("fresh", "<7d", "Fresh (Last 7 Days)", "#b8ff3b"),
+            ("active", "30d", "Active (7–30 Days)", "#22d3ee"),
+            ("warm", "90d", "Recent (1–3 Months)", "#a855f7"),
+            ("aging", "1yr", "Aging (3–12 Months)", "#fbbf24"),
+            ("cold", "1yr+", "Dormant (1+ Year)", "#fb7185")
+        ]
+        var ageBytes = Array(repeating: Int64(0), count: ageSpecs.count)
+        var ageCounts = Array(repeating: 0, count: ageSpecs.count)
+        var ageItems: [[[String: Any]]] = Array(repeating: [], count: ageSpecs.count)
+        var volAgeBytes: [String: [Int64]] = [:]
+        var mediaTopFiles: [String: [[String: Any]]] = [:]
+
         let uuidToDriveRef = Dictionary(uniqueKeysWithValues: driveRefs.map { ($0.volumeUUID, $0) })
 
         withDedicatedReadDB(dbPath: indexDB.dbPath) { db in
@@ -503,13 +538,14 @@ enum StorageAI {
                     acc.kindBytes[bucket, default: 0] += sz
                     volTopFolders[vUUID]?[rolled.folderPath] = acc
 
-                    if (volTopFiles[vUUID]?.count ?? 0) < 20 {
-                        let dRef = uuidToDriveRef[vUUID]
-                        let ageDays = max(0, Int((now - mt) / 86_400))
-                        let stateNote = mountInfo.isCloud
-                            ? (cState == "cloud_stub" ? "Online-only in cloud (0 B on Mac)" : "Cached locally on Mac SSD")
-                            : "Stored on disk"
-                        volTopFiles[vUUID, default: []].append([
+                    let dRef = uuidToDriveRef[vUUID]
+                    let ageDays = mt > 0 ? max(0, Int((now - mt) / 86_400)) : 0
+                    let stateNote = mountInfo.isCloud
+                        ? (cState == "cloud_stub" ? "Online-only in cloud (0 B on Mac)" : "Cached locally on Mac SSD")
+                        : "Stored on disk"
+
+                    func makeFileDict() -> [String: Any] {
+                        return [
                             "path": path,
                             "name": name,
                             "parentPath": pp,
@@ -521,8 +557,59 @@ enum StorageAI {
                             "driveName": dRef?.name ?? "Drive",
                             "driveKind": dRef?.kind ?? "internal",
                             "driveIcon": dRef?.icon ?? "drive",
-                            "reason": "\(stateNote) · Modified \(ageDays == 0 ? "today" : "\(ageDays)d ago")"
-                        ])
+                            "reason": "\(stateNote) · \(ageDays == 0 ? "Today" : "\(ageDays)d ago")"
+                        ]
+                    }
+
+                    if (volTopFiles[vUUID]?.count ?? 0) < 20 {
+                        volTopFiles[vUUID, default: []].append(makeFileDict())
+                    }
+                    if (mediaTopFiles[bucket]?.count ?? 0) < 28 {
+                        mediaTopFiles[bucket, default: []].append(makeFileDict())
+                    }
+
+                    // Time-series, Heatmap & Age Freshness (pure O(1) arithmetic, zero Foundation allocations)
+                    let ageIdx: Int
+                    if ageDays <= 7 { ageIdx = 0 }
+                    else if ageDays <= 30 { ageIdx = 1 }
+                    else if ageDays <= 90 { ageIdx = 2 }
+                    else if ageDays <= 365 { ageIdx = 3 }
+                    else { ageIdx = 4 }
+
+                    ageBytes[ageIdx] += sz
+                    ageCounts[ageIdx] += 1
+                    if volAgeBytes[vUUID] == nil { volAgeBytes[vUUID] = Array(repeating: Int64(0), count: ageSpecs.count) }
+                    volAgeBytes[vUUID]?[ageIdx] += sz
+                    if ageItems[ageIdx].count < 24 {
+                        ageItems[ageIdx].append(makeFileDict())
+                    }
+
+                    if mt > 946_684_800 {
+                        // 12-month window match
+                        if let firstStart = monthWindows.first?.start, mt >= firstStart {
+                            for mIdx in stride(from: monthWindows.count - 1, through: 0, by: -1) {
+                                if mt >= monthWindows[mIdx].start {
+                                    globalMonthBytes[mIdx] += sz
+                                    globalMonthCounts[mIdx] += 1
+                                    if volMonthBytes[vUUID] == nil {
+                                        volMonthBytes[vUUID] = Array(repeating: Int64(0), count: monthWindows.count)
+                                    }
+                                    volMonthBytes[vUUID]?[mIdx] += sz
+                                    break
+                                }
+                            }
+                        }
+                        // 7x4 weekday/daypart activity matrix
+                        let localSec = Int64(mt + tzOffsetSec)
+                        if localSec > 0 {
+                            let dayIdx = Int(((localSec / 86_400) + 3) % 7) // 0=Mon..6=Sun
+                            let slotIdx = min(3, max(0, Int((localSec % 86_400) / 21_600)))
+                            globalHeatmap[dayIdx][slotIdx] += 1
+                            if volHeatmap[vUUID] == nil {
+                                volHeatmap[vUUID] = Array(repeating: Array(repeating: 0, count: 4), count: 7)
+                            }
+                            volHeatmap[vUUID]?[dayIdx][slotIdx] += 1
+                        }
                     }
                 }
             }
@@ -585,6 +672,29 @@ enum StorageAI {
                     appFileRows.sort { (($0["size"] as? Int64) ?? 0) > (($1["size"] as? Int64) ?? 0) }
                 }
                 volTopFiles[sysUUID] = Array(appFileRows.prefix(20))
+                var combinedAppsMedia = sysApps.prefix(24).map { app -> [String: Any] in
+                    let lastSeen = app.lastUsed > 0 ? app.lastUsed : app.mtime
+                    let ageDays = lastSeen > 0 ? max(0, Int((now - lastSeen) / 86_400)) : 0
+                    return [
+                        "path": app.path,
+                        "name": app.bundleName,
+                        "parentPath": "/Applications",
+                        "size": app.size,
+                        "mtime": lastSeen,
+                        "kind": "apps",
+                        "cloudState": "local",
+                        "driveId": sysSpec.id,
+                        "driveName": sysSpec.name,
+                        "driveKind": sysSpec.kind,
+                        "driveIcon": sysSpec.icon,
+                        "reason": app.lastUsed > 0 ? (ageDays == 0 ? "Opened today" : "Opened \(ageDays)d ago") : "Installed App"
+                    ]
+                }
+                if let prevApps = mediaTopFiles["apps"] {
+                    combinedAppsMedia.append(contentsOf: prevApps)
+                    combinedAppsMedia.sort { (($0["size"] as? Int64) ?? 0) > (($1["size"] as? Int64) ?? 0) }
+                }
+                mediaTopFiles["apps"] = Array(combinedAppsMedia.prefix(28))
             }
         }
 
@@ -753,7 +863,10 @@ enum StorageAI {
                 "plainTip": plainTip,
                 "breakdown": breakdown,
                 "topFolders": topFoldersList,
-                "topFiles": volTopFiles[spec.volumeUUID] ?? []
+                "topFiles": volTopFiles[spec.volumeUUID] ?? [],
+                "monthlyBytes": volMonthBytes[spec.volumeUUID] ?? Array(repeating: Int64(0), count: monthWindows.count),
+                "heatmap": volHeatmap[spec.volumeUUID] ?? Array(repeating: Array(repeating: 0, count: 4), count: 7),
+                "ageBytes": volAgeBytes[spec.volumeUUID] ?? Array(repeating: Int64(0), count: ageSpecs.count)
             ])
         }
 
@@ -1349,6 +1462,36 @@ enum StorageAI {
             ? "Across \(onlineDriveCount) connected drives & cloud accounts (\(usedPctOverall)% physical disk used), Canopy Studio found \(formatByteCount(totalReclaimable)) you can safely reclaim."
             : "Across \(onlineDriveCount) connected drives & cloud accounts (\(formatByteCount(totalPhysicalFree)) physical space free), your file system is healthy and running smoothly."
 
+        let monthlySeriesPayload: [[String: Any]] = monthWindows.enumerated().map { idx, win in
+            [
+                "label": win.short,
+                "fullLabel": win.full,
+                "bytes": globalMonthBytes[idx],
+                "count": globalMonthCounts[idx]
+            ]
+        }
+
+        let ageBucketsPayload: [[String: Any]] = ageSpecs.enumerated().map { idx, sp in
+            [
+                "id": sp.id,
+                "shortLabel": sp.short,
+                "label": sp.label,
+                "color": sp.color,
+                "bytes": ageBytes[idx],
+                "count": ageCounts[idx],
+                "items": ageItems[idx]
+            ]
+        }
+
+        var allTopFilesCombined: [[String: Any]] = []
+        for d in drives {
+            if let tf = d["topFiles"] as? [[String: Any]] {
+                allTopFilesCombined.append(contentsOf: tf)
+            }
+        }
+        allTopFilesCombined.sort { (($0["size"] as? Int64) ?? 0) > (($1["size"] as? Int64) ?? 0) }
+        let globalTopFilesPayload = Array(allTopFilesCombined.prefix(30))
+
         return [
             "ok": true,
             "generatedAt": now,
@@ -1371,6 +1514,11 @@ enum StorageAI {
             ],
             "globalBreakdown": globalBreakdown,
             "globalTreemap": topGlobalTreemap,
+            "globalTopFiles": globalTopFilesPayload,
+            "mediaTopFiles": mediaTopFiles,
+            "monthlySeries": monthlySeriesPayload,
+            "heatmap": globalHeatmap,
+            "ageBuckets": ageBucketsPayload,
             "insights": insights,
             "drives": drives,
             "categories": categories

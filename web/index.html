@@ -350,28 +350,32 @@
         </div>
       </div>
 
-      <!-- PILLAR 2: CANOPY STUDIO — FULL-PAGE VISUAL STORAGE, CLOUD & LOCAL AI COMMAND CENTER -->
-      <section id="studio-page" class="studio-page hidden" data-surface="crosshairs" aria-label="Canopy Studio Command Center">
-        <div class="aurora-ambient" aria-hidden="true"></div>
-        <!-- Calm, Anxiety-Free Live Transparency Strip ("What Canopy Is Doing Right Now") -->
-        <div id="studio-calm-bar" class="studio-calm-bar">
-          <div class="studio-calm-left">
-            <span id="studio-calm-dot" class="studio-calm-dot idle"></span>
-            <div class="studio-calm-copy">
-              <span id="studio-live-headline" class="studio-live-headline">Canopy is standing guard quietly</span>
-              <span id="studio-live-detail" class="studio-live-detail">Watching your open folders for live changes · 0% idle CPU · Nothing is downloaded or deleted automatically.</span>
-            </div>
-          </div>
-          <div class="studio-calm-right">
-            <span class="studio-trust-chip" title="Indexing and Studio scans read file metadata only — online-only cloud files are never downloaded automatically.">0 B Cloud Auto-Download</span>
-            <span class="studio-trust-chip" title="Every analysis runs 100% locally on your Mac. File names and analytics never leave your computer.">100% On-Device AI</span>
-            <span class="studio-trust-chip" title="Canopy never deletes or modifies a file unless you explicitly review and confirm it.">Zero Silent Deletions</span>
-            <button id="btn-studio-rescan" type="button" class="secondary-btn sm" title="Re-analyze all drives, cloud caches & duplicates">↻ Refresh</button>
-            <button id="btn-studio-back-canvas" type="button" class="primary-btn sm" title="Return to 2D Spatial Canvas (Esc)">← Spatial Canvas</button>
-          </div>
-        </div>
+      <!-- PILLAR 2: CANOPY STUDIO — OBSIDIAN VISUAL BENTO WIDGET COMMAND CENTER -->
+      <section id="studio-page" class="studio-page hidden" aria-label="Canopy Studio Command Center">
+        <div class="st-obsidian-ambient" aria-hidden="true"></div>
 
-        <!-- Main Full-Page Scrollable Studio Surface -->
+        <!-- Minimal Dynamic-Island Top Bar (Zero Paragraph Clutter!) -->
+        <header id="studio-calm-bar" class="st-topbar">
+          <div class="st-topbar-left" id="studio-topbar-nav">
+            <span class="st-brand-pill"><i class="st-brand-led"></i><span>Canopy Studio</span></span>
+          </div>
+
+          <div class="st-topbar-scopes" id="studio-scope-slot" role="navigation" aria-label="Drive Scope"></div>
+
+          <div class="st-topbar-right">
+            <div class="st-live-island" id="studio-live-island" title="100% On-Device Local AI · 0 B Automatic Cloud Downloads · Zero Silent Deletions">
+              <span id="studio-calm-dot" class="st-live-dot idle"></span>
+              <span id="studio-live-headline" class="st-live-status">Idle · 0% CPU</span>
+              <span class="st-island-sep"></span>
+              <span class="st-island-tag" title="Metadata-only scan: 0 B cloud auto-download">☁ 0B</span>
+              <span class="st-island-tag" title="Runs 100% locally on your Mac">⚡ Local</span>
+            </div>
+            <button id="btn-studio-rescan" type="button" class="st-top-icon-btn" title="Refresh Drive &amp; Cloud Telemetry" aria-label="Refresh">↻</button>
+            <button id="btn-studio-back-canvas" type="button" class="st-top-canvas-btn" title="Return to Spatial Canvas (Esc)">Canvas ↗</button>
+          </div>
+        </header>
+
+        <!-- Main Full-Page Scrollable Widget & In-Page Discovery Stage -->
         <div id="studio-scroll" class="studio-scroll">
           <div id="studio-body" class="studio-body"></div>
         </div>
