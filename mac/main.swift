@@ -96,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0.086, green: 0.090, blue: 0.102, alpha: 1.0)
-        window.minSize = NSSize(width: 900, height: 580)
+        window.minSize = NSSize(width: 780, height: 520)
         window.title = isTestBuild ? "Canopy Test (Studio & Pulse Lab)" : "Canopy"
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -233,19 +233,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         return false
     }
 
+    private var lastCloudSyncEvalAt: TimeInterval = 0
+
     private func refreshWatchTimerSchedule() {
         watchTimer?.invalidate()
         watchTimer = nil
         isWindowVisibleOnScreen = window?.occlusionState.contains(.visible) ?? true
         let isActive = NSApp.isActive
-        // Run fast self-healing CloudStorage reconciler whenever active (0.9s) OR visible on screen beside other apps (1.4s).
-        // Pause timer ONLY when Canopy is minimized, hidden (Cmd+H), or 100% occluded behind fullscreen apps.
-        guard isActive || isWindowVisibleOnScreen else { return }
-        let interval: TimeInterval = isActive ? 0.9 : 1.4
-        let t = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        // Zero background timer wakeups when Canopy is unfocused, minimized, hidden (Cmd+H), or occluded!
+        // Local folders still update in <45ms via kernel kqueue vnodes + FSEventStream, and on activation
+        // appDidBecomeActive immediately reconciles any external/cloud changes.
+        guard isActive && isWindowVisibleOnScreen else { return }
+        let t = Timer.scheduledTimer(withTimeInterval: 3.5, repeats: true) { [weak self] _ in
             self?.checkWatchedFolders(isImmediate: false)
         }
-        t.tolerance = isActive ? 0.15 : 0.30
+        t.tolerance = 0.75
         RunLoop.main.add(t, forMode: .common)
         watchTimer = t
     }
@@ -261,6 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     @objc private func appDidBecomeActive() {
         indexDB.isAppActive = true
+        OmniClipboardVault.shared.startMonitoring()
         emitToJS("appActivityChanged", payload: ["active": true])
         checkWatchedFolders(isImmediate: true)
         refreshWatchTimerSchedule()
@@ -273,6 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     @objc private func appDidResignActive() {
         indexDB.isAppActive = false
+        OmniClipboardVault.shared.pauseMonitoring()
         refreshWatchTimerSchedule()
         emitToJS("appActivityChanged", payload: ["active": false])
     }
@@ -519,6 +523,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
         for path in targets {
             if path.hasPrefix("__") { continue }
+            // Skip redundant polling on local SSD folders that already have active kernel vnode + FSEvents watchers
+            if !isImmediateEvent && vnodeSources[path] != nil && !FSInspector.isCloudPath(path) {
+                continue
+            }
             let curSig = Self.computeDirectorySignature(atPath: path)
             // Re-arm VNode watcher if a previously missing folder just appeared on disk
             if curSig >= 0 && vnodeSources[path] == nil {
@@ -539,7 +547,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         if !changed.isEmpty {
             emitToJS("foldersMutated", payload: ["paths": changed])
         }
-        evaluateCloudSyncLocked()
+        // Throttle fileproviderd cloud attribute polling so idle CPU & battery stay near 0.0%
+        if isImmediateEvent || !changed.isEmpty || (now - lastCloudSyncEvalAt >= 6.0) {
+            lastCloudSyncEvalAt = now
+            evaluateCloudSyncLocked()
+        }
     }
 
     private func evaluateCloudSyncLocked() {
@@ -1346,6 +1358,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let paths = args["paths"] as? [String] ?? []
             web.startNativeFileDrag(paths: paths)
             reply(["ok": true])
+
+        case "setTestWindowSize":
+            guard ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == "1" else {
+                reply(["ok": false])
+                return
+            }
+            let w = CGFloat((args["width"] as? Double) ?? 1440)
+            let h = CGFloat((args["height"] as? Double) ?? 900)
+            let scr = NSScreen.screens.max(by: { $0.frame.width < $1.frame.width }) ?? NSScreen.main
+            let vf = scr?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+            let targetW = min(w, vf.width)
+            let targetH = min(h, vf.height)
+            window.setFrame(NSRect(x: vf.minX + 12, y: vf.maxY - targetH - 12, width: targetW, height: targetH), display: true, animate: false)
+            reply(["ok": true, "width": targetW, "height": targetH])
 
         case "takeSnapshot":
             guard ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == "1",

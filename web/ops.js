@@ -2945,14 +2945,14 @@ function buildActionFileRowHTML(f) {
       <div class="cp-row-main">
         <div class="cp-row-title" title="${esc(f.path)}">${esc(fName)}</div>
         <div class="cp-row-sub">${esc(f.reason || "")}</div>
-        <div class="cp-row-path">${esc(f.path)}</div>
+        <div class="cp-row-path" title="${esc(f.path)}">${esc(f.path)}</div>
       </div>
       <div class="cp-row-metric">${window.formatBytes(f.size || 0, false)}</div>
       <div class="cp-row-acts">
         <button type="button" class="cp-btn" data-fql="${esc(f.path)}">Preview</button>
         <button type="button" class="cp-btn" data-fcanvas="${esc(f.path)}" data-fparent="${esc(parentPath)}">↗ Studio</button>
         <button type="button" class="cp-btn" data-fbasket="${esc(f.path)}">+ Basket</button>
-        <button type="button" class="cp-btn danger" data-ftrash="${esc(f.path)}">Move to Trash</button>
+        <button type="button" class="cp-btn danger" data-ftrash="${esc(f.path)}" title="Move to macOS Trash (Reversible)">Trash</button>
       </div>
     </div>`;
 }
@@ -3359,6 +3359,47 @@ function renderCanopyStudio() {
     if (q) apps = apps.filter(a => (a.name || "").toLowerCase().includes(q) || (a.bundleId || "").toLowerCase().includes(q));
     const orphans = suite.orphans || [];
 
+    const renderAppsRowsHTML = (filteredApps) => {
+      if (mode === "orphans") {
+        return orphans.length === 0
+          ? `<div class="cp-num-caption">Zero orphaned ~/Library folders from uninstalled apps detected.</div>`
+          : orphans.map(or => `
+            <div class="cp-row">
+              <div class="cp-row-main">
+                <div class="cp-row-title">${esc(or.name)}</div>
+                <div class="cp-row-sub">${esc(or.reason || or.kind)}</div>
+                <div class="cp-row-path">${esc(or.path)}</div>
+              </div>
+              <div class="cp-row-metric">${window.formatBytes(or.size || 0, false)}</div>
+              <div class="cp-row-acts">
+                <button type="button" class="cp-btn" data-fcanvas="${esc(or.path)}">↗ Studio</button>
+                <button type="button" class="cp-btn danger" data-ftrash="${esc(or.path)}">Trash</button>
+              </div>
+            </div>`).join("");
+      }
+      if (!filteredApps.length) {
+        return `<div class="cp-num-caption">No applications match “${esc(appsSearchQuery)}”.</div>`;
+      }
+      return filteredApps.map(ap => {
+        const masterIdx = (suite.apps || []).indexOf(ap);
+        return `
+          <div class="cp-row">
+            <img class="cp-row-icon" loading="lazy" src="canopy-thumb://icon?path=${encodeURIComponent(ap.path)}&size=72" alt="" />
+            <div class="cp-row-main">
+              <div class="cp-row-title">${esc(ap.name)} <span style="font-weight:500;opacity:0.6;font-size:11.5px">v${esc(ap.version || "1.0")}</span></div>
+              <div class="cp-row-sub">Bundle ${window.formatBytes(ap.appBytes || 0, false)} + ~/Library ${window.formatBytes(ap.supportBytes || 0, false)} (${ap.associatedCount || 0} linked folders)</div>
+              <div class="cp-row-path">${esc(ap.path)}</div>
+            </div>
+            ${ap.isUnused ? `<span class="cp-stamp warn">${ap.idleDays || 60}d idle</span>` : ""}
+            <div class="cp-row-metric">${window.formatBytes(ap.totalBytes || 0, false)}</div>
+            <div class="cp-row-acts">
+              <button type="button" class="cp-btn" data-app-reset="${masterIdx}" title="Move app caches & state to Trash while keeping app installed">Reset</button>
+              ${ap.isProtected ? `<span class="cp-stamp">Protected</span>` : `<button type="button" class="cp-btn danger" data-app-uninst="${masterIdx}">Uninstall</button>`}
+            </div>
+          </div>`;
+      }).join("");
+    };
+
     body.innerHTML = `
       ${buildPageHeaderHTML(
         "apps",
@@ -3373,94 +3414,82 @@ function renderCanopyStudio() {
           <button type="button" class="cp-tab${mode === "unused" ? " active" : ""}" data-set-sub="unused">Unopened 60d+ (${suite.unusedAppsCount || 0})</button>
           <button type="button" class="cp-tab${mode === "orphans" ? " active" : ""}" data-set-sub="orphans">Orphaned Leftovers (${orphans.length})</button>
         </div>
-        <input id="cp-app-search" type="search" class="cp-input" style="min-width:250px" placeholder="Filter applications by name or bundle ID…" value="${esc(appsSearchQuery)}" />
+        <input id="cp-app-search" type="search" class="cp-input" style="min-width:240px;flex:0 1 300px" placeholder="Filter applications by name or bundle ID…" value="${esc(appsSearchQuery)}" />
       </div>
 
       <section class="cp-card" data-pop="cobalt">
         <div class="cp-card-hdr">
           <div class="cp-card-title-wrap">
             <span class="cp-card-ico">${buildCanopyThemeIcon("apps")}</span>
-            <span class="cp-card-title">${mode === "orphans" ? `Orphaned ~/Library Folders (${window.formatBytes(suite.orphanTotalBytes || 0, false)})` : `Installed Applications (${apps.length})`}</span>
+            <span class="cp-card-title" id="cp-apps-card-title">${mode === "orphans" ? `Orphaned ~/Library Folders (${window.formatBytes(suite.orphanTotalBytes || 0, false)})` : `Installed Applications (${apps.length})`}</span>
           </div>
           <span class="cp-card-index">BUNDLE + ~/LIBRARY</span>
         </div>
         <div class="cp-card-body">
-          <div class="cp-list scrollable" style="max-height:540px">
-            ${mode === "orphans" ? (
-              orphans.length === 0
-                ? `<div class="cp-num-caption">Zero orphaned ~/Library folders from uninstalled apps detected.</div>`
-                : orphans.map(or => `
-                  <div class="cp-row">
-                    <div class="cp-row-main">
-                      <div class="cp-row-title">${esc(or.name)}</div>
-                      <div class="cp-row-sub">${esc(or.reason || or.kind)}</div>
-                      <div class="cp-row-path">${esc(or.path)}</div>
-                    </div>
-                    <div class="cp-row-metric">${window.formatBytes(or.size || 0, false)}</div>
-                    <div class="cp-row-acts">
-                      <button type="button" class="cp-btn" data-fcanvas="${esc(or.path)}">↗ Studio</button>
-                      <button type="button" class="cp-btn danger" data-ftrash="${esc(or.path)}">Move to Trash</button>
-                    </div>
-                  </div>`).join("")
-            ) : (
-              apps.map((ap, idx) => `
-                <div class="cp-row">
-                  <img class="cp-row-icon" loading="lazy" src="canopy-thumb://icon?path=${encodeURIComponent(ap.path)}&size=72" alt="" />
-                  <div class="cp-row-main">
-                    <div class="cp-row-title">${esc(ap.name)} <span style="font-weight:500;opacity:0.6;font-size:11.5px">v${esc(ap.version || "1.0")}</span></div>
-                    <div class="cp-row-sub">Bundle ${window.formatBytes(ap.appBytes || 0, false)} + ~/Library ${window.formatBytes(ap.supportBytes || 0, false)} (${ap.associatedCount || 0} linked folders)</div>
-                    <div class="cp-row-path">${esc(ap.path)}</div>
-                  </div>
-                  ${ap.isUnused ? `<span class="cp-stamp warn">${ap.idleDays || 60}d idle</span>` : ""}
-                  <div class="cp-row-metric">${window.formatBytes(ap.totalBytes || 0, false)}</div>
-                  <div class="cp-row-acts">
-                    <button type="button" class="cp-btn" data-app-reset="${idx}" title="Move app caches & state to Trash while keeping app installed">Reset</button>
-                    ${ap.isProtected ? `<span class="cp-stamp">Protected</span>` : `<button type="button" class="cp-btn danger" data-app-uninst="${idx}">Uninstall</button>`}
-                  </div>
-                </div>`).join("")
-            )}
+          <div class="cp-list scrollable" id="cp-apps-list-scroll" style="max-height:540px">
+            ${renderAppsRowsHTML(apps)}
           </div>
         </div>
       </section>`;
 
+    const bindAppRowActions = (root) => {
+      root.querySelectorAll("[data-app-reset]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const ap = (suite.apps || [])[Number(btn.dataset.appReset)];
+          if (!ap) return;
+          const rPaths = (ap.associated || []).filter(x => x.isResettable !== false && x.kind !== "App Support").map(x => x.path);
+          if (!rPaths.length) { toast(`${ap.name} has no resettable cache/state folders.`); return; }
+          if (!confirm(`Reset “${ap.name}” by moving ${rPaths.length} cache & saved-state item(s) to Trash? (The app itself stays installed.)`)) return;
+          btn.disabled = true;
+          const r = await CanopyBridge.call("pulseResetApp", { appPath: ap.path, resetPaths: rPaths });
+          toast(r?.message || `Reset ${ap.name}`, !r?.ok);
+          await ensurePulseSubSuiteLoaded("curator", true);
+          renderCanopyStudio();
+        });
+      });
+      root.querySelectorAll("[data-app-uninst]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const ap = (suite.apps || [])[Number(btn.dataset.appUninst)];
+          if (!ap) return;
+          const assocPaths = (ap.associated || []).map(x => x.path);
+          if (!confirm(`Uninstall “${ap.name}” + ${assocPaths.length} ~/Library support folder(s) (${window.formatBytes(ap.totalBytes || 0, false)}) to macOS Trash?`)) return;
+          btn.disabled = true;
+          btn.textContent = "Uninstalling…";
+          const r = await CanopyBridge.call("pulseUninstallApp", { appPath: ap.path, associatedPaths: assocPaths });
+          toast(r?.message || `Uninstalled ${ap.name}`, !r?.ok);
+          await ensurePulseSubSuiteLoaded("curator", true);
+          renderCanopyStudio();
+        });
+      });
+    };
+
+    const appListScroll = document.getElementById("cp-apps-list-scroll");
+    if (appListScroll) bindAppRowActions(appListScroll);
+
     const appInp = document.getElementById("cp-app-search");
     if (appInp) {
+      let appSearchTimer = null;
       appInp.addEventListener("input", () => {
         appsSearchQuery = appInp.value;
-        const pos = appInp.selectionStart;
-        renderCanopyStudio();
-        const nextInp = document.getElementById("cp-app-search");
-        if (nextInp) { nextInp.focus(); try { nextInp.setSelectionRange(pos, pos); } catch (_) {} }
+        clearTimeout(appSearchTimer);
+        appSearchTimer = setTimeout(() => {
+          const nq = (appsSearchQuery || "").trim().toLowerCase();
+          let nextApps = suite.apps || [];
+          if (mode === "unused") nextApps = nextApps.filter(a => a.isUnused);
+          if (nq) nextApps = nextApps.filter(a => (a.name || "").toLowerCase().includes(nq) || (a.bundleId || "").toLowerCase().includes(nq));
+          const listEl = document.getElementById("cp-apps-list-scroll");
+          const titleEl = document.getElementById("cp-apps-card-title");
+          if (listEl) {
+            listEl.innerHTML = renderAppsRowsHTML(nextApps);
+            bindAppRowActions(listEl);
+            bindPulseInteractions(listEl, allDrives, activeDrive, scopedCats);
+          }
+          if (titleEl && mode !== "orphans") {
+            titleEl.textContent = `Installed Applications (${nextApps.length})`;
+          }
+        }, 45);
       });
     }
-    body.querySelectorAll("[data-app-reset]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const ap = apps[Number(btn.dataset.appReset)];
-        if (!ap) return;
-        const rPaths = (ap.associated || []).filter(x => x.isResettable !== false && x.kind !== "App Support").map(x => x.path);
-        if (!rPaths.length) { toast(`${ap.name} has no resettable cache/state folders.`); return; }
-        if (!confirm(`Reset “${ap.name}” by moving ${rPaths.length} cache & saved-state item(s) to Trash? (The app itself stays installed.)`)) return;
-        btn.disabled = true;
-        const r = await CanopyBridge.call("pulseResetApp", { appPath: ap.path, resetPaths: rPaths });
-        toast(r?.message || `Reset ${ap.name}`, !r?.ok);
-        await ensurePulseSubSuiteLoaded("curator", true);
-        renderCanopyStudio();
-      });
-    });
-    body.querySelectorAll("[data-app-uninst]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const ap = apps[Number(btn.dataset.appUninst)];
-        if (!ap) return;
-        const assocPaths = (ap.associated || []).map(x => x.path);
-        if (!confirm(`Uninstall “${ap.name}” + ${assocPaths.length} ~/Library support folder(s) (${window.formatBytes(ap.totalBytes || 0, false)}) to macOS Trash?`)) return;
-        btn.disabled = true;
-        btn.textContent = "Uninstalling…";
-        const r = await CanopyBridge.call("pulseUninstallApp", { appPath: ap.path, associatedPaths: assocPaths });
-        toast(r?.message || `Uninstalled ${ap.name}`, !r?.ok);
-        await ensurePulseSubSuiteLoaded("curator", true);
-        renderCanopyStudio();
-      });
-    });
 
     bindPulseInteractions(body, allDrives, activeDrive, scopedCats);
     return;
@@ -3678,36 +3707,40 @@ function renderCanopyStudio() {
         buildDriveSelectHTML(allDrives, effectiveScopeId)
       )}
 
-      <section class="cp-card" data-pop="violet">
-        <div class="cp-card-hdr">
-          <div class="cp-card-title-wrap">
-            <span class="cp-card-ico">${buildCanopyThemeIcon("spacemap")}</span>
-            <span class="cp-card-title">Proportional Folder Footprint (${activeDrive ? esc(activeDrive.name) : "All Volumes"})</span>
-          </div>
-          <span class="cp-card-index">CLICK TO OPEN IN STUDIO</span>
-        </div>
-        <div class="cp-card-body">
-          <div class="cp-treemap">
-            ${rects.map(r => `
-              <div class="cp-tree-cell sc-open-drive"
-                   data-dpath="${esc(r.path)}" data-dname="${esc(r.name)}"
-                   style="left:${r.x.toFixed(2)}%;top:${r.y.toFixed(2)}%;width:${r.w.toFixed(2)}%;height:${r.h.toFixed(2)}%;background:${r.color};color:${treemapTextCol}">
-                <div class="cp-tree-name">${esc(r.name)}</div>
-                <div class="cp-tree-val">${window.formatBytes(r.bytes, false)}</div>
-              </div>`).join("")}
-          </div>
-        </div>
-      </section>
-
       <div class="cp-grid-2">
+        <section class="cp-card" data-pop="violet">
+          <div class="cp-card-hdr">
+            <div class="cp-card-title-wrap">
+              <span class="cp-card-ico">${buildCanopyThemeIcon("spacemap")}</span>
+              <span class="cp-card-title">Proportional Folder Footprint (${activeDrive ? esc(activeDrive.name) : "All Volumes"})</span>
+            </div>
+            <span class="cp-card-index">CLICK TO OPEN</span>
+          </div>
+          <div class="cp-card-body">
+            <div class="cp-treemap" style="height:282px">
+              ${rects.map(r => `
+                <div class="cp-tree-cell${r.h < 28 ? " slim" : ""} sc-open-drive"
+                     data-dpath="${esc(r.path)}" data-dname="${esc(r.name)}"
+                     style="left:${r.x.toFixed(2)}%;top:${r.y.toFixed(2)}%;width:${r.w.toFixed(2)}%;height:${r.h.toFixed(2)}%;background:${r.color};color:${treemapTextCol}">
+                  <div class="cp-tree-name">${esc(r.name)}</div>
+                  <div class="cp-tree-val">${window.formatBytes(r.bytes, false)}</div>
+                </div>`).join("")}
+            </div>
+          </div>
+        </section>
+
         <section class="cp-card" data-pop="mint">
-          <div class="cp-card-hdr"><div class="cp-card-title-wrap"><span class="cp-card-title">Media Kind Spectrum</span></div></div>
+          <div class="cp-card-hdr">
+            <div class="cp-card-title-wrap"><span class="cp-card-title">Media Kind Spectrum</span></div>
+            <span class="cp-card-index">FILTER BY KIND</span>
+          </div>
           <div class="cp-card-body">
             <div class="cp-list">
               ${breakdown.map(b => {
                 const pct = Math.max(2, Math.round(((Number(b.bytes) || 0) / totalMedia) * 100));
+                const isSel = activeMediaFilter === b.kind;
                 return `
-                  <div class="cp-row clickable" data-pick-media="${esc(b.kind)}">
+                  <div class="cp-row clickable" data-pick-media="${esc(b.kind)}" style="${isSel ? "border-color:var(--accent-primary);background:var(--row-selected)" : ""}">
                     <div class="cp-row-main">
                       <div class="cp-row-title">${esc(b.label)} (${b.count || 0} files)</div>
                       <div class="cp-meter-track" style="height:7px;margin-top:5px"><div class="cp-meter-seg c1" style="width:${pct}%"></div></div>
@@ -3718,19 +3751,22 @@ function renderCanopyStudio() {
             </div>
           </div>
         </section>
+      </div>
 
-        <section class="cp-card" data-pop="yellow">
-          <div class="cp-card-hdr">
-            <div class="cp-card-title-wrap"><span class="cp-card-title">Heaviest ${activeMediaFilter === "all" ? "Indexed" : esc(activeMediaFilter.toUpperCase())} Files</span></div>
-            ${activeMediaFilter !== "all" ? `<button type="button" class="cp-btn" id="btn-cp-reset-media">Show All</button>` : ""}
+      <section class="cp-card" data-pop="yellow">
+        <div class="cp-card-hdr">
+          <div class="cp-card-title-wrap">
+            <span class="cp-card-ico">${buildCanopyThemeIcon("clutter")}</span>
+            <span class="cp-card-title">Heaviest ${activeMediaFilter === "all" ? "Indexed" : esc(activeMediaFilter.toUpperCase())} Files (${mediaFiles.length})</span>
           </div>
-          <div class="cp-card-body">
-            <div class="cp-list scrollable" style="max-height:330px">
-              ${mediaFiles.slice(0, 25).map(f => buildActionFileRowHTML(f)).join("")}
-            </div>
+          ${activeMediaFilter !== "all" ? `<button type="button" class="cp-btn" id="btn-cp-reset-media">Show All Kinds</button>` : `<span class="cp-card-index">FULL PATH + QUICK ACTIONS</span>`}
+        </div>
+        <div class="cp-card-body">
+          <div class="cp-list scrollable" style="max-height:420px">
+            ${mediaFiles.slice(0, 30).map(f => buildActionFileRowHTML(f)).join("")}
           </div>
-        </section>
-      </div>`;
+        </div>
+      </section>`;
 
     body.querySelectorAll("[data-pick-media]").forEach(el => {
       el.addEventListener("click", () => {
@@ -5943,6 +5979,15 @@ window.runCanopySelfTest = async function() {
     document.getElementById("settings-update-dot").classList.add("hidden");
     AppState.updateStatus.available = false;
 
+    // Ensure full desktop window frame on primary screen first so all desktop & compact assertions are deterministic
+    await CanopyBridge.call("setTestWindowSize", { width: 1520, height: 940 });
+    await new Promise(r => setTimeout(r, 120));
+
+    // Verify redundant "⚡ Open Pulse" button is removed & top-right Pulse button is deduplicated when sidebar is open!
+    const oldSbOpenPulse = document.getElementById("btn-sb-storage-center");
+    const topPulseDisplay = getComputedStyle(document.getElementById("btn-storage-center")).display;
+    assert(!oldSbOpenPulse && topPulseDisplay === "none", "Deduplicated redundant Open Pulse / toolbar Pulse buttons while sidebar is open");
+
     // Verify Theme Studio has 5 theme families, 5 paired fonts (Mix & Match), Dark/Light controls, and Wallpaper controls!
     window.openThemeStudioModal();
     const themeTiles = document.querySelectorAll(".theme-tile");
@@ -6078,6 +6123,42 @@ window.runCanopySelfTest = async function() {
       const mbSnap = await CanopyBridge.call("takeMenuBarSnapshot", { lens, path: `${snapDir}/canopy_mb_brutal_${lens}.png` });
       assert(!!mbSnap.ok, `Captured Neo-Brutalism Light Dual-Pane Menu Bar (${lens})`);
     }
+
+    // Visit Space Map ("Heaviest Indexed Files") in Neo-Brutalism Light — verify full readable filenames & zero squishing at BOTH desktop AND compact 840x580 window sizes!
+    document.querySelector('#pulse-sidebar-nav [data-pulse-nav="prism"]')?.click();
+    await new Promise(r => setTimeout(r, 380));
+    const heavyFileMains = [...document.querySelectorAll("#studio-body .cp-row .cp-row-main")];
+    const minDesktopMainW = heavyFileMains.length ? Math.min(...heavyFileMains.map(el => el.getBoundingClientRect().width)) : 0;
+    assert(
+      activeStorageTab === "prism" && minDesktopMainW >= 240,
+      `Space Map Heaviest Indexed Files readable at desktop width (min filename col=${Math.round(minDesktopMainW)}px)`
+    );
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_spacemap_brutal.png` });
+
+    // Resize window down to compact 840x580 split-screen & verify Space Map rows + Theme Studio 5-Font modal adapt cleanly with zero overflow!
+    await CanopyBridge.call("setTestWindowSize", { width: 840, height: 580 });
+    await new Promise(r => setTimeout(r, 260));
+    const compactMains = [...document.querySelectorAll("#studio-body .cp-row .cp-row-main")];
+    const minCompactMainW = compactMains.length ? Math.min(...compactMains.map(el => el.getBoundingClientRect().width)) : 0;
+    assert(
+      minCompactMainW >= 180 && document.getElementById("studio-body").getBoundingClientRect().right <= window.innerWidth + 2,
+      `Compact 840x580 window reflow verified on Space Map (min filename col=${Math.round(minCompactMainW)}px, 0 horizontal overflow)`
+    );
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_compact_840_spacemap.png` });
+
+    window.openThemeStudioModal();
+    await new Promise(r => setTimeout(r, 200));
+    const compactModalRect = document.getElementById("info-modal").getBoundingClientRect();
+    assert(
+      compactModalRect.width <= window.innerWidth && compactModalRect.height <= window.innerHeight,
+      `Compact 840x580 Theme & Typography Studio modal fits viewport (${Math.round(compactModalRect.width)}x${Math.round(compactModalRect.height)}px)`
+    );
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_compact_840_theme_studio.png` });
+    closeModals();
+
+    // Restore desktop window size
+    await CanopyBridge.call("setTestWindowSize", { width: 1520, height: 940 });
+    await new Promise(r => setTimeout(r, 200));
 
     // Visit Sweep Workbench in Neo-Brutalism Light (verifying real installers/caches/~/.cache detected!)
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="purify"]')?.click();

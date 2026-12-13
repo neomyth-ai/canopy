@@ -46,15 +46,22 @@ final class OmniClipboardVault {
     ]
 
     func startMonitoring() {
+        checkPasteboardDelta()
         guard pollTimer == nil else { return }
-        lastChangeCount = NSPasteboard.general.changeCount
-        // Capture current clipboard seed once at launch if safe
-        captureCurrentPasteboardIfSafe()
-        let t = Timer.scheduledTimer(withTimeInterval: 1.25, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
             self?.checkPasteboardDelta()
         }
-        t.tolerance = 0.35
+        t.tolerance = 0.85
         pollTimer = t
+    }
+
+    func pauseMonitoring() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+    }
+
+    func checkNow() {
+        checkPasteboardDelta()
     }
 
     private func checkPasteboardDelta() {
@@ -909,6 +916,7 @@ final class CanopySpotlightController: NSObject, WKScriptMessageHandlerWithReply
     }
 
     func showPanel(initialQuery: String? = nil) {
+        OmniClipboardVault.shared.checkNow()
         ensurePanelCreated()
         guard let panel = panel else { return }
 

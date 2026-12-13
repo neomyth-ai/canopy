@@ -699,7 +699,9 @@ window.applyCanopyFontChoice = function(fontId, opts = {}) {
   if (opts.save !== false) window.scheduleSaveState();
 };
 
-window.applyThemeAndStyle = function() {
+let lastAppliedCardPaletteKey = "";
+
+window.applyThemeAndStyle = function(opts = {}) {
   const mode = AppState.colorMode === "light" ? "light" : "dark";
   const activeTheme = AppState.theme || "aurora";
   const activeFont = window.resolveActiveFontId();
@@ -746,9 +748,17 @@ window.applyThemeAndStyle = function() {
   const sp = document.getElementById("studio-page");
   if (sp) sp.setAttribute("data-surface", AppState.canvasSurface || "crosshairs");
 
-  AppState.cards.forEach(c => renderCardDOM(c));
-  (AppState.notes || []).forEach(n => window.renderNoteDOM(n));
-  renderSidebar();
+  const nextPaletteKey = `${activeTheme}:${AppState.colorLogic || "depth"}:${AppState.cardDesign || "glass"}`;
+  if (opts.forceRebuild || nextPaletteKey !== lastAppliedCardPaletteKey) {
+    lastAppliedCardPaletteKey = nextPaletteKey;
+    AppState.cards.forEach(c => renderCardDOM(c));
+    (AppState.notes || []).forEach(n => window.renderNoteDOM(n));
+    renderSidebar();
+  } else {
+    AppState.cards.forEach(c => {
+      if (!cardDOMMap.get(c.id)?.isConnected) renderCardDOM(c);
+    });
+  }
   scheduleWiresRedraw();
   if (AppState.activePage === "studio") {
     window.renderPulseSidebarRail && window.renderPulseSidebarRail();
@@ -2582,7 +2592,12 @@ window.bootstrapCanopy = async function() {
   };
   for (const [id, key] of Object.entries(iconMap)) {
     const el = document.getElementById(id);
-    if (el) el.innerHTML = CanopyIcons[key];
+    if (!el) continue;
+    if (id === "btn-theme-studio") {
+      el.innerHTML = `<span class="btn-svg-wrap">${CanopyIcons[key]}</span><span class="tb-theme-aa-lbl">Themes · Aa</span>`;
+    } else {
+      el.innerHTML = CanopyIcons[key];
+    }
   }
 
   const boot = await CanopyBridge.call("bootstrap");
