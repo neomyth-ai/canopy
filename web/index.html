@@ -34,7 +34,7 @@
         </button>
       </div>
 
-      <div class="sidebar-scroll">
+      <div id="studio-sidebar-scroll" class="sidebar-scroll">
         <!-- Canvases (formerly Workspaces) -->
         <section class="sb-section" data-section="workspaces">
           <div class="sb-header">
@@ -84,6 +84,9 @@
         </section>
       </div>
 
+      <!-- DEDICATED PULSE LUXURY NAVIGATION RAIL (ACTIVE IN PULSE MODE) -->
+      <nav id="pulse-sidebar-nav" class="pulse-sidebar-nav hidden" aria-label="Canopy Pulse Categories"></nav>
+
       <!-- SIDEBAR NEOMYTH BRAND SIGNATURE -->
       <div id="sidebar-neomyth-credit" class="sidebar-neomyth-footer" role="link" tabindex="0" title="Visit github.com/neomyth-ai">
         <span class="nm-credit-label">Created by</span>
@@ -98,7 +101,14 @@
       <header id="toolbar">
         <div class="tb-left">
           <button id="btn-expand-sidebar" class="icon-btn hidden" title="Show Sidebar (⌃⌘S)" aria-label="Show Sidebar"></button>
-          <div id="studio-topbar-nav" class="st-toolbar-pulse-nav hidden"></div>
+          <div id="studio-topbar-nav" class="st-toolbar-pulse-nav hidden">
+            <span class="lx-top-sanctuary-pill" title="100% Local On-Device Telemetry · 0 B Automatic Cloud Downloads">
+              <span id="studio-calm-dot" class="st-live-dot idle"></span>
+              <span id="studio-live-headline" class="st-live-status">Sanctuary Ready</span>
+              <span class="lx-top-sep">·</span>
+              <span class="lx-top-tag">0 B Cloud Pull</span>
+            </span>
+          </div>
           <div class="pill-group nav-history-group" role="group" aria-label="Finder History and Enclosing Folder">
             <button id="btn-nav-back" class="pill-btn" title="Back (⌘[)" aria-label="Back" disabled></button>
             <button id="btn-nav-fwd" class="pill-btn" title="Forward (⌘])" aria-label="Forward" disabled></button>
@@ -133,6 +143,12 @@
           <div id="tb-canvas-theme-group" class="pill-group" role="group" aria-label="Appearance and Themes">
             <button id="btn-mode-toggle" class="pill-btn" title="Toggle Dark / Light Mode" aria-label="Toggle Dark or Light Mode"></button>
             <button id="btn-theme-studio" class="pill-btn" title="Theme Studio — Glassmorphism, Neo-Brutalism, Bento & Wallpaper" aria-label="Themes"></button>
+          </div>
+
+          <!-- Pulse Top-Right Quick Actions (Shown Only in Pulse Mode) -->
+          <div id="tb-pulse-actions-group" class="lx-pulse-top-actions hidden">
+            <button id="btn-studio-rescan" type="button" class="lx-top-action-btn" title="Refresh Mac Health, Drives &amp; Cloud Telemetry" aria-label="Refresh Pulse">↻ Refresh</button>
+            <button id="btn-studio-back-canvas" type="button" class="lx-top-action-btn primary" title="Return to Spatial Studio (Esc)">Studio ↗</button>
           </div>
 
           <!-- Canopy Pulse Pillar Switch, Drop Basket, Compare, Share, Inspector & More -->
@@ -351,28 +367,11 @@
         </div>
       </div>
 
-      <!-- PILLAR 2: CANOPY PULSE — OBSIDIAN VISUAL BENTO & SYSTEM CARE COMMAND CENTER -->
-      <section id="studio-page" class="studio-page hidden" aria-label="Canopy Pulse Command Center">
-        <div class="st-obsidian-ambient" aria-hidden="true"></div>
+      <!-- PILLAR 2: CANOPY PULSE — LUXURY MAC HEALTH, STORAGE & CLOUD SANCTUARY -->
+      <section id="studio-page" class="studio-page hidden" aria-label="Canopy Pulse Sanctuary">
+        <div class="lx-ambient-stage" aria-hidden="true"></div>
 
-        <!-- Slim Scope & Live Dynamic-Island Strip (Horizontally Aligned with Sidebar [Studio | Pulse] Bar!) -->
-        <header id="studio-calm-bar" class="st-topbar">
-          <div class="st-topbar-scopes" id="studio-scope-slot" role="navigation" aria-label="Drive Scope"></div>
-
-          <div class="st-topbar-right">
-            <div class="st-live-island" id="studio-live-island" title="100% On-Device · 0 B Automatic Cloud Downloads · Zero Silent Deletions">
-              <span id="studio-calm-dot" class="st-live-dot idle"></span>
-              <span id="studio-live-headline" class="st-live-status">Idle · 0% CPU</span>
-              <span class="st-island-sep"></span>
-              <span class="st-island-tag" title="Metadata-only scan: 0 B cloud auto-download">☁ 0B</span>
-              <span class="st-island-tag" title="Runs 100% locally on your Mac">⚡ Local</span>
-            </div>
-            <button id="btn-studio-rescan" type="button" class="st-top-icon-btn" title="Refresh Mac Health, Drives &amp; Cloud Telemetry" aria-label="Refresh">↻</button>
-            <button id="btn-studio-back-canvas" type="button" class="st-top-canvas-btn" title="Return to Spatial Studio (Esc)">Studio ↗</button>
-          </div>
-        </header>
-
-        <!-- Main Full-Page Scrollable Widget & In-Page Discovery Stage -->
+        <!-- Main Full-Bleed Atmospheric Stage -->
         <div id="studio-scroll" class="studio-scroll">
           <div id="studio-body" class="studio-body"></div>
         </div>

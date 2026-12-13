@@ -2,47 +2,49 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Canopy Pulse Menu</title>
+  <title>Canopy Pulse Sanctuary</title>
   <style>
     :root {
-      --bg: #080a10;
-      --card: #121621;
-      --card-hi: #171c2a;
-      --border: rgba(255, 255, 255, 0.085);
-      --border-hi: rgba(255, 255, 255, 0.16);
-      --text: #f8fafc;
-      --sub: #94a3b8;
-      --muted: #64748b;
-      --lime: #b8ff3b;
-      --cyan: #22d3ee;
-      --violet: #a855f7;
-      --amber: #fbbf24;
+      --font-display: "Avenir Next", "SF Pro Display", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-ui: "Avenir Next", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-num: "SF Pro Display", "Avenir Next", -apple-system, sans-serif;
+      --glass: rgba(255, 255, 255, 0.085);
+      --glass-hi: rgba(255, 255, 255, 0.135);
+      --border: rgba(255, 255, 255, 0.14);
+      --border-hi: rgba(255, 255, 255, 0.28);
+      --text: #ffffff;
+      --sub: rgba(255, 255, 255, 0.72);
+      --muted: rgba(255, 255, 255, 0.50);
+      --mint: #5eead4;
+      --emerald: #34d399;
+      --cyan: #38bdf8;
+      --gold-a: #fde047;
+      --gold-b: #f59e0b;
       --coral: #fb7185;
     }
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
     html, body {
-      width: 364px;
-      height: 530px;
+      width: 388px;
+      height: 558px;
       overflow: hidden;
-      background: var(--bg);
+      background: #130f2d;
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+      font-family: var(--font-ui);
       -webkit-font-smoothing: antialiased;
     }
     .shell {
       position: relative;
       width: 100%;
       height: 100%;
-      padding: 13px 14px 12px;
+      padding: 15px 15px 13px;
       display: flex;
       flex-direction: column;
       gap: 10px;
       background:
-        radial-gradient(240px 150px at 12% 0%, rgba(184, 255, 59, 0.09), transparent 72%),
-        radial-gradient(240px 160px at 90% 10%, rgba(34, 211, 238, 0.09), transparent 72%),
-        var(--bg);
+        radial-gradient(360px 260px at 56% 8%, #3c3185 0%, #211b4d 54%, #120e2b 100%);
     }
 
+    /* Top Header */
     .hdr {
       display: flex;
       align-items: center;
@@ -52,41 +54,108 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 7px;
-      font-size: 13.5px;
-      font-weight: 800;
+      gap: 8px;
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 500;
       letter-spacing: -0.015em;
     }
     .led {
-      width: 8px;
-      height: 8px;
+      width: 7.5px;
+      height: 7.5px;
       border-radius: 50%;
-      background: var(--lime);
-      box-shadow: 0 0 9px var(--lime);
+      background: var(--mint);
+      box-shadow: 0 0 10px var(--mint);
     }
     .test-tag {
       font-size: 8.5px;
-      font-weight: 800;
+      font-weight: 700;
+      letter-spacing: 0.05em;
       padding: 1.5px 5px;
-      border-radius: 4px;
-      background: rgba(251, 191, 36, 0.16);
-      color: var(--amber);
-      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 5px;
+      background: rgba(253, 224, 71, 0.16);
+      color: #fde047;
+      border: 1px solid rgba(253, 224, 71, 0.42);
     }
     .open-pill {
-      padding: 5px 11px;
+      padding: 5px 12px;
       border-radius: 999px;
-      border: none;
-      background: var(--lime);
-      color: #071104;
-      font-size: 11px;
-      font-weight: 800;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.94);
+      color: #15102c;
+      font-family: var(--font-ui);
+      font-size: 11.5px;
+      font-weight: 600;
       cursor: pointer;
-      transition: filter 140ms ease, transform 140ms ease;
+      transition: transform 140ms ease, filter 140ms ease;
     }
-    .open-pill:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .open-pill:hover { transform: translateY(-1px); filter: brightness(1.04); }
 
-    /* 2x2 Visual Hardware Bento */
+    /* Hero Mac Health Orbital Card */
+    .health-hero {
+      position: relative;
+      border-radius: 18px;
+      padding: 13px 15px;
+      background:
+        radial-gradient(140px 140px at 88% 36%, rgba(94, 234, 212, 0.24), transparent 72%),
+        linear-gradient(160deg, rgba(255, 255, 255, 0.115) 0%, rgba(255, 255, 255, 0.048) 100%);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 160ms ease, transform 160ms ease;
+    }
+    .health-hero:hover { border-color: var(--border-hi); transform: translateY(-1px); }
+    .hh-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .hh-cap { font-size: 11.5px; color: var(--sub); }
+    .hh-word {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 500;
+      color: var(--mint);
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    .hh-chip { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+    .hh-ring {
+      position: absolute;
+      right: -14px;
+      top: -16px;
+      width: 118px;
+      height: 118px;
+      pointer-events: none;
+    }
+    .hh-foot {
+      position: relative;
+      z-index: 2;
+      margin-top: 11px;
+    }
+    .hh-disk-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      margin-bottom: 5px;
+    }
+    .hh-disk-name { font-weight: 600; }
+    .hh-disk-val { font-family: var(--font-num); color: var(--sub); font-variant-numeric: tabular-nums; }
+    .sleek-track {
+      height: 5.5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    .sleek-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ffffff, #cbd5e1);
+      transition: width 360ms ease;
+    }
+
+    /* 2x2 Frosted Instrument Grid */
     .bento-2x2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -94,9 +163,9 @@
     }
     .tile {
       border-radius: 16px;
-      background: linear-gradient(165deg, var(--card-hi) 0%, var(--card) 100%);
+      background: linear-gradient(160deg, var(--glass-hi) 0%, var(--glass) 100%);
       border: 1px solid var(--border);
-      padding: 10px 11px;
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -104,68 +173,107 @@
       cursor: pointer;
       transition: border-color 150ms ease, transform 150ms ease;
     }
-    .tile:hover {
-      border-color: var(--border-hi);
-      transform: translateY(-1px);
-    }
+    .tile:hover { border-color: var(--border-hi); transform: translateY(-1px); }
     .tile-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 10.5px;
-      font-weight: 700;
+      font-size: 11px;
+      font-weight: 500;
       color: var(--sub);
     }
     .tile-val {
+      font-family: var(--font-num);
       font-size: 19px;
-      font-weight: 850;
-      letter-spacing: -0.025em;
+      font-weight: 600;
+      letter-spacing: -0.02em;
       font-variant-numeric: tabular-nums;
-      line-height: 1.05;
+      line-height: 1.1;
     }
     .tile-sub {
-      font-size: 10px;
+      font-size: 10.5px;
       color: var(--muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .bar-track {
-      height: 5px;
+    .liq-pill {
+      height: 8px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
+      padding: 1.5px;
+      background: rgba(8, 8, 22, 0.36);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       overflow: hidden;
     }
-    .bar-fill {
+    .liq-fill {
       height: 100%;
       border-radius: 999px;
-      transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+      background: linear-gradient(90deg, #5eead4, #38bdf8);
+      transition: width 320ms ease;
     }
-    .mini-act {
-      padding: 2.5px 7px;
+    .purify-chip {
+      padding: 2.5px 8px;
       border-radius: 999px;
-      border: 1px solid rgba(34, 211, 238, 0.38);
-      background: rgba(34, 211, 238, 0.13);
-      color: var(--cyan);
-      font-size: 9.5px;
-      font-weight: 780;
+      border: 1px solid rgba(253, 224, 71, 0.45);
+      background: linear-gradient(180deg, var(--gold-a), var(--gold-b));
+      color: #191203;
+      font-family: var(--font-ui);
+      font-size: 10px;
+      font-weight: 600;
       cursor: pointer;
     }
-    .mini-act:hover {
-      background: var(--cyan);
-      color: #041318;
-    }
+    .purify-chip:hover { filter: brightness(1.06); }
 
-    /* Drives & Cloud Stack */
+    /* 4 Luxury Jewel Quick Modules */
+    .care-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+    .care-btn {
+      padding: 7px 4px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.065);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 10.8px;
+      font-weight: 500;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+    .care-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: var(--border-hi);
+      transform: translateY(-1px);
+    }
+    .mini-gem {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), 0 4px 10px rgba(0,0,0,0.22);
+    }
+    .gem-violet  { background: linear-gradient(135deg, #f472b6, #9333ea); }
+    .gem-emerald { background: linear-gradient(135deg, #4ade80, #15803d); }
+    .gem-sapphire{ background: linear-gradient(135deg, #60a5fa, #1d4ed8); }
+    .gem-ruby    { background: linear-gradient(135deg, #f472b6, #be185d); }
+
+    /* Drives & Cloud Scroll List */
     .sec-lbl {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 10px;
-      font-weight: 780;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--sub);
       padding: 0 2px;
     }
     .drives-list {
@@ -174,17 +282,17 @@
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding-right: 1px;
+      gap: 5px;
+      padding-right: 2px;
     }
     .drives-list::-webkit-scrollbar { width: 4px; }
-    .drives-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 99px; }
+    .drives-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 99px; }
 
     .d-row {
-      padding: 8px 10px;
-      border-radius: 13px;
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      padding: 7px 10px;
       display: flex;
       flex-direction: column;
       gap: 5px;
@@ -192,7 +300,7 @@
       transition: background 140ms ease, border-color 140ms ease;
     }
     .d-row:hover {
-      background: rgba(255, 255, 255, 0.07);
+      background: rgba(255, 255, 255, 0.115);
       border-color: var(--border-hi);
     }
     .d-top {
@@ -203,88 +311,68 @@
     }
     .d-name {
       font-size: 11.8px;
-      font-weight: 740;
-      color: var(--text);
+      font-weight: 600;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .d-free {
-      font-size: 10.5px;
-      font-weight: 740;
+      font-family: var(--font-num);
+      font-size: 10.8px;
       color: var(--sub);
       font-variant-numeric: tabular-nums;
-      flex-shrink: 0;
+      white-space: nowrap;
     }
     .eject-btn {
-      padding: 1px 6px;
+      width: 20px;
+      height: 20px;
       border-radius: 6px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.06);
-      color: var(--sub);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
       font-size: 10px;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
-    .eject-btn:hover { color: var(--text); border-color: var(--coral); }
+    .eject-btn:hover { background: var(--coral); color: #190408; border-color: var(--coral); }
 
-    /* Quick Care Pills */
-    .care-strip {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-    }
-    .care-btn {
-      padding: 7px 4px;
-      border-radius: 11px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--text);
-      font-size: 10.2px;
-      font-weight: 720;
-      cursor: pointer;
-      text-align: center;
-      transition: all 140ms ease;
-    }
-    .care-btn:hover {
-      background: rgba(184, 255, 59, 0.14);
-      border-color: rgba(184, 255, 59, 0.42);
-      color: var(--lime);
-    }
-
+    /* Footer */
     .ftr {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-top: 6px;
-      border-top: 1px solid var(--border);
-      font-size: 11px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255, 255, 255, 0.09);
     }
     .ftr-btn {
-      padding: 4px 9px;
-      border-radius: 8px;
-      border: 1px solid transparent;
       background: transparent;
+      border: none;
       color: var(--sub);
-      font-size: 10.8px;
-      font-weight: 700;
+      font-family: var(--font-ui);
+      font-size: 11.2px;
+      font-weight: 500;
       cursor: pointer;
+      padding: 3px 5px;
+      border-radius: 6px;
     }
-    .ftr-btn:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+    .ftr-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.08); }
 
     .toast-bar {
       position: absolute;
-      bottom: 44px;
       left: 14px;
       right: 14px;
-      padding: 7px 11px;
-      border-radius: 10px;
-      background: rgba(12, 18, 12, 0.96);
-      border: 1px solid rgba(184, 255, 59, 0.45);
-      color: var(--lime);
-      font-size: 11px;
-      font-weight: 720;
+      bottom: 42px;
+      padding: 8px 12px;
+      border-radius: 11px;
+      background: rgba(18, 14, 43, 0.96);
+      border: 1px solid rgba(94, 234, 212, 0.45);
+      color: #ffffff;
+      font-size: 11.2px;
+      font-weight: 500;
       text-align: center;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
       opacity: 0;
       pointer-events: none;
       transform: translateY(6px);
@@ -297,76 +385,97 @@
   <div class="shell">
     <div class="hdr">
       <div class="brand">
-        <span class="led"></span>
+        <i class="led"></i>
         <span>Canopy Pulse</span>
-        <span id="mb-test-tag" class="test-tag" style="display:none">TEST</span>
+        <span class="test-tag" id="mb-test-tag" style="display:none">TEST</span>
       </div>
-      <button type="button" class="open-pill" id="btn-open-pulse">Open Pulse ↗</button>
+      <button type="button" class="open-pill" id="btn-open-pulse">Open Sanctuary ↗</button>
     </div>
 
+    <!-- Hero Mac Health Orbital Card -->
+    <div class="health-hero" data-open-tab="overview">
+      <div class="hh-top">
+        <div>
+          <div class="hh-cap">Mac Health:</div>
+          <div class="hh-word" id="mb-health-word">Optimal</div>
+          <div class="hh-chip" id="mb-chip-name">Apple Silicon</div>
+        </div>
+      </div>
+      <svg class="hh-ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="76" cy="54" r="42" fill="none" stroke="#5eead4" stroke-opacity="0.78" stroke-width="2.6" />
+        <circle cx="76" cy="54" r="35" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1" />
+        <rect x="60" y="47" width="58" height="13" rx="3.5" fill="#cbd5e1" stroke="rgba(255,255,255,0.55)" stroke-width="0.8" />
+        <circle cx="69" cy="53.5" r="1.4" fill="#ffffff" />
+      </svg>
+      <div class="hh-foot">
+        <div class="hh-disk-row">
+          <span class="hh-disk-name" id="mb-ssd-name">Macintosh HD</span>
+          <span class="hh-disk-val" id="mb-ssd-free">-- free</span>
+        </div>
+        <div class="sleek-track"><div class="sleek-fill" id="mb-ssd-bar" style="width:45%"></div></div>
+      </div>
+    </div>
+
+    <!-- 2x2 Frosted Instrument Tiles -->
     <div class="bento-2x2">
-      <!-- CPU -->
-      <div class="tile" data-open-tab="speed">
+      <div class="tile" data-open-tab="velocity">
         <div class="tile-top">
-          <span>CPU Load</span>
-          <span id="mb-cores" style="color:var(--lime)">--</span>
+          <span>Velocity · CPU</span>
+          <span id="mb-cores" style="color:var(--mint)"></span>
         </div>
         <div class="tile-val" id="mb-cpu">--%</div>
-        <div class="bar-track"><div class="bar-fill" id="mb-cpu-bar" style="width:8%;background:var(--lime)"></div></div>
-        <div class="tile-sub" id="mb-top-proc">Apple Silicon</div>
+        <div class="liq-pill"><div class="liq-fill" id="mb-cpu-bar" style="width:10%"></div></div>
+        <div class="tile-sub" id="mb-top-proc">Sampling…</div>
       </div>
 
-      <!-- RAM -->
-      <div class="tile" data-open-tab="speed">
+      <div class="tile" data-open-tab="velocity">
         <div class="tile-top">
           <span>Memory</span>
-          <button type="button" class="mini-act" id="btn-free-ram">Free RAM</button>
+          <button type="button" class="purify-chip" id="btn-free-ram" title="1-Click Purify RAM">Purify</button>
         </div>
         <div class="tile-val" id="mb-ram">--%</div>
-        <div class="bar-track"><div class="bar-fill" id="mb-ram-bar" style="width:50%;background:var(--cyan)"></div></div>
+        <div class="liq-pill"><div class="liq-fill" id="mb-ram-bar" style="width:45%"></div></div>
         <div class="tile-sub" id="mb-ram-sub">-- / --</div>
       </div>
 
-      <!-- Network -->
-      <div class="tile" data-open-tab="speed">
+      <div class="tile" data-open-tab="cloud">
         <div class="tile-top">
-          <span>Network</span>
-          <span style="color:var(--violet)">Live</span>
+          <span>Network Flow</span>
+          <span style="color:var(--cyan)">LIVE</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:2px">
-          <div style="font-size:13px;font-weight:820;font-variant-numeric:tabular-nums">↓ <span id="mb-net-down">0 B/s</span></div>
-          <div style="font-size:11.5px;font-weight:720;color:var(--sub);font-variant-numeric:tabular-nums">↑ <span id="mb-net-up">0 B/s</span></div>
-        </div>
+        <div class="tile-val" style="font-size:14.5px">↓ <span id="mb-net-down">0 B/s</span></div>
+        <div class="tile-sub">↑ <span id="mb-net-up">0 B/s</span></div>
       </div>
 
-      <!-- Thermal & Uptime -->
-      <div class="tile" data-open-tab="shield">
+      <div class="tile" data-open-tab="aegis">
         <div class="tile-top">
           <span id="mb-power-lbl">Thermal</span>
-          <span style="color:var(--lime)">●</span>
+          <span style="color:var(--emerald)">Aegis ✓</span>
         </div>
-        <div style="font-size:14px;font-weight:820" id="mb-thermal">Cool</div>
-        <div class="tile-sub" id="mb-uptime">Uptime --</div>
+        <div class="tile-val" id="mb-thermal" style="font-size:15.5px">Nominal</div>
+        <div class="tile-sub" id="mb-uptime">Up --</div>
       </div>
     </div>
 
+    <!-- 4 Luxury Jewel Quick Launchers -->
+    <div class="care-strip">
+      <button type="button" class="care-btn" id="act-concierge" title="Holistic Care"><span class="mini-gem gem-violet">✦</span><span>Concierge</span></button>
+      <button type="button" class="care-btn" id="act-purify" title="System Caches &amp; Bins"><span class="mini-gem gem-emerald">●</span><span>Purify</span></button>
+      <button type="button" class="care-btn" id="act-curator" title="Application Uninstaller"><span class="mini-gem gem-sapphire">✕</span><span>Curator</span></button>
+      <button type="button" class="care-btn" id="act-dns" title="1-Click Flush DNS Cache"><span class="mini-gem gem-ruby">⚡</span><span>Flush DNS</span></button>
+    </div>
+
     <div class="sec-lbl">
-      <span>Drives &amp; Cloud</span>
-      <span id="mb-drive-cnt">0 mounted</span>
+      <span>Volumes &amp; Cloud Vaults</span>
+      <span id="mb-drive-cnt">0 active</span>
     </div>
 
     <div class="drives-list" id="mb-drives"></div>
 
-    <div class="care-strip">
-      <button type="button" class="care-btn" id="act-clean" title="Open Smart Cleanup">✨ Clean</button>
-      <button type="button" class="care-btn" id="act-dns" title="Flush macOS DNS Cache">🌐 DNS</button>
-      <button type="button" class="care-btn" id="act-apps" title="Complete App Uninstaller">🚀 Apps</button>
-      <button type="button" class="care-btn" id="act-shield" title="Protection &amp; Privacy">🛡 Shield</button>
-    </div>
-
     <div class="ftr">
       <button type="button" class="ftr-btn" id="btn-open-studio">Spatial Studio ↗</button>
-      <button type="button" class="ftr-btn" id="btn-quit">Quit Canopy</button>
+      <button type="button" class="ftr-btn" id="btn-open-atelier">Atelier (15 Tools)</button>
+      <button type="button" class="ftr-btn" id="btn-quit">Quit</button>
     </div>
 
     <div class="toast-bar" id="mb-toast"></div>
@@ -407,16 +516,18 @@
       const v = snap.vitals || {};
       const cpu = Number(v.cpuPercent) || 0;
       const ram = Number(v.ramUsedPercent) || 0;
+
+      document.getElementById("mb-chip-name").textContent = v.chipBrand || "Apple Silicon";
+      document.getElementById("mb-health-word").textContent = (cpu < 82 && ram < 88) ? "Optimal" : "Active Load";
+
       document.getElementById("mb-cpu").textContent = `${cpu}%`;
-      document.getElementById("mb-cpu-bar").style.width = `${Math.min(100, Math.max(5, cpu))}%`;
-      document.getElementById("mb-cpu-bar").style.background = cpu >= 80 ? "var(--coral)" : (cpu >= 55 ? "var(--amber)" : "var(--lime)");
+      document.getElementById("mb-cpu-bar").style.width = `${Math.min(100, Math.max(6, cpu))}%`;
       document.getElementById("mb-cores").textContent = v.coreCount ? `${v.coreCount}C` : "";
       const topP = (v.topProcesses || [])[0];
-      document.getElementById("mb-top-proc").textContent = topP ? `Top: ${topP.name} (${topP.cpuPercent}%)` : (v.chipBrand || "Apple Silicon");
+      document.getElementById("mb-top-proc").textContent = topP ? `${topP.name} (${topP.cpu || topP.cpuPercent || 0}%)` : (v.chipBrand || "Apple Silicon");
 
       document.getElementById("mb-ram").textContent = `${ram}%`;
-      document.getElementById("mb-ram-bar").style.width = `${Math.min(100, Math.max(5, ram))}%`;
-      document.getElementById("mb-ram-bar").style.background = ram >= 86 ? "var(--coral)" : (ram >= 74 ? "var(--amber)" : "var(--cyan)");
+      document.getElementById("mb-ram-bar").style.width = `${Math.min(100, Math.max(6, ram))}%`;
       document.getElementById("mb-ram-sub").textContent = `${fmtBytes(v.ramUsedBytes)} / ${fmtBytes(v.ramTotalBytes)}`;
 
       document.getElementById("mb-net-down").textContent = v.netDownFormatted || "0 B/s";
@@ -428,25 +539,31 @@
         document.getElementById("mb-uptime").textContent = `${v.thermalLabel || "Cool"} · ${v.uptimeFormatted || ""}`;
       } else {
         document.getElementById("mb-power-lbl").textContent = "Thermal";
-        document.getElementById("mb-thermal").textContent = (v.thermalLabel || "Cool").split("·")[0].trim();
+        document.getElementById("mb-thermal").textContent = (v.thermalLabel || "Nominal").split("·")[0].trim();
         document.getElementById("mb-uptime").textContent = `Up ${v.uptimeFormatted || "--"}`;
       }
 
       const drives = snap.drives || [];
-      document.getElementById("mb-drive-cnt").textContent = `${drives.length} active`;
+      const primary = drives.find(d => !d.isCloud && !d.isEjectable) || drives[0];
+      if (primary) {
+        document.getElementById("mb-ssd-name").textContent = primary.name;
+        document.getElementById("mb-ssd-free").textContent = primary.totalFormatted ? `${primary.freeFormatted} of ${primary.totalFormatted}` : primary.freeFormatted;
+        document.getElementById("mb-ssd-bar").style.width = `${primary.usedPercent || 35}%`;
+      }
+
+      document.getElementById("mb-drive-cnt").textContent = `${drives.length} mounted`;
       const dBox = document.getElementById("mb-drives");
       dBox.innerHTML = drives.map(d => {
-        const col = d.isCloud ? "var(--cyan)" : (d.usedPercent >= 86 ? "var(--coral)" : (d.usedPercent >= 74 ? "var(--amber)" : "var(--lime)"));
         return `
           <div class="d-row" data-dpath="${esc(d.path)}">
             <div class="d-top">
-              <span class="d-name">${esc(d.name)}${d.sub && d.isCloud ? ` <span style="color:var(--muted);font-weight:500">· ${esc(d.sub.split("@")[0])}</span>` : ""}</span>
-              <div style="display:flex;align-items:center;gap:5px">
+              <span class="d-name">${esc(d.name)}${d.sub && d.isCloud ? ` <span style="color:var(--muted);font-weight:400">· ${esc(d.sub.split("@")[0])}</span>` : ""}</span>
+              <div style="display:flex;align-items:center;gap:6px">
                 <span class="d-free">${esc(d.freeFormatted)}</span>
                 ${d.isEjectable ? `<button type="button" class="eject-btn" data-eject="${esc(d.path)}" title="Safely Eject">⏏</button>` : ""}
               </div>
             </div>
-            ${!d.isCloud ? `<div class="bar-track"><div class="bar-fill" style="width:${d.usedPercent}%;background:${col}"></div></div>` : ""}
+            ${!d.isCloud ? `<div class="sleek-track" style="height:4px"><div class="sleek-fill" style="width:${d.usedPercent}%"></div></div>` : ""}
           </div>`;
       }).join("");
 
@@ -469,18 +586,19 @@
       const btn = ev.currentTarget;
       btn.textContent = "…";
       const r = await callMenu("freeRAM");
-      btn.textContent = "Free RAM";
-      showToast(r.freedFormatted ? `⚡ Freed ${r.freedFormatted} RAM` : "⚡ Memory Optimized");
+      btn.textContent = "Purify";
+      showToast(r.freedFormatted ? `✦ Freed ${r.freedFormatted} RAM` : "✦ Memory Purified");
     });
 
     document.getElementById("act-dns").addEventListener("click", async () => {
       const r = await callMenu("runTask", { taskId: "flush_dns" });
       showToast(r.message || "Flushed DNS cache");
     });
-    document.getElementById("act-clean").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "cleanup" }));
-    document.getElementById("act-apps").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "apps" }));
-    document.getElementById("act-shield").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "shield" }));
+    document.getElementById("act-concierge").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "concierge" }));
+    document.getElementById("act-purify").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "cleanup" }));
+    document.getElementById("act-curator").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "apps" }));
     document.getElementById("btn-open-pulse").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "overview" }));
+    document.getElementById("btn-open-atelier").addEventListener("click", () => callMenu("openApp", { page: "pulse", tab: "atelier" }));
     document.getElementById("btn-open-studio").addEventListener("click", () => callMenu("openApp", { page: "studio" }));
     document.getElementById("btn-quit").addEventListener("click", () => callMenu("quit"));
     document.querySelectorAll("[data-open-tab]").forEach(tile => {

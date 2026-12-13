@@ -1111,6 +1111,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 reply(PulseSystemCare.cleanPrivacyTrace(categoryId: catId))
             }
 
+        case "pulseAtelierExtras":
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self = self else { return }
+                reply(PulseSystemCare.scanAtelierExtras(indexDB: self.indexDB))
+            }
+
+        case "pulseOpenPermissionPane":
+            let pane = args["pane"] as? String ?? "files"
+            reply(PulseSystemCare.openPermissionPane(pane: pane))
+
         case "openPrivacySettings":
             if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
                 NSWorkspace.shared.open(u)

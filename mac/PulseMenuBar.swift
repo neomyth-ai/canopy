@@ -1,7 +1,7 @@
 import Cocoa
 import WebKit
 
-/// Native macOS Menu Bar Widget (`NSStatusItem` + Live Obsidian Bento `NSPopover`) for Canopy Pulse.
+/// Native macOS Menu Bar Widget (`NSStatusItem` + Live Frosted-Glass Sanctuary `NSPopover`) for Canopy Pulse.
 /// Uses 0.0% idle background CPU — live 2.0s telemetry polling runs ONLY while the popover is open on screen.
 final class PulseMenuBarController: NSObject, NSPopoverDelegate, WKScriptMessageHandlerWithReply {
     private var statusItem: NSStatusItem?
@@ -83,18 +83,18 @@ final class PulseMenuBarController: NSObject, NSPopoverDelegate, WKScriptMessage
         cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "pulseMenu")
         cfg.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
 
-        let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 364, height: 530), configuration: cfg)
+        let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 388, height: 558), configuration: cfg)
         wv.setValue(false, forKey: "drawsBackground")
 
         let vc = NSViewController()
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 364, height: 530))
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 388, height: 558))
         wv.frame = container.bounds
         wv.autoresizingMask = [.width, .height]
         container.addSubview(wv)
         vc.view = container
 
         let pop = NSPopover()
-        pop.contentSize = NSSize(width: 364, height: 530)
+        pop.contentSize = NSSize(width: 388, height: 558)
         pop.behavior = .transient
         pop.animates = true
         pop.appearance = NSAppearance(named: .darkAqua)

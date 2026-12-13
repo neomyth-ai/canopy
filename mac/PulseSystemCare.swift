@@ -3,8 +3,8 @@ import Darwin
 import IOKit.ps
 import SQLite3
 
-/// 100% On-Device CleanMyMac-Grade System Vitals, Memory Optimizer, Complete App Uninstaller,
-/// Startup/Speed Maintenance & Privacy/Protection Engine for Canopy Pulse & Menu Bar Widget.
+/// 100% On-Device System Vitals, Memory Purifier, Complete Application Curator,
+/// Velocity/Startup Maintenance & Aegis Protection Engine for Canopy Pulse & Menu Bar Widget.
 enum PulseSystemCare {
     private static let telemetryLock = NSLock()
     private static var prevCPUTicks: (user: UInt64, sys: UInt64, nice: UInt64, idle: UInt64)? = nil
@@ -344,7 +344,7 @@ enum PulseSystemCare {
         ]
     }
 
-    // MARK: - 2. 1-Click Free Up RAM (CleanMyMac Memory Relief)
+    // MARK: - 2. 1-Click Memory Purifier & Purgeable Cache Relief
     static func optimizeMemory() -> [String: Any] {
         let before = liveVitals(includeProcesses: false)
         let beforeAvail = (before["ramAvailableBytes"] as? Int64) ?? 0
@@ -1078,5 +1078,148 @@ enum PulseSystemCare {
         default:
             return ["ok": false, "message": "Unknown privacy category."]
         }
+    }
+
+    // MARK: - 6. Atelier Precision Utilities (Time Machine Snapshots, Similar Media, Downloads/Mail & Permissions)
+    static func scanAtelierExtras(indexDB: IndexDB) -> [String: Any] {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        let now = Date().timeIntervalSince1970
+
+        // 1. Local APFS Time Machine Snapshots
+        let tmOut = runSimpleCLI("/usr/bin/tmutil", ["listlocalsnapshots", "/"]).out
+        var snapshots: [String] = []
+        for line in tmOut.split(separator: "\n") {
+            let s = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if s.contains("com.apple.TimeMachine") {
+                snapshots.append(s)
+            }
+        }
+
+        // 2. Downloads & Mail Cached Attachments
+        var downloadItems: [[String: Any]] = []
+        var downloadBytes: Int64 = 0
+        let dlDir = home.appendingPathComponent("Downloads")
+        if let urls = try? fm.contentsOfDirectory(at: dlDir, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .totalFileAllocatedSizeKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) {
+            for u in urls {
+                guard let rv = try? u.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .totalFileAllocatedSizeKey, .contentModificationDateKey]),
+                      !(rv.isDirectory ?? false) else { continue }
+                let sz = Int64(rv.totalFileAllocatedSize ?? rv.fileSize ?? 0)
+                guard sz >= 2 * 1000 * 1000 else { continue }
+                let mt = rv.contentModificationDate?.timeIntervalSince1970 ?? now
+                let ageDays = max(0, Int((now - mt) / 86_400))
+                downloadBytes += sz
+                downloadItems.append([
+                    "path": u.path,
+                    "name": u.lastPathComponent,
+                    "parentPath": dlDir.path,
+                    "size": sz,
+                    "mtime": mt,
+                    "reason": ageDays == 0 ? "Downloaded today" : "In Downloads · \(ageDays)d old"
+                ])
+            }
+        }
+        downloadItems.sort { (($0["size"] as? Int64) ?? 0) > (($1["size"] as? Int64) ?? 0) }
+
+        var mailBytes: Int64 = 0
+        var mailItems: [[String: Any]] = []
+        let mailDl = home.appendingPathComponent("Library/Containers/com.apple.mail/Data/Library/Mail Downloads")
+        if let en = fm.enumerator(at: mailDl, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey], options: [.skipsHiddenFiles]) {
+            var count = 0
+            for case let fURL as URL in en {
+                count += 1
+                if count > 250 { break }
+                if let rv = try? fURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey]), !(rv.isDirectory ?? false) {
+                    let sz = Int64(rv.fileSize ?? 0)
+                    guard sz >= 250_000 else { continue }
+                    mailBytes += sz
+                    mailItems.append([
+                        "path": fURL.path,
+                        "name": fURL.lastPathComponent,
+                        "parentPath": fURL.deletingLastPathComponent().path,
+                        "size": sz,
+                        "reason": "Cached local Mail attachment copy"
+                    ])
+                }
+            }
+        }
+        mailItems.sort { (($0["size"] as? Int64) ?? 0) > (($1["size"] as? Int64) ?? 0) }
+
+        // 3. Similar / Burst Photos (Local Images Only — 0 B Cloud Hydration)
+        var similarPhotos: [[String: Any]] = []
+        var similarBytes: Int64 = 0
+        var db: OpaquePointer?
+        if sqlite3_open_v2(indexDB.dbPath, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK, let validDB = db {
+            sqlite3_busy_timeout(validDB, 1000)
+            var st: OpaquePointer?
+            let sql = """
+            SELECT path, name, parent_path, size, mtime
+            FROM entries
+            WHERE is_dir = 0 AND kind = 'image' AND cloud_state = 'local' AND size >= 800000
+            ORDER BY parent_path ASC, mtime ASC
+            LIMIT 1200;
+            """
+            struct ImgRow { let path: String; let name: String; let parent: String; let size: Int64; let mtime: Double }
+            var prev: ImgRow? = nil
+            if sqlite3_prepare_v2(validDB, sql, -1, &st, nil) == SQLITE_OK {
+                while sqlite3_step(st) == SQLITE_ROW {
+                    let p = sqlite3_column_text(st, 0).map { String(cString: $0) } ?? ""
+                    let n = sqlite3_column_text(st, 1).map { String(cString: $0) } ?? ""
+                    let pp = sqlite3_column_text(st, 2).map { String(cString: $0) } ?? ""
+                    let sz = sqlite3_column_int64(st, 3)
+                    let mt = sqlite3_column_double(st, 4)
+                    let cur = ImgRow(path: p, name: n, parent: pp, size: sz, mtime: mt)
+                    if let pr = prev, pr.parent == cur.parent {
+                        let dt = abs(cur.mtime - pr.mtime)
+                        let szRatio = Double(min(pr.size, cur.size)) / Double(max(1, max(pr.size, cur.size)))
+                        if dt <= 12.0 && szRatio >= 0.78 && similarPhotos.count < 40 {
+                            similarBytes += cur.size
+                            similarPhotos.append([
+                                "path": cur.path,
+                                "name": cur.name,
+                                "parentPath": cur.parent,
+                                "size": cur.size,
+                                "mtime": cur.mtime,
+                                "reason": "Burst / similar capture near \(pr.name)"
+                            ])
+                        }
+                    }
+                    prev = cur
+                }
+            }
+            sqlite3_finalize(st)
+            sqlite3_close(validDB)
+        }
+        similarPhotos.sort { (($0["size"] as? Int64) ?? 0) > (($1["size"] as? Int64) ?? 0) }
+
+        return [
+            "ok": true,
+            "timeMachineCount": snapshots.count,
+            "timeMachineSnapshots": snapshots,
+            "downloadsBytes": downloadBytes,
+            "downloadsCount": downloadItems.count,
+            "downloads": Array(downloadItems.prefix(35)),
+            "mailBytes": mailBytes,
+            "mailCount": mailItems.count,
+            "mailItems": Array(mailItems.prefix(25)),
+            "similarBytes": similarBytes,
+            "similarCount": similarPhotos.count,
+            "similarPhotos": similarPhotos
+        ]
+    }
+
+    static func openPermissionPane(pane: String) -> [String: Any] {
+        let anchor: String
+        switch pane {
+        case "camera": anchor = "Privacy_Camera"
+        case "mic": anchor = "Privacy_Microphone"
+        case "screen": anchor = "Privacy_ScreenCapture"
+        case "accessibility": anchor = "Privacy_Accessibility"
+        default: anchor = "Privacy_AllFiles"
+        }
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
+            NSWorkspace.shared.open(u)
+        }
+        return ["ok": true]
     }
 }
