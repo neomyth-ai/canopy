@@ -47,6 +47,74 @@ enum PulseSystemCare {
     ]
 
     // MARK: - 1. Hardware Chip, Live CPU, Mach VM RAM, Network Speed, Thermal & Top Processes
+    private static let coreTopologyCached: (perf: Int, eff: Int, label: String) = {
+        var pCores: Int32 = 0
+        var eCores: Int32 = 0
+        var sz = MemoryLayout<Int32>.size
+        _ = sysctlbyname("hw.perflevel0.physicalcpu", &pCores, &sz, nil, 0)
+        sz = MemoryLayout<Int32>.size
+        _ = sysctlbyname("hw.perflevel1.physicalcpu", &eCores, &sz, nil, 0)
+        if pCores > 0 && eCores > 0 {
+            return (Int(pCores), Int(eCores), "\(pCores)P + \(eCores)E Cores")
+        }
+        let total = ProcessInfo.processInfo.activeProcessorCount
+        return (total, 0, "\(total) Cores")
+    }()
+
+    /// TCC-Safe macOS Trash Recycler: routes through `NSWorkspace.shared.recycle` (Finder / DesktopServicesHelper)
+    /// so files on external home volumes (`/Volumes/Zion/...`) and Desktop/Downloads move cleanly into macOS Trash
+    /// even when direct `.Trashes` directory access is blocked by macOS TCC, and verifies on disk that the item is gone.
+    static func recycleURLsToTrash(_ urls: [URL]) -> (recycled: [String], errors: [String]) {
+        let fm = FileManager.default
+        let valid = urls.filter { fm.fileExists(atPath: $0.path) }
+        guard !valid.isEmpty else { return ([], []) }
+
+        var wsRecycled = Set<String>()
+        var wsError: Error? = nil
+
+        if Thread.isMainThread {
+            var done = false
+            NSWorkspace.shared.recycle(valid) { map, err in
+                for (orig, _) in map { wsRecycled.insert(orig.path) }
+                wsError = err
+                done = true
+            }
+            let deadline = Date().addingTimeInterval(6.0)
+            while !done && Date() < deadline {
+                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.015))
+            }
+        } else {
+            let sem = DispatchSemaphore(value: 0)
+            NSWorkspace.shared.recycle(valid) { map, err in
+                for (orig, _) in map { wsRecycled.insert(orig.path) }
+                wsError = err
+                sem.signal()
+            }
+            _ = sem.wait(timeout: .now() + 8.0)
+        }
+
+        var confirmed: [String] = []
+        var errors: [String] = []
+        for u in valid {
+            if !fm.fileExists(atPath: u.path) {
+                confirmed.append(u.path)
+                continue
+            }
+            do {
+                try fm.trashItem(at: u, resultingItemURL: nil)
+                if !fm.fileExists(atPath: u.path) {
+                    confirmed.append(u.path)
+                } else {
+                    errors.append("\((u.path as NSString).lastPathComponent): still present after Trash request")
+                }
+            } catch {
+                let reason = wsError?.localizedDescription ?? error.localizedDescription
+                errors.append("\((u.path as NSString).lastPathComponent): \(reason)")
+            }
+        }
+        return (confirmed, errors)
+    }
+
     private static let chipBrandCached: String = {
         var size: Int = 0
         if sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 0 {
@@ -206,8 +274,9 @@ enum PulseSystemCare {
                     appPath = ""
                 }
             }
-            if displayName == "ps" || displayName == "Finder" { continue }
+            if displayName == "ps" || displayName == "Finder" || displayName.hasPrefix("Canopy Test ") { continue }
 
+            let isQuitEligibleApp = isGUI && !appPath.contains("Canopy.app") && !appPath.contains("Canopy Test.app")
             let impact = (cpu * 4.0) + (Double(memBytes) / (1024.0 * 1024.0 * 32.0)) + (isGUI ? 3.0 : 0.0)
             rows.append(ProcRow(
                 pid: pid,
@@ -215,7 +284,7 @@ enum PulseSystemCare {
                 memBytes: memBytes,
                 name: displayName,
                 appPath: appPath,
-                isApp: isGUI || !appPath.isEmpty,
+                isApp: isQuitEligibleApp,
                 score: impact
             ))
         }
@@ -367,28 +436,29 @@ enum PulseSystemCare {
         let netTotalIn = Int64(min(UInt64(Int64.max), netRaw.inBytes))
         let netTotalOut = Int64(min(UInt64(Int64.max), netRaw.outBytes))
 
-        // Estimate silicon thermal envelope in °C from thermal state + live CPU load when SMC die sensor is sandboxed
-        let baseTemp: Double
-        switch th {
-        case .nominal: baseTemp = 41.0
-        case .fair: baseTemp = 58.0
-        case .serious: baseTemp = 76.0
-        case .critical: baseTemp = 89.0
-        @unknown default: baseTemp = 43.0
-        }
-        let estTempC = Int(min(96.0, round(baseTemp + (cpuPct * 0.28))))
+        // Real UNIX kernel 1m / 5m / 15m load averages (zero synthetic temperature guesses!)
+        var loadAvgs = [Double](repeating: 0, count: 3)
+        let loadCount = getloadavg(&loadAvgs, 3)
+        let loadAvg1m = loadCount >= 1 ? (loadAvgs[0] * 100).rounded() / 100.0 : 0.0
+        let loadAvgStr = loadCount >= 3
+            ? String(format: "%.2f · %.2f · %.2f", loadAvgs[0], loadAvgs[1], loadAvgs[2])
+            : String(format: "%.2f", loadAvg1m)
 
         return [
             "ok": true,
             "macModel": macModelCached,
             "chipBrand": chipBrandCached,
             "coreCount": ProcessInfo.processInfo.activeProcessorCount,
+            "perfCores": coreTopologyCached.perf,
+            "effCores": coreTopologyCached.eff,
+            "coreTopology": coreTopologyCached.label,
+            "loadAvg1m": loadAvg1m,
+            "loadAvgFormatted": loadAvgStr,
             "cpuPercent": Int(cpuPct.rounded()),
             "cpuExact": (cpuPct * 10).rounded() / 10.0,
             "cpuUserExact": (cpuUserPct * 10).rounded() / 10.0,
             "cpuSysExact": (cpuSysPct * 10).rounded() / 10.0,
             "cpuAvailExact": (cpuAvailPct * 10).rounded() / 10.0,
-            "cpuTempC": estTempC,
             "ramTotalBytes": totalRAM,
             "ramUsedBytes": usedRAM,
             "ramAvailableBytes": availRAM,
@@ -706,26 +776,29 @@ enum PulseSystemCare {
 
         terminateAppIfRunning(appPath: appPath)
 
+        let safeAssoc = associatedPaths.filter {
+            $0.hasPrefix(home + "/Library/") && !$0.contains("..") && !$0.contains("app.canopy")
+        }
+        let allTargets = [appPath] + safeAssoc
         var freed: Int64 = 0
-        var movedCount = 0
-        let allTargets = [appPath] + associatedPaths.filter { $0.hasPrefix(home + "/Library/") }
-
+        var sizeByPath: [String: Int64] = [:]
+        var targetURLs: [URL] = []
         for p in allTargets where fm.fileExists(atPath: p) {
             let u = URL(fileURLWithPath: p)
-            let sz = fastFolderBytes(url: u, maxFiles: 600, deadline: CFAbsoluteTimeGetCurrent() + 0.8)
-            if (try? fm.trashItem(at: u, resultingItemURL: nil)) != nil {
-                freed += sz
-                movedCount += 1
-            }
+            sizeByPath[p] = fastFolderBytes(url: u, maxFiles: 600, deadline: CFAbsoluteTimeGetCurrent() + 0.8)
+            targetURLs.append(u)
         }
+        let res = recycleURLsToTrash(targetURLs)
+        let movedCount = res.recycled.count
+        for p in res.recycled { freed += sizeByPath[p] ?? 0 }
 
         return [
             "ok": movedCount > 0,
             "freedBytes": freed,
             "movedCount": movedCount,
             "message": movedCount > 0
-                ? "Uninstalled \(bName) + \(max(0, movedCount - 1)) leftover file(s) to Trash (\(StorageAI.formatByteCount(freed)))"
-                : "macOS requires administrator permission in Finder to move \(bName) to Trash."
+                ? "Uninstalled \(bName) + \(max(0, movedCount - 1)) support folder(s) to Trash (\(StorageAI.formatByteCount(freed)))"
+                : (res.errors.first ?? "macOS requires administrator confirmation in Finder to move \(bName) to Trash.")
         ]
     }
 
@@ -739,23 +812,23 @@ enum PulseSystemCare {
 
         terminateAppIfRunning(appPath: appPath)
 
-        var freed: Int64 = 0
-        var count = 0
+        var sizeByPath: [String: Int64] = [:]
+        var urls: [URL] = []
         for p in resetPaths where p.hasPrefix(home + "/Library/") && fm.fileExists(atPath: p) {
             let u = URL(fileURLWithPath: p)
-            let sz = fastFolderBytes(url: u, maxFiles: 400, deadline: CFAbsoluteTimeGetCurrent() + 0.5)
-            if (try? fm.trashItem(at: u, resultingItemURL: nil)) != nil {
-                freed += sz
-                count += 1
-            }
+            sizeByPath[p] = fastFolderBytes(url: u, maxFiles: 400, deadline: CFAbsoluteTimeGetCurrent() + 0.5)
+            urls.append(u)
         }
+        let res = recycleURLsToTrash(urls)
+        let count = res.recycled.count
+        let freed = res.recycled.reduce(Int64(0)) { $0 + (sizeByPath[$1] ?? 0) }
 
         return [
-            "ok": true,
+            "ok": count > 0 || urls.isEmpty,
             "freedBytes": freed,
             "message": count > 0
                 ? "Reset \(bName): moved \(count) cache/state item(s) (\(StorageAI.formatByteCount(freed))) to Trash."
-                : "\(bName) already has a clean state."
+                : (res.errors.first ?? "\(bName) already has a clean state.")
         ]
     }
 
@@ -902,29 +975,29 @@ enum PulseSystemCare {
             return ["ok": true, "message": "Rebuilt macOS QuickLook thumbnail cache."]
 
         case "clean_logs":
-            var freed: Int64 = 0
-            var removed = 0
-            let diagDir = home.appendingPathComponent("Library/Logs/DiagnosticReports")
-            if let items = try? fm.contentsOfDirectory(at: diagDir, includingPropertiesForKeys: [.fileSizeKey], options: []) {
+            var sizeByPath: [String: Int64] = [:]
+            var urls: [URL] = []
+            let logsRoot = home.appendingPathComponent("Library/Logs")
+            if let items = try? fm.contentsOfDirectory(at: logsRoot, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) {
                 for u in items {
-                    let sz = Int64((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
-                    if (try? fm.trashItem(at: u, resultingItemURL: nil)) != nil {
-                        freed += sz
-                        removed += 1
-                    }
+                    sizeByPath[u.path] = fastFolderBytes(url: u, maxFiles: 250, deadline: CFAbsoluteTimeGetCurrent() + 0.25)
+                    urls.append(u)
                 }
             }
+            let res = recycleURLsToTrash(urls)
+            let removed = res.recycled.count
+            let freed = res.recycled.reduce(Int64(0)) { $0 + (sizeByPath[$1] ?? 0) }
             return [
-                "ok": true,
+                "ok": removed > 0 || urls.isEmpty,
                 "freedBytes": freed,
                 "message": removed > 0
-                    ? "Moved \(removed) diagnostic crash report(s) (\(StorageAI.formatByteCount(freed))) to Trash."
-                    : "Diagnostic reports are already clean."
+                    ? "Moved \(removed) log folder(s)/report(s) (\(StorageAI.formatByteCount(freed))) to Trash."
+                    : (res.errors.first ?? "Diagnostic & application logs are already clean.")
             ]
 
         case "broken_logins":
             let uaDir = home.appendingPathComponent("Library/LaunchAgents")
-            var removed = 0
+            var brokenURLs: [URL] = []
             if let items = try? fm.contentsOfDirectory(at: uaDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
                 for u in items where u.pathExtension.lowercased() == "plist" {
                     guard let data = try? Data(contentsOf: u),
@@ -934,15 +1007,14 @@ enum PulseSystemCare {
                         execPath = first
                     }
                     if !execPath.isEmpty && !fm.fileExists(atPath: execPath) {
-                        if (try? fm.trashItem(at: u, resultingItemURL: nil)) != nil {
-                            removed += 1
-                        }
+                        brokenURLs.append(u)
                     }
                 }
             }
+            let res = recycleURLsToTrash(brokenURLs)
             return [
                 "ok": true,
-                "message": removed > 0 ? "Moved \(removed) broken LaunchAgent plist(s) to Trash." : "Zero broken user LaunchAgents found."
+                "message": !res.recycled.isEmpty ? "Moved \(res.recycled.count) broken LaunchAgent plist(s) to Trash." : "Zero broken user LaunchAgents found."
             ]
 
         default:
@@ -975,10 +1047,11 @@ enum PulseSystemCare {
             return ["ok": false, "message": "Only user LaunchAgents in ~/Library/LaunchAgents can be moved to Trash directly."]
         }
         _ = runSimpleCLI("/bin/launchctl", ["unload", path])
-        if (try? fm.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)) != nil {
+        let res = recycleURLsToTrash([URL(fileURLWithPath: path)])
+        if !res.recycled.isEmpty {
             return ["ok": true, "message": "Unloaded & moved \((path as NSString).lastPathComponent) to Trash."]
         }
-        return ["ok": false, "message": "Could not move LaunchAgent to Trash."]
+        return ["ok": false, "message": res.errors.first ?? "Could not move LaunchAgent to Trash."]
     }
 
     // MARK: - 5. Protection Shield & Privacy Trace Cleaner
@@ -1079,13 +1152,19 @@ enum PulseSystemCare {
                 "title": "Download History Log",
                 "subtitle": "\(quarantineCount) logged download URLs in LaunchServices",
                 "metric": "\(quarantineCount) records",
+                "bytes": 0,
+                "itemCount": quarantineCount,
+                "actionLabel": "Clear Log",
                 "canClean": quarantineCount > 0
             ],
             [
                 "id": "saved_states",
                 "title": "Saved Window Snapshots",
-                "subtitle": "\(savedStateCount) app window state folders",
+                "subtitle": "\(savedStateCount) app window state folders in ~/Library",
                 "metric": StorageAI.formatByteCount(savedStateBytes),
+                "bytes": savedStateBytes,
+                "itemCount": savedStateCount,
+                "actionLabel": "Trash States",
                 "canClean": savedStateCount > 0
             ],
             [
@@ -1093,23 +1172,33 @@ enum PulseSystemCare {
                 "title": "Recent Items Lists",
                 "subtitle": "macOS Recent Documents & Servers lists",
                 "metric": StorageAI.formatByteCount(recentsBytes),
+                "bytes": recentsBytes,
+                "itemCount": 1,
+                "actionLabel": "Clear Lists",
                 "canClean": recentsBytes > 0
             ],
             [
                 "id": "ql_privacy",
                 "title": "QuickLook Preview Cache",
                 "subtitle": "Cached preview thumbnails of viewed files",
-                "metric": "Reset",
+                "metric": "Rebuild",
+                "bytes": 0,
+                "itemCount": 1,
+                "actionLabel": "Reset Cache",
                 "canClean": true
             ]
         ]
 
+        let activeCount = shields.filter { ($0["ok"] as? Bool) == true }.count
         return [
             "ok": true,
+            "shieldScore": Int(round((Double(activeCount) / Double(max(1, shields.count))) * 100.0)),
             "shields": shields,
             "suspiciousItems": suspiciousItems,
+            "persistenceFindings": suspiciousItems,
             "threatCount": suspiciousItems.count,
-            "privacy": privacyCategories
+            "privacy": privacyCategories,
+            "privacyTraces": privacyCategories
         ]
     }
 
@@ -1130,23 +1219,17 @@ enum PulseSystemCare {
 
         case "saved_states":
             let dir = home.appendingPathComponent("Library/Saved Application State")
-            var count = 0
-            if let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: []) {
-                for u in items where !u.lastPathComponent.contains("app.canopy") {
-                    if (try? fm.trashItem(at: u, resultingItemURL: nil)) != nil { count += 1 }
-                }
-            }
-            return ["ok": true, "message": "Moved \(count) saved window state folder(s) to Trash."]
+            let items = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [])) ?? [])
+                .filter { !$0.lastPathComponent.contains("app.canopy") }
+            let res = recycleURLsToTrash(items)
+            return ["ok": !res.recycled.isEmpty || items.isEmpty, "message": !res.recycled.isEmpty ? "Moved \(res.recycled.count) saved window state folder(s) to Trash." : (res.errors.first ?? "Saved window states are already clean.")]
 
         case "recent_items":
             let dir = home.appendingPathComponent("Library/Application Support/com.apple.sharedfilelist")
-            var count = 0
-            if let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: []) {
-                for u in items where u.lastPathComponent.contains("RecentDocuments") || u.lastPathComponent.contains("RecentServers") {
-                    if (try? fm.trashItem(at: u, resultingItemURL: nil)) != nil { count += 1 }
-                }
-            }
-            return ["ok": true, "message": count > 0 ? "Cleared \(count) Recent Items list(s)." : "Recent Items lists are already clear."]
+            let items = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [])) ?? [])
+                .filter { $0.lastPathComponent.contains("RecentDocuments") || $0.lastPathComponent.contains("RecentServers") }
+            let res = recycleURLsToTrash(items)
+            return ["ok": !res.recycled.isEmpty || items.isEmpty, "message": !res.recycled.isEmpty ? "Cleared \(res.recycled.count) Recent Items list(s) to Trash." : (res.errors.first ?? "Recent Items lists are already clear.")]
 
         case "ql_privacy":
             _ = runSimpleCLI("/usr/bin/qlmanage", ["-r", "cache"])
@@ -1491,48 +1574,65 @@ enum PulseSystemCare {
             .volumeNameKey,
             .volumeTotalCapacityKey,
             .volumeAvailableCapacityForImportantUsageKey,
-            .volumeAvailableCapacityKey
+            .volumeAvailableCapacityKey,
+            .volumeLocalizedFormatDescriptionKey
         ])
         let volName = rv?.volumeName ?? "Macintosh HD"
         let totalBytes = Int64(rv?.volumeTotalCapacity ?? 245_107_195_904)
-        let availImp = rv?.volumeAvailableCapacityForImportantUsage ?? Int64(rv?.volumeAvailableCapacity ?? 0)
+        let strictFree = Int64(rv?.volumeAvailableCapacity ?? 0)
+        let availImp = rv?.volumeAvailableCapacityForImportantUsage ?? strictFree
         let freeBytes = max(0, availImp)
+        let purgeableBytes = max(0, availImp - strictFree)
         let usedBytes = max(0, totalBytes - freeBytes)
+        let fsFormat = rv?.volumeLocalizedFormatDescription ?? "APFS"
 
         let home = fm.homeDirectoryForCurrentUser
+        let homeOnExternal = home.path.hasPrefix("/Volumes/")
         var appsBytes: Int64 = 0
         if let appURLs = try? fm.contentsOfDirectory(at: URL(fileURLWithPath: "/Applications"), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
             for u in appURLs where u.pathExtension == "app" {
                 appsBytes += spotlightOrFastBytes(u, maxFiles: 60)
             }
         }
-        let dlBytes = fastFolderBytes(url: home.appendingPathComponent("Downloads"), maxFiles: 400, deadline: CFAbsoluteTimeGetCurrent() + 0.12)
-        let docBytes = fastFolderBytes(url: home.appendingPathComponent("Documents"), maxFiles: 400, deadline: CFAbsoluteTimeGetCurrent() + 0.12)
-        let deskBytes = fastFolderBytes(url: home.appendingPathComponent("Desktop"), maxFiles: 300, deadline: CFAbsoluteTimeGetCurrent() + 0.08)
-        let trashBytes = fastFolderBytes(url: home.appendingPathComponent(".Trash"), maxFiles: 300, deadline: CFAbsoluteTimeGetCurrent() + 0.08)
-        let knownSum = appsBytes + dlBytes + docBytes + deskBytes
-        let otherBytes = max(0, usedBytes - knownSum)
+        let sysLibBytes = fastFolderBytes(url: URL(fileURLWithPath: "/Library"), maxFiles: 450, deadline: CFAbsoluteTimeGetCurrent() + 0.12)
+        let dlBytes = homeOnExternal ? 0 : fastFolderBytes(url: home.appendingPathComponent("Downloads"), maxFiles: 400, deadline: CFAbsoluteTimeGetCurrent() + 0.10)
+        let docBytes = homeOnExternal ? 0 : fastFolderBytes(url: home.appendingPathComponent("Documents"), maxFiles: 400, deadline: CFAbsoluteTimeGetCurrent() + 0.10)
+        let trashURL = home.appendingPathComponent(".Trash")
+        let trashReadable = (try? fm.contentsOfDirectory(atPath: trashURL.path)) != nil
+        let trashBytes = trashReadable ? fastFolderBytes(url: trashURL, maxFiles: 300, deadline: CFAbsoluteTimeGetCurrent() + 0.08) : 0
 
-        let segments: [[String: Any]] = [
-            ["id": "apps", "label": "Applications", "bytes": appsBytes, "formatted": StorageAI.formatByteCount(appsBytes), "color": "#fb7185"],
-            ["id": "downloads", "label": "Downloads", "bytes": dlBytes, "formatted": StorageAI.formatByteCount(dlBytes), "color": "#e879f9"],
-            ["id": "documents", "label": "Documents", "bytes": docBytes, "formatted": StorageAI.formatByteCount(docBytes), "color": "#818cf8"],
-            ["id": "desktop", "label": "Desktop", "bytes": deskBytes, "formatted": StorageAI.formatByteCount(deskBytes), "color": "#34d399"],
-            ["id": "other", "label": "System & Other", "bytes": otherBytes, "formatted": StorageAI.formatByteCount(otherBytes), "color": "#e2e8f0"]
+        var segments: [[String: Any]] = [
+            ["id": "apps", "label": "Applications", "bytes": appsBytes, "formatted": StorageAI.formatByteCount(appsBytes), "color": "#ff6b6b"]
         ]
+        if homeOnExternal {
+            segments.append(["id": "library", "label": "System Library", "bytes": sysLibBytes, "formatted": StorageAI.formatByteCount(sysLibBytes), "color": "#fbbf24"])
+            segments.append(["id": "purgeable", "label": "APFS Purgeable", "bytes": purgeableBytes, "formatted": StorageAI.formatByteCount(purgeableBytes), "color": "#2dd4bf"])
+            let otherBytes = max(0, usedBytes - appsBytes - sysLibBytes)
+            segments.append(["id": "other", "label": "macOS & Containers", "bytes": otherBytes, "formatted": StorageAI.formatByteCount(otherBytes), "color": "#60a5fa"])
+        } else {
+            segments.append(["id": "downloads", "label": "Downloads", "bytes": dlBytes, "formatted": StorageAI.formatByteCount(dlBytes), "color": "#fbbf24"])
+            segments.append(["id": "documents", "label": "Documents", "bytes": docBytes, "formatted": StorageAI.formatByteCount(docBytes), "color": "#2dd4bf"])
+            let otherBytes = max(0, usedBytes - appsBytes - dlBytes - docBytes)
+            segments.append(["id": "other", "label": "macOS & System", "bytes": otherBytes, "formatted": StorageAI.formatByteCount(otherBytes), "color": "#60a5fa"])
+        }
+
+        let fvActive = runSimpleCLI("/usr/bin/fdesetup", ["status"]).out.lowercased().contains("on")
 
         let info: [String: Any] = [
             "name": volName,
             "totalBytes": totalBytes,
             "freeBytes": freeBytes,
             "usedBytes": usedBytes,
+            "purgeableBytes": purgeableBytes,
             "totalFormatted": StorageAI.formatByteCount(totalBytes),
             "freeFormatted": StorageAI.formatByteCount(freeBytes),
             "usedFormatted": StorageAI.formatByteCount(usedBytes),
-            "healthPercent": 99,
-            "tempC": 35,
+            "purgeableFormatted": StorageAI.formatByteCount(purgeableBytes),
+            "fileSystem": fsFormat,
+            "fileVaultEncrypted": fvActive,
+            "trashReadable": trashReadable,
             "trashBytes": trashBytes,
-            "trashFormatted": StorageAI.formatByteCount(trashBytes),
+            "trashFormatted": trashReadable ? StorageAI.formatByteCount(trashBytes) : "Full Disk Access Required",
             "segments": segments
         ]
         telemetryLock.lock()
@@ -1545,13 +1645,15 @@ enum PulseSystemCare {
         let fm = FileManager.default
         let trashURL = (try? fm.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false))
             ?? fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
+        guard let items = try? fm.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: [.fileSizeKey], options: []) else {
+            _ = openPermissionPane(pane: "Privacy_AllFiles")
+            return ["ok": false, "needsFDA": true, "message": "Grant Full Disk Access to Canopy in System Settings to inspect & empty macOS Trash directly."]
+        }
         var removed = 0
         var freed: Int64 = 0
-        if let items = try? fm.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: [.fileSizeKey], options: []) {
-            for u in items {
-                freed += fastFolderBytes(url: u, maxFiles: 120, deadline: CFAbsoluteTimeGetCurrent() + 0.08)
-                if (try? fm.removeItem(at: u)) != nil { removed += 1 }
-            }
+        for u in items {
+            freed += fastFolderBytes(url: u, maxFiles: 120, deadline: CFAbsoluteTimeGetCurrent() + 0.08)
+            if (try? fm.removeItem(at: u)) != nil { removed += 1 }
         }
         telemetryLock.lock()
         cachedPrimaryDisk.ts = 0

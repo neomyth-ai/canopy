@@ -614,6 +614,41 @@ enum StorageAI {
                 }
             }
             sqlite3_finalize(topStmt)
+
+            // Dedicated cloud-volume aggregate pass so smaller cloud files aren't crowded out by multi-GB physical RAW files
+            var cloudStmt: OpaquePointer?
+            let cloudSQL = """
+            SELECT volume_uuid, cloud_state, COUNT(*), COALESCE(SUM(size), 0)
+            FROM entries
+            WHERE volume_uuid LIKE 'cloud:%' AND is_dir = 0
+            GROUP BY volume_uuid, cloud_state;
+            """
+            if sqlite3_prepare_v2(db, cloudSQL, -1, &cloudStmt, nil) == SQLITE_OK {
+                var exactTotal: [String: Int64] = [:]
+                var exactLocal: [String: Int64] = [:]
+                var exactLocalCnt: [String: Int] = [:]
+                var exactOnlineCnt: [String: Int] = [:]
+                while sqlite3_step(cloudStmt) == SQLITE_ROW {
+                    let vUUID = sqlite3_column_text(cloudStmt, 0).map { String(cString: $0) } ?? ""
+                    let cState = sqlite3_column_text(cloudStmt, 1).map { String(cString: $0) } ?? "local"
+                    let cnt = Int(sqlite3_column_int64(cloudStmt, 2))
+                    let sumSz = sqlite3_column_int64(cloudStmt, 3)
+                    exactTotal[vUUID, default: 0] += sumSz
+                    if cState == "cloud_stub" {
+                        exactOnlineCnt[vUUID, default: 0] += cnt
+                    } else {
+                        exactLocal[vUUID, default: 0] += sumSz
+                        exactLocalCnt[vUUID, default: 0] += cnt
+                    }
+                }
+                for (u, tot) in exactTotal {
+                    volCloudTotalBytes[u] = max(volCloudTotalBytes[u] ?? 0, tot)
+                    volCloudLocalBytes[u] = max(volCloudLocalBytes[u] ?? 0, exactLocal[u] ?? 0)
+                    volCloudLocalCount[u] = max(volCloudLocalCount[u] ?? 0, exactLocalCnt[u] ?? 0)
+                    volCloudOnlineCount[u] = max(volCloudOnlineCount[u] ?? 0, exactOnlineCnt[u] ?? 0)
+                }
+            }
+            sqlite3_finalize(cloudStmt)
         }
 
         // Inject `/Applications` analytics into the root system volume (`/`) so Macintosh HD shows its real installed apps!
@@ -757,6 +792,41 @@ enum StorageAI {
                 }
                 if spec.isEjectable && spec.freeBytes > (bestExternalTarget?.freeBytes ?? 50 * 1000 * 1000 * 1000) {
                     bestExternalTarget = (spec.name, spec.path, spec.freeBytes)
+                }
+            }
+
+            if spec.isCloud && spec.isOnline && ((volCloudLocalCount[spec.volumeUUID] ?? 0) + (volCloudOnlineCount[spec.volumeUUID] ?? 0)) == 0 {
+                // Fast 0 B-hydration metadata-only stat sample across top-level cloud folders (never opens file bytes!)
+                let cRoot = URL(fileURLWithPath: spec.path)
+                let cDeadline = CFAbsoluteTimeGetCurrent() + 0.12
+                let cKeys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .totalFileAllocatedSizeKey, .ubiquitousItemDownloadingStatusKey]
+                if let en = fm.enumerator(at: cRoot, includingPropertiesForKeys: cKeys, options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
+                    var sampled = 0
+                    var locBytes: Int64 = 0
+                    var totBytes: Int64 = 0
+                    var locCnt = 0
+                    var stubCnt = 0
+                    for case let fURL as URL in en {
+                        sampled += 1
+                        if sampled > 400 || CFAbsoluteTimeGetCurrent() > cDeadline { break }
+                        guard let rv = try? fURL.resourceValues(forKeys: Set(cKeys)),
+                              !(rv.isDirectory ?? false) else { continue }
+                        let logical = Int64(rv.fileSize ?? 0)
+                        let alloc = Int64(rv.totalFileAllocatedSize ?? 0)
+                        let dlStatus = rv.ubiquitousItemDownloadingStatus
+                        let isStub = (dlStatus == .notDownloaded) || (logical > 8192 && alloc == 0)
+                        totBytes += logical
+                        if isStub {
+                            stubCnt += 1
+                        } else {
+                            locBytes += max(alloc, logical)
+                            locCnt += 1
+                        }
+                    }
+                    volCloudTotalBytes[spec.volumeUUID] = totBytes
+                    volCloudLocalBytes[spec.volumeUUID] = locBytes
+                    volCloudLocalCount[spec.volumeUUID] = locCnt
+                    volCloudOnlineCount[spec.volumeUUID] = stubCnt
                 }
             }
 
@@ -906,19 +976,21 @@ enum StorageAI {
         var categories: [[String: Any]] = []
         var totalReclaimable: Int64 = 0
         var safeOneClickBytes: Int64 = 0
-        let dirScanDeadline = CFAbsoluteTimeGetCurrent() + 0.90
 
         // CATEGORY A: Trash Bins
         let trashURL = (try? fm.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false))
             ?? home.appendingPathComponent(".Trash")
+        let trashDeadline = CFAbsoluteTimeGetCurrent() + 0.45
         var trashItems: [[String: Any]] = []
         var trashBytes: Int64 = 0
-        if let tUrls = try? fm.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey], options: []) {
+        let trashDirUrls = try? fm.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey], options: [])
+        let trashReadable = (trashDirUrls != nil)
+        if let tUrls = trashDirUrls {
             for u in tUrls where u.lastPathComponent != ".DS_Store" {
                 let rv = try? u.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
                 let sz: Int64
                 if rv?.isDirectory == true {
-                    sz = shallowDirSize(url: u, maxFiles: 700, deadline: dirScanDeadline).bytes
+                    sz = shallowDirSize(url: u, maxFiles: 700, deadline: trashDeadline).bytes
                 } else {
                     sz = Int64(rv?.fileSize ?? 0)
                 }
@@ -944,9 +1016,11 @@ enum StorageAI {
                 "id": "trash",
                 "icon": "trash",
                 "title": "Unemptied Trash Bin",
+                "subtitle": "Files already thrown in Trash still occupying drive capacity",
                 "badge": "100% Safe · Auto-Care",
                 "safetyLevel": "safe",
                 "actionMode": "emptyTrash",
+                "actionLabel": "Empty Trash",
                 "whatHappens": "Permanently frees space held by items you already threw in the Trash.",
                 "explanation": "Files sitting in Trash still occupy real gigabytes on your drive until emptied.",
                 "totalBytes": trashBytes,
@@ -955,26 +1029,64 @@ enum StorageAI {
             ])
         }
 
-        // CATEGORY B: Leftover App Installers (.dmg, .pkg, .iso) in Downloads & Desktop
+        // CATEGORY B: Leftover App Installers (.dmg, .pkg, .iso, *_installer.app & loose .app bundles in Downloads)
         var installerItems: [[String: Any]] = []
         var installerBytes: Int64 = 0
+        let instDeadline = CFAbsoluteTimeGetCurrent() + 0.55
         for folderName in ["Downloads", "Desktop"] {
             let dir = home.appendingPathComponent(folderName)
-            guard let urls = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) else { continue }
+            guard let urls = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .fileSizeKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) else { continue }
             for u in urls {
                 let ext = u.pathExtension.lowercased()
-                guard ["dmg", "pkg", "iso"].contains(ext) else { continue }
+                let isDiskImg = ["dmg", "pkg", "iso", "mpkg"].contains(ext)
+                let isLooseAppInDownloads = (ext == "app" && folderName == "Downloads")
+                guard isDiskImg || isLooseAppInDownloads else { continue }
+
                 let rv = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-                let sz = Int64(rv?.fileSize ?? 0)
-                guard sz > 100_000 else { continue }
                 let mt = rv?.contentModificationDate?.timeIntervalSince1970 ?? now
+                let sz: Int64
+                if ext == "app" {
+                    if let md = NSMetadataItem(url: u),
+                       let num = md.value(forAttribute: kMDItemFSSize as String) as? NSNumber,
+                       num.int64Value > 0 {
+                        sz = num.int64Value
+                    } else {
+                        sz = shallowDirSize(url: u, maxFiles: 600, deadline: instDeadline).bytes
+                    }
+                } else {
+                    sz = Int64(rv?.fileSize ?? 0)
+                }
+                guard sz > 100_000 else { continue }
+
                 let stem = u.deletingPathExtension().lastPathComponent.lowercased()
                 let cleanStem = stem.replacingOccurrences(of: "[^a-z]", with: "", options: .regularExpression)
+                let isExplicitInstallerApp = ext == "app" && (stem.contains("installer") || stem.contains("setup"))
                 let matchedInstalled = appTokens.contains { tok in
                     cleanStem.contains(tok) || (cleanStem.count >= 4 && tok.contains(cleanStem))
                 }
                 let ageDays = Int((now - mt) / 86_400)
-                if matchedInstalled || ageDays >= 5 {
+
+                if isLooseAppInDownloads {
+                    installerBytes += sz
+                    if isExplicitInstallerApp || matchedInstalled { safeOneClickBytes += sz }
+                    let reasonText: String
+                    if isExplicitInstallerApp {
+                        reasonText = "Setup installer bundle sitting in Downloads (\(max(1, ageDays))d old)"
+                    } else if matchedInstalled {
+                        reasonText = "✓ Already installed in /Applications — duplicate .app copy sitting in Downloads"
+                    } else {
+                        reasonText = "Uninstalled .app bundle sitting in Downloads instead of /Applications (\(max(1, ageDays))d old)"
+                    }
+                    installerItems.append(enrichWithDrive([
+                        "path": u.path,
+                        "name": u.lastPathComponent,
+                        "parentPath": dir.path,
+                        "size": sz,
+                        "mtime": mt,
+                        "reason": reasonText,
+                        "preselected": isExplicitInstallerApp || matchedInstalled
+                    ]))
+                } else if matchedInstalled || ageDays >= 5 {
                     installerBytes += sz
                     if matchedInstalled { safeOneClickBytes += sz }
                     installerItems.append(enrichWithDrive([
@@ -997,30 +1109,36 @@ enum StorageAI {
             categories.append([
                 "id": "installers",
                 "icon": "archive",
-                "title": "Leftover App Installers (.dmg / .pkg)",
+                "title": "Leftover Installers & Duplicate Downloads (.dmg / .pkg / .app)",
+                "subtitle": "Setup disk images & duplicate app bundles sitting in Downloads or Desktop",
                 "badge": "Safe · Moves to Trash",
                 "safetyLevel": "safe",
                 "actionMode": "trash",
-                "whatHappens": "Moves old setup disk images to Trash (reversible). Your installed apps in /Applications are untouched.",
-                "explanation": "After dragging an app into /Applications, the downloaded .dmg or .pkg installer isn't needed anymore.",
+                "actionLabel": "Move to Trash",
+                "whatHappens": "Moves selected setup disk images & duplicate download bundles to macOS Trash (reversible). Installed apps in /Applications are never touched.",
+                "explanation": "After installing an app into /Applications, setup .dmg/.pkg files and duplicate .app bundles in Downloads waste disk space.",
                 "totalBytes": installerBytes,
                 "itemCount": installerItems.count,
                 "items": Array(installerItems.prefix(50))
             ])
         }
 
-        // CATEGORY C: Safe App Scratch Caches (~/Library/Caches)
+        // CATEGORY C: Real App Scratch Caches & Diagnostic Logs (~/Library/Caches, App Support Caches & ~/Library/Logs)
         let cachesRoot = home.appendingPathComponent("Library/Caches")
+        let appSupRoot = home.appendingPathComponent("Library/Application Support")
+        let logsRoot = home.appendingPathComponent("Library/Logs")
+        let cacheDeadline = CFAbsoluteTimeGetCurrent() + 0.70
         var cacheItems: [[String: Any]] = []
         var cacheBytes: Int64 = 0
+
         if let cDirs = try? fm.contentsOfDirectory(at: cachesRoot, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) {
             for cd in cDirs {
                 let name = cd.lastPathComponent
-                if protectedCacheNames.contains(name) || name.hasPrefix("com.apple.") { continue }
+                if protectedCacheNames.contains(name) || name.contains("app.canopy") { continue }
                 let rv = try? cd.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
                 guard rv?.isDirectory == true else { continue }
-                let (sz, _) = shallowDirSize(url: cd, maxFiles: 480, deadline: dirScanDeadline)
-                guard sz >= 8 * 1000 * 1000 else { continue }
+                let (sz, _) = shallowDirSize(url: cd, maxFiles: 520, deadline: cacheDeadline)
+                guard sz >= 1_500_000 else { continue }
                 cacheBytes += sz
                 safeOneClickBytes += sz
                 cacheItems.append(enrichWithDrive([
@@ -1029,26 +1147,81 @@ enum StorageAI {
                     "parentPath": cachesRoot.path,
                     "size": sz,
                     "mtime": rv?.contentModificationDate?.timeIntervalSince1970 ?? now,
-                    "reason": "Temporary scratch cache (\(name)) — app recreates fresh files automatically",
+                    "reason": "Temporary cache (\(name)) — recreated fresh on demand",
+                    "preselected": !name.hasPrefix("com.apple.")
+                ]))
+            }
+        }
+
+        // Chromium / Electron / AI App Support Scratch Caches (`Cache`, `Cache.noindex`, `Code Cache`, `GPUCache`)
+        let subCacheNames = ["Cache", "Cache.noindex", "Code Cache", "GPUCache", "DawnCache"]
+        if let supDirs = try? fm.contentsOfDirectory(at: appSupRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            let appSupDeadline = CFAbsoluteTimeGetCurrent() + 0.50
+            for sd in supDirs {
+                let appName = sd.lastPathComponent
+                if appName.contains("Canopy") || appName.hasPrefix("com.apple.") { continue }
+                for subName in subCacheNames {
+                    let subURL = sd.appendingPathComponent(subName)
+                    var isDir: ObjCBool = false
+                    guard fm.fileExists(atPath: subURL.path, isDirectory: &isDir), isDir.boolValue else { continue }
+                    let (sz, _) = shallowDirSize(url: subURL, maxFiles: 500, deadline: appSupDeadline)
+                    guard sz >= 2_000_000 else { continue }
+                    let mt = (try? subURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? now
+                    cacheBytes += sz
+                    safeOneClickBytes += sz
+                    cacheItems.append(enrichWithDrive([
+                        "path": subURL.path,
+                        "name": "\(appName) — \(subName)",
+                        "parentPath": sd.path,
+                        "size": sz,
+                        "mtime": mt,
+                        "reason": "Temporary \(subName) inside Application Support/\(appName) — logins & settings stay intact",
+                        "preselected": true
+                    ]))
+                }
+            }
+        }
+
+        // Application & Crash Logs (`~/Library/Logs/*`)
+        if let lDirs = try? fm.contentsOfDirectory(at: logsRoot, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) {
+            let logDeadline = CFAbsoluteTimeGetCurrent() + 0.35
+            for ld in lDirs {
+                let rv = try? ld.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
+                let sz = (rv?.isDirectory == true)
+                    ? shallowDirSize(url: ld, maxFiles: 400, deadline: logDeadline).bytes
+                    : Int64(rv?.fileSize ?? 0)
+                guard sz >= 1_000_000 else { continue }
+                cacheBytes += sz
+                safeOneClickBytes += sz
+                cacheItems.append(enrichWithDrive([
+                    "path": ld.path,
+                    "name": "Logs: \(ld.lastPathComponent)",
+                    "parentPath": logsRoot.path,
+                    "size": sz,
+                    "mtime": rv?.contentModificationDate?.timeIntervalSince1970 ?? now,
+                    "reason": "Diagnostic & runtime log history in ~/Library/Logs/\(ld.lastPathComponent)",
                     "preselected": true
                 ]))
             }
         }
+
         cacheItems.sort { (($0["size"] as? Int64) ?? 0) > (($1["size"] as? Int64) ?? 0) }
         if cacheBytes > 0 {
             totalReclaimable += cacheBytes
             categories.append([
                 "id": "caches",
                 "icon": "spark",
-                "title": "Bloated App Scratch Caches",
+                "title": "Application Scratch Caches & Diagnostic Logs",
+                "subtitle": "Real temporary caches in ~/Library/Caches, App Support & ~/Library/Logs",
                 "badge": "100% Safe · Auto-Rebuilt",
                 "safetyLevel": "safe",
                 "actionMode": "cleanCache",
-                "whatHappens": "Clears temporary scratch files only. Your logins, browser passwords, projects, and app settings are never touched.",
-                "explanation": "Browsers, AI tools, and creative apps accumulate gigabytes of old temporary cache files over time.",
+                "actionLabel": "Clear Caches",
+                "whatHappens": "Clears temporary cache & log files only. Your logins, browser passwords, projects, and app settings are never touched.",
+                "explanation": "Desktop apps, browsers, and creative suites accumulate temporary render, code, and diagnostic caches.",
                 "totalBytes": cacheBytes,
                 "itemCount": cacheItems.count,
-                "items": Array(cacheItems.prefix(40))
+                "items": Array(cacheItems.prefix(45))
             ])
         }
 
@@ -1254,14 +1427,36 @@ enum StorageAI {
             ])
         }
 
-        // CATEGORY G: Inactive Developer & AI Project Build Folders (node_modules, DerivedData, .build, .venv)
+        // CATEGORY G: Developer, Package Manager & AI Model Caches (~/.cache, DerivedData, node_modules, .venv)
         var devItems: [[String: Any]] = []
         var devBytes: Int64 = 0
+        let devDeadline = CFAbsoluteTimeGetCurrent() + 0.85
+
+        // Scan ~/.cache/* (HuggingFace models, uv, pip, codex-runtimes, hyperframes, playwright, etc.)
+        let dotCacheRoot = home.appendingPathComponent(".cache")
+        if let dcSubs = try? fm.contentsOfDirectory(at: dotCacheRoot, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) {
+            for sub in dcSubs {
+                let (sz, _) = shallowDirSize(url: sub, maxFiles: 1_400, deadline: devDeadline)
+                guard sz >= 5 * 1000 * 1000 else { continue }
+                let mt = (try? sub.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? now
+                devBytes += sz
+                devItems.append(enrichWithDrive([
+                    "path": sub.path,
+                    "name": "~/.cache/\(sub.lastPathComponent)",
+                    "parentPath": dotCacheRoot.path,
+                    "size": sz,
+                    "mtime": mt,
+                    "reason": "Developer / AI tool cache (\(sub.lastPathComponent)) — unchecked by default so model weights stay safe unless selected",
+                    "preselected": false
+                ]))
+            }
+        }
+
         let xcodeDerived = home.appendingPathComponent("Library/Developer/Xcode/DerivedData")
         if fm.fileExists(atPath: xcodeDerived.path),
            let ddSubs = try? fm.contentsOfDirectory(at: xcodeDerived, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) {
             for sub in ddSubs {
-                let (sz, _) = shallowDirSize(url: sub, maxFiles: 800, deadline: dirScanDeadline)
+                let (sz, _) = shallowDirSize(url: sub, maxFiles: 800, deadline: devDeadline)
                 guard sz >= 15 * 1000 * 1000 else { continue }
                 let mt = (try? sub.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? now
                 devBytes += sz
@@ -1278,6 +1473,7 @@ enum StorageAI {
         }
         let devScanRoots = ["Projects", "Developer", "Documents", "Desktop"].map { home.appendingPathComponent($0) }
         let heavyBuildNames: Set<String> = ["node_modules", ".build", ".next", "dist", "target", ".venv"]
+        let projDeadline = CFAbsoluteTimeGetCurrent() + 0.55
         for root in devScanRoots where fm.fileExists(atPath: root.path) {
             guard let topProjects = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { continue }
             for proj in topProjects.prefix(45) {
@@ -1288,7 +1484,7 @@ enum StorageAI {
                     let mt = (try? candidate.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? now
                     let ageDays = Int((now - mt) / 86_400)
                     guard ageDays >= 7 else { continue }
-                    let (sz, _) = shallowDirSize(url: candidate, maxFiles: 800, deadline: dirScanDeadline)
+                    let (sz, _) = shallowDirSize(url: candidate, maxFiles: 800, deadline: projDeadline)
                     guard sz >= 20 * 1000 * 1000 else { continue }
                     devBytes += sz
                     devItems.append(enrichWithDrive([
@@ -1309,10 +1505,12 @@ enum StorageAI {
             categories.append([
                 "id": "devtools",
                 "icon": "code",
-                "title": "Inactive Developer & AI Build Environments",
-                "badge": "Rebuildable Dependencies",
+                "title": "Developer, Package & AI Model Caches (~/.cache & Build Trees)",
+                "subtitle": "Opt-in developer caches (HuggingFace, uv, codex, DerivedData, node_modules)",
+                "badge": "Opt-In Review · Moves to Trash",
                 "safetyLevel": "review",
                 "actionMode": "trash",
+                "actionLabel": "Move Selected to Trash",
                 "whatHappens": "Moves selected dependency folders (like node_modules or .venv) to Trash. Your source code files are never touched.",
                 "explanation": "Downloaded package environments in older projects untouched for over a week.",
                 "totalBytes": devBytes,
@@ -1515,7 +1713,8 @@ enum StorageAI {
                 "cloudAccountCount": cloudAccountCount,
                 "offlineVaultCount": offlineVaultCount,
                 "installedAppsCount": installedApps.count,
-                "installedAppsBytes": totalInstalledAppsBytes
+                "installedAppsBytes": totalInstalledAppsBytes,
+                "trashReadable": trashReadable
             ],
             "vitals": vitalsPayload,
             "globalBreakdown": globalBreakdown,
@@ -1541,6 +1740,16 @@ enum StorageAI {
         if actionMode == "emptyTrash" {
             let trashURL = (try? fm.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false))
                 ?? fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
+            guard (try? fm.contentsOfDirectory(atPath: trashURL.path)) != nil else {
+                _ = PulseSystemCare.openPermissionPane(pane: "Privacy_AllFiles")
+                return [
+                    "ok": false,
+                    "needsFDA": true,
+                    "cleanedCount": 0,
+                    "freedBytes": 0,
+                    "message": "macOS protects direct Trash reading behind Full Disk Access — opened System Settings → Full Disk Access."
+                ]
+            }
             let targets = paths.isEmpty
                 ? ((try? fm.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: nil, options: []).map { $0.path }) ?? [])
                 : paths
@@ -1559,25 +1768,56 @@ enum StorageAI {
         }
 
         if actionMode == "cleanCache" {
-            let cachesRootPath = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches").path
+            let home = fm.homeDirectoryForCurrentUser.path
+            let allowedRoots = [
+                home + "/Library/Caches/",
+                home + "/Library/Logs/",
+                home + "/Library/Application Support/",
+                home + "/.cache/"
+            ]
             for p in paths {
-                guard p.hasPrefix(cachesRootPath + "/") else { continue }
+                guard allowedRoots.contains(where: { p.hasPrefix($0) }) else { continue }
                 let folderName = (p as NSString).lastPathComponent
-                if protectedCacheNames.contains(folderName) || folderName.hasPrefix("com.apple.") { continue }
+                if protectedCacheNames.contains(folderName) || p.contains("app.canopy") { continue }
+                // Inside Application Support, strictly restrict to known scratch cache subdirectories
+                if p.hasPrefix(home + "/Library/Application Support/") {
+                    let allowedSubs: Set<String> = ["Cache", "Cache.noindex", "Code Cache", "GPUCache", "DawnCache"]
+                    guard allowedSubs.contains(folderName) else { continue }
+                }
                 let u = URL(fileURLWithPath: p)
-                let (sz, _) = shallowDirSize(url: u, maxFiles: 1_800)
-                if let children = try? fm.contentsOfDirectory(at: u, includingPropertiesForKeys: nil, options: []) {
-                    var anyRemoved = false
-                    for ch in children {
-                        if (try? fm.removeItem(at: ch)) != nil { anyRemoved = true }
+                var isDir: ObjCBool = false
+                guard fm.fileExists(atPath: p, isDirectory: &isDir) else { continue }
+                if isDir.boolValue {
+                    let (sz, _) = shallowDirSize(url: u, maxFiles: 1_800)
+                    if let children = try? fm.contentsOfDirectory(at: u, includingPropertiesForKeys: nil, options: []) {
+                        var anyRemoved = false
+                        for ch in children {
+                            if (try? fm.removeItem(at: ch)) != nil { anyRemoved = true }
+                        }
+                        if anyRemoved || children.isEmpty {
+                            freedBytes += sz
+                            cleanedCount += 1
+                        }
+                    } else if !PulseSystemCare.recycleURLsToTrash([u]).recycled.isEmpty {
+                        freedBytes += sz
+                        cleanedCount += 1
                     }
-                    if anyRemoved {
+                } else {
+                    let sz = Int64(((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize) ?? 0)
+                    if (try? fm.removeItem(at: u)) != nil || !PulseSystemCare.recycleURLsToTrash([u]).recycled.isEmpty {
                         freedBytes += sz
                         cleanedCount += 1
                     }
                 }
             }
-            return ["ok": true, "cleanedCount": cleanedCount, "freedBytes": freedBytes, "message": "Cleared \(cleanedCount) app scratch cache\(cleanedCount == 1 ? "" : "s") (~\(formatByteCount(freedBytes)) freed)"]
+            return [
+                "ok": cleanedCount > 0,
+                "cleanedCount": cleanedCount,
+                "freedBytes": freedBytes,
+                "message": cleanedCount > 0
+                    ? "Cleared \(cleanedCount) cache/log target\(cleanedCount == 1 ? "" : "s") (~\(formatByteCount(freedBytes)) freed)"
+                    : "Selected cache folders could not be modified while their parent application is actively holding locks."
+            ]
         }
 
         if actionMode == "evictCloud" {
@@ -1598,39 +1838,54 @@ enum StorageAI {
             return ["ok": cleanedCount > 0, "cleanedCount": cleanedCount, "freedBytes": freedBytes, "message": msg]
         }
 
-        // Default: Reversible Move to macOS Trash (`actionMode == "trash"`)
-        var trashedPaths: [String] = []
+        // Default: Reversible Move to macOS Trash (`actionMode == "trash"`) via TCC-safe `NSWorkspace.shared.recycle`
+        var sizeByPath: [String: Int64] = [:]
+        var targetURLs: [URL] = []
         for p in paths {
-            let u = URL(fileURLWithPath: p)
             guard fm.fileExists(atPath: p) else { continue }
+            let u = URL(fileURLWithPath: p)
             var isDir: ObjCBool = false
             _ = fm.fileExists(atPath: p, isDirectory: &isDir)
             let sz: Int64
             if p.hasSuffix(".app") {
-                sz = (NSMetadataItem(url: u)?.value(forAttribute: kMDItemFSSize as String) as? NSNumber)?.int64Value ?? 0
+                sz = (NSMetadataItem(url: u)?.value(forAttribute: kMDItemFSSize as String) as? NSNumber)?.int64Value
+                    ?? shallowDirSize(url: u, maxFiles: 800).bytes
             } else if isDir.boolValue {
                 sz = shallowDirSize(url: u, maxFiles: 1_500).bytes
             } else {
                 sz = Int64(((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize) ?? 0)
             }
-            do {
-                try fm.trashItem(at: u, resultingItemURL: nil)
-                freedBytes += sz
-                cleanedCount += 1
-                trashedPaths.append(p)
-            } catch {
-                warnings.append("\((p as NSString).lastPathComponent): \(error.localizedDescription)")
-            }
+            sizeByPath[p] = sz
+            targetURLs.append(u)
         }
+
+        let recycleRes = PulseSystemCare.recycleURLsToTrash(targetURLs)
+        let trashedPaths = recycleRes.recycled
+        cleanedCount = trashedPaths.count
+        for p in trashedPaths { freedBytes += sizeByPath[p] ?? 0 }
+        warnings.append(contentsOf: recycleRes.errors)
+
         if !trashedPaths.isEmpty {
             indexDB.removePaths(trashedPaths)
         }
+
+        let ok = cleanedCount > 0
+        let msg: String
+        if cleanedCount > 0 && warnings.isEmpty {
+            msg = "Moved \(cleanedCount) item\(cleanedCount == 1 ? "" : "s") (\(formatByteCount(freedBytes))) to macOS Trash"
+        } else if cleanedCount > 0 {
+            msg = "Moved \(cleanedCount) item(s) (\(formatByteCount(freedBytes))) to Trash; \(warnings.count) skipped (\(warnings[0]))"
+        } else {
+            msg = warnings.first ?? "Could not move selected item(s) to Trash."
+        }
+
         return [
-            "ok": true,
+            "ok": ok,
             "cleanedCount": cleanedCount,
             "freedBytes": freedBytes,
             "trashedPaths": trashedPaths,
-            "message": "Moved \(cleanedCount) item\(cleanedCount == 1 ? "" : "s") (\(formatByteCount(freedBytes))) to Trash"
+            "warnings": warnings,
+            "message": msg
         ]
     }
 

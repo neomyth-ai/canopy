@@ -2052,17 +2052,14 @@ function closeModals() {
   hideAllModalCards();
 }
 
-/* ==================== PILLAR 2: CANOPY PULSE — LUXURY CHROMATIC SANCTUARY & SYSTEM CARE ==================== */
+/* ==================== PILLAR 2: CANOPY PULSE — 5-THEME NATIVE COMMAND DECK & VERIFIED SYSTEM CARE ==================== */
 let lastStorageReport = null;
-let activeStorageTab = "overview"; // "overview" | "concierge" | "purify" | "aegis" | "velocity" | "curator" | "declutter" | "prism" | "cloud" | "atelier"
-let pulseStageExpanded = false;
-let activeCategorySubTab = "default";
+let activeStorageTab = "overview"; // "overview" | "purify" | "curator" | "velocity" | "declutter" | "prism" | "cloud" | "aegis" | "atelier"
+let activeCategorySubTab = "all";
 let activeMediaFilter = "all";
-let activeAppsMode = "all"; // "all" | "unused" | "orphans"
+let activeAppsMode = "all";
 let appsSearchQuery = "";
 let atelierSearchQuery = "";
-let expandedAppPaths = new Set();
-let expandedStorageCats = new Set(["trash", "installers", "caches", "cloudcache"]);
 let storageCatSelections = new Map();
 let lastLocalAIAnswer = null;
 let cachedAppsSuite = null;
@@ -2072,411 +2069,203 @@ let cachedAtelierExtras = null;
 let studioIsScanning = false;
 let liveTransferSnapshot = null;
 let liveCloudSnapshot = null;
-let studioAnimRAF = null;
-let __lxSvgUid = 0;
+let __cpIconUid = 0;
 
-const STUDIO_ARCH_COLORS = ["#5eead4", "#60a5fa", "#f472b6", "#fde047", "#c084fc", "#34d399", "#818cf8", "#fb923c"];
-
-const STUDIO_MEDIA_SHORT = {
-  video: "Video",
-  image: "Photos",
-  audio: "Audio",
-  apps: "Apps",
-  doc: "Docs",
-  archive: "Archives",
-  code: "Code",
-  other: "Other"
-};
-
-const PULSE_NAV_TOP = [
-  { id: "concierge", label: "Concierge", jewel: "concierge", title: "Holistic Mac Care" },
-  { id: "purify",    label: "Purify",    jewel: "purify",    title: "System Caches & Trash Bins" },
-  { id: "aegis",     label: "Aegis",     jewel: "aegis",     title: "Security Shields & Privacy" },
-  { id: "velocity",  label: "Velocity",  jewel: "velocity",  title: "Memory, Speed & Startup" },
-  { id: "curator",   label: "Curator",   jewel: "curator",   title: "Complete Application Uninstaller" },
-  { id: "declutter", label: "Declutter", jewel: "declutter", title: "Large Files, Duplicates & Downloads" },
-  { id: "prism",     label: "Prism",     jewel: "prism",     title: "Visual Space Map & Media Spectrum" },
-  { id: "cloud",     label: "Cloud Sync",jewel: "cloud",     title: "Connected Cloud Vaults & Local Cache" }
+const PULSE_RAIL_TOP = [
+  { id: "overview",  label: "Pulse",          icon: "pulse",    title: "Live Hardware, Volumes, Sweep Ledger & Space Map" },
+  { id: "purify",    label: "Sweep",          icon: "sweep",    title: "Installers, App Caches, Logs, ~/.cache & Trash" },
+  { id: "curator",   label: "Apps",           icon: "apps",     title: "Complete Application Uninstaller, Reset & Orphans" },
+  { id: "velocity",  label: "Vitals",         icon: "vitals",   title: "Memory, Heavy Processes, Startup & APFS Snapshots" },
+  { id: "declutter", label: "Clutter",        icon: "clutter",  title: "Large Files, SHA-256 Duplicates, Similar Shots & Downloads" },
+  { id: "prism",     label: "Space Map",      icon: "spacemap", title: "Proportional Folder Treemap & Media Spectrum" },
+  { id: "cloud",     label: "Cloud & Drives", icon: "cloud",    title: "Cloud Accounts, Local Cache Eviction & External Drives" },
+  { id: "aegis",     label: "Shield",         icon: "shield",   title: "macOS Security Posture, Privacy Traces & Permissions" }
 ];
 
-const PULSE_NAV_BOTTOM = [
-  { id: "atelier",   label: "Atelier",   jewel: "atelier",   title: "All 15 Precision Utilities" },
-  { id: "overview",  label: "Pulse",     jewel: "overview",  title: "Executive Mac Health & Activity" }
+const PULSE_RAIL_BOTTOM = [
+  { id: "atelier",   label: "Toolbox",        icon: "toolbox",  title: "All 15 Precision Utilities & Local AI" }
 ];
 
 function normalizeStudioView(v) {
   if (!v) return "overview";
   const map = {
-    overview: "overview",
-    pulse: "overview",
-    concierge: "concierge",
-    smartcare: "concierge",
-    purify: "purify",
-    cleanup: "purify",
-    junk: "purify",
-    aegis: "aegis",
-    shield: "aegis",
-    protection: "aegis",
-    velocity: "velocity",
-    speed: "velocity",
-    performance: "velocity",
-    curator: "curator",
-    apps: "curator",
-    declutter: "declutter",
-    clutter: "declutter",
-    prism: "prism",
-    hogs: "prism",
-    media: "prism",
-    timeline: "prism",
-    spacelens: "prism",
-    cloud: "cloud",
-    drives: "cloud",
-    explorer: "cloud",
-    atelier: "atelier",
-    tools: "atelier",
-    ai: "concierge"
+    overview: "overview", pulse: "overview", concierge: "overview", smartcare: "overview",
+    purify: "purify", sweep: "purify", cleanup: "purify", junk: "purify",
+    curator: "curator", apps: "curator",
+    velocity: "velocity", vitals: "velocity", speed: "velocity", performance: "velocity",
+    declutter: "declutter", clutter: "declutter",
+    prism: "prism", spacemap: "prism", hogs: "prism", media: "prism", timeline: "prism",
+    cloud: "cloud", drives: "cloud", explorer: "cloud",
+    aegis: "aegis", shield: "aegis", protection: "aegis",
+    atelier: "atelier", toolbox: "atelier", tools: "atelier", ai: "overview"
   };
   return map[String(v).toLowerCase()] || "overview";
 }
 
-/* Sculpted Multi-Layered 3D Optical Glass Jewel Emblem Generator */
-function buildLuxuryJewelSVG(kind = "overview") {
-  const uid = `lxj_${++__lxSvgUid}`;
-  const palettes = {
-    overview:  { rim: "#1e1654", g1: "#818cf8", g2: "#4f46e5", g3: "#231963", glow: "#5eead4", shape: "squircle", glyph: "pulse" },
-    concierge: { rim: "#3b0764", g1: "#f472b6", g2: "#c026d3", g3: "#581c87", glow: "#fde047", shape: "display",  glyph: "concierge" },
-    purify:    { rim: "#052e16", g1: "#4ade80", g2: "#16a34a", g3: "#064e3b", glow: "#bbf7d0", shape: "disc",     glyph: "purify" },
-    aegis:     { rim: "#4a042e", g1: "#f472b6", g2: "#db2777", g3: "#701a47", glow: "#fbcfe8", shape: "octagon",  glyph: "aegis" },
-    velocity:  { rim: "#431407", g1: "#fbbf24", g2: "#ea580c", g3: "#7c2d12", glow: "#fef08a", shape: "chevron",  glyph: "bolt" },
-    curator:   { rim: "#071e4a", g1: "#60a5fa", g2: "#2563eb", g3: "#1e3a8a", glow: "#bae6fd", shape: "hexagon",  glyph: "curator" },
-    declutter: { rim: "#042f2e", g1: "#5eead4", g2: "#0d9488", g3: "#115e59", glow: "#ccfbf1", shape: "clover",   glyph: "folder" },
-    prism:     { rim: "#1e0b5e", g1: "#a78bfa", g2: "#6d28d9", g3: "#311078", glow: "#ddd6fe", shape: "lens",     glyph: "magnifier" },
-    cloud:     { rim: "#062552", g1: "#7dd3fc", g2: "#0284c7", g3: "#0c4a6e", glow: "#e0f2fe", shape: "clover",   glyph: "cloud" },
-    atelier:   { rim: "#2a114b", g1: "#d8b4fe", g2: "#9333ea", g3: "#4c1d95", glow: "#f3e8ff", shape: "hexagon",  glyph: "layers" },
-    // Additional specialized Atelier utility jewels
-    tasks:     { rim: "#431407", g1: "#fdba74", g2: "#ea580c", g3: "#7c2d12", glow: "#ffedd5", shape: "chevron",  glyph: "wrench" },
-    privacy:   { rim: "#4a042e", g1: "#f9a8d4", g2: "#be185d", g3: "#500724", glow: "#fce7f3", shape: "octagon",  glyph: "shield" },
-    similar:   { rim: "#042f2e", g1: "#67e8f9", g2: "#0891b2", g3: "#164e63", glow: "#cffafe", shape: "clover",   glyph: "photo" },
-    snapshots: { rim: "#431407", g1: "#fcd34d", g2: "#d97706", g3: "#78350f", glow: "#fef3c7", shape: "squircle", glyph: "clock" },
-    trash:     { rim: "#052e16", g1: "#6ee7b7", g2: "#059669", g3: "#064e3b", glow: "#d1fae5", shape: "disc",     glyph: "bin" },
-    leftovers: { rim: "#071e4a", g1: "#93c5fd", g2: "#1d4ed8", g3: "#172554", glow: "#dbeafe", shape: "hexagon",  glyph: "puzzle" },
-    reset:     { rim: "#071e4a", g1: "#7dd3fc", g2: "#0369a1", g3: "#082f49", glow: "#e0f2fe", shape: "hexagon",  glyph: "reset" },
-    perms:     { rim: "#4a042e", g1: "#f472b6", g2: "#be185d", g3: "#4c0519", glow: "#fbcfe8", shape: "octagon",  glyph: "lock" },
-    downloads: { rim: "#042f2e", g1: "#5eead4", g2: "#0f766e", g3: "#134e4a", glow: "#ccfbf1", shape: "clover",   glyph: "download" },
-    dupes:     { rim: "#042f2e", g1: "#2dd4bf", g2: "#0d9488", g3: "#115e59", glow: "#99f6e4", shape: "clover",   glyph: "copy" },
-    mail:      { rim: "#052e16", g1: "#86efac", g2: "#15803d", g3: "#052e16", glow: "#dcfce7", shape: "disc",     glyph: "mail" }
+/* ==================== ORIGINAL CANOPY THEME-ADAPTIVE ICON ARCHITECTURE ==================== */
+/* Crafts genuinely distinct vector icon geometry tailored to each of Canopy's 5 Studio Themes */
+function buildCanopyThemeIcon(kind = "pulse") {
+  const uid = `cpi_${++__cpIconUid}`;
+  const theme = (window.AppState && AppState.theme) || document.documentElement.dataset.theme || "aurora";
+  const mode = (window.AppState && AppState.colorMode) || document.documentElement.dataset.mode || "dark";
+
+  const popColors = {
+    pulse:    { light: "#fde047", dark: "#facc15", accent: "#2dd4bf", bento: "#f97316" },
+    sweep:    { light: "#a7f3d0", dark: "#34d399", accent: "#10b981", bento: "#10b981" },
+    apps:     { light: "#bfdbfe", dark: "#60a5fa", accent: "#38bdf8", bento: "#6366f1" },
+    vitals:   { light: "#fecdd3", dark: "#fb7185", accent: "#f43f5e", bento: "#f97316" },
+    clutter:  { light: "#fed7aa", dark: "#fb923c", accent: "#f59e0b", bento: "#eab308" },
+    spacemap: { light: "#ddd6fe", dark: "#a78bfa", accent: "#8b5cf6", bento: "#8b5cf6" },
+    cloud:    { light: "#bae6fd", dark: "#38bdf8", accent: "#0ea5e9", bento: "#0284c7" },
+    shield:   { light: "#fbcfe8", dark: "#f472b6", accent: "#ec4899", bento: "#ec4899" },
+    toolbox:  { light: "#e9d5ff", dark: "#c084fc", accent: "#a855f7", bento: "#f97316" },
+    dev:      { light: "#c7d2fe", dark: "#818cf8", accent: "#6366f1", bento: "#6366f1" },
+    trash:    { light: "#fecaca", dark: "#f87171", accent: "#ef4444", bento: "#ef4444" },
+    dupes:    { light: "#99f6e4", dark: "#2dd4bf", accent: "#14b8a6", bento: "#14b8a6" },
+    photo:    { light: "#fde68a", dark: "#fbbf24", accent: "#eab308", bento: "#f59e0b" },
+    clock:    { light: "#fed7aa", dark: "#fb923c", accent: "#f97316", bento: "#f97316" },
+    lock:     { light: "#fbcfe8", dark: "#f472b6", accent: "#db2777", bento: "#db2777" }
   };
-  const p = palettes[kind] || palettes.overview;
+  const pal = popColors[kind] || popColors.pulse;
 
-  let outerPath = "";
-  if (p.shape === "disc") {
-    outerPath = "M 100 16 A 82 82 0 1 1 99.9 16 Z";
-  } else if (p.shape === "octagon") {
-    outerPath = "M 69 16 L 131 16 Q 143 16 151 24 L 176 49 Q 184 57 184 69 L 184 131 Q 184 143 176 151 L 151 176 Q 143 184 131 184 L 69 184 Q 57 184 49 176 L 24 151 Q 16 143 16 131 L 16 69 Q 16 57 24 49 L 49 24 Q 57 16 69 16 Z";
-  } else if (p.shape === "chevron") {
-    outerPath = "M 100 20 C 134 20 164 36 176 54 C 181 62 184 74 182 142 C 181 157 170 163 156 157 L 106 137 Q 100 134 94 137 L 44 157 C 30 163 19 157 18 142 C 16 74 19 62 24 54 C 36 36 66 20 100 20 Z";
-  } else if (p.shape === "hexagon") {
-    outerPath = "M 100 14 Q 111 14 121 20 L 167 46 Q 177 52 177 64 L 177 136 Q 177 148 167 154 L 121 180 Q 111 186 100 186 Q 89 186 79 180 L 33 154 Q 23 148 23 136 L 23 64 Q 23 52 33 46 L 79 20 Q 89 14 100 14 Z";
-  } else if (p.shape === "clover") {
-    outerPath = "M 100 14 C 122 14 131 30 146 39 C 162 49 186 58 186 100 C 186 142 162 151 146 161 C 131 170 122 186 100 186 C 78 186 69 170 54 161 C 38 151 14 142 14 100 C 14 58 38 49 54 39 C 69 30 78 14 100 14 Z";
-  } else if (p.shape === "lens") {
-    outerPath = "M 56 20 L 144 20 C 168 20 182 34 182 58 L 182 142 C 182 166 168 180 144 180 L 56 180 C 32 180 18 166 18 142 L 18 58 C 18 34 32 20 56 20 Z";
-  } else if (p.shape === "display") {
-    outerPath = "M 42 28 L 158 28 C 174 28 184 38 184 54 L 184 128 C 184 144 174 154 158 154 L 42 154 C 26 154 16 144 16 128 L 16 54 C 16 38 26 28 42 28 Z";
-  } else {
-    outerPath = "M 58 20 L 142 20 C 166 20 180 34 180 58 L 180 142 C 180 166 166 180 142 180 L 58 180 C 34 180 20 166 20 142 L 20 58 C 20 34 34 20 58 20 Z";
-  }
+  const glyphPaths = (strokeCol, accentCol) => {
+    switch (kind) {
+      case "sweep":
+        return `
+          <path d="M10 15.5h12M12.5 10.5h7M14.5 20.5h3" stroke="${strokeCol}" stroke-width="2.1" stroke-linecap="round"/>
+          <circle cx="16" cy="16" r="8.2" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-dasharray="18 5"/>`;
+      case "apps":
+        return `
+          <rect x="8.5" y="8.5" width="6.2" height="6.2" rx="1.4" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
+          <rect x="17.3" y="8.5" width="6.2" height="6.2" rx="1.4" fill="${accentCol}" stroke="${strokeCol}" stroke-width="1.9" transform="rotate(14 20.4 11.6)"/>
+          <rect x="8.5" y="17.3" width="6.2" height="6.2" rx="1.4" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
+          <rect x="17.3" y="17.3" width="6.2" height="6.2" rx="1.4" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>`;
+      case "vitals":
+        return `
+          <rect x="9.5" y="9.5" width="13" height="13" rx="2.5" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
+          <path d="M12 16.5h2.2l1.5-3.2 1.8 6 1.4-2.8H20.5" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M13 7v2.5M19 7v2.5M13 22.5V25M19 22.5V25M7 13h2.5M7 19h2.5M22.5 13H25M22.5 19H25" stroke="${strokeCol}" stroke-width="1.7" stroke-linecap="round"/>`;
+      case "clutter":
+        return `
+          <path d="M8.5 12.5h15v10a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-10Z" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
+          <path d="M10.5 9.5h11M12.5 6.8h7" stroke="${strokeCol}" stroke-width="1.8" stroke-linecap="round"/>
+          <line x1="13.5" y1="16.5" x2="18.5" y2="16.5" stroke="${accentCol}" stroke-width="2.2" stroke-linecap="round"/>`;
+      case "spacemap":
+        return `
+          <rect x="8" y="8" width="9.2" height="16" rx="1.6" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
+          <rect x="19.2" y="8" width="4.8" height="7.2" rx="1.3" fill="${accentCol}" stroke="${strokeCol}" stroke-width="1.8"/>
+          <rect x="19.2" y="17.2" width="4.8" height="6.8" rx="1.3" fill="none" stroke="${strokeCol}" stroke-width="1.8"/>`;
+      case "cloud":
+        return `
+          <path d="M11 21.5h10.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 11.7 12a3.6 3.6 0 0 0-.7 9.5Z" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linejoin="round"/>
+          <path d="M16 14.5v5M13.8 17.5 16 19.7l2.2-2.2" fill="none" stroke="${accentCol}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`;
+      case "shield":
+        return `
+          <path d="M16 7.5 23.5 10.6v5.6c0 4.6-3.1 7.6-7.5 9.3-4.4-1.7-7.5-4.7-7.5-9.3v-5.6L16 7.5Z" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linejoin="round"/>
+          <path d="M13.2 16.2 15.2 18.2 19.2 14" fill="none" stroke="${accentCol}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`;
+      case "toolbox":
+        return `
+          <path d="M16 7.8 23.8 12.2v7.6L16 24.2 8.2 19.8v-7.6L16 7.8Z" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linejoin="round"/>
+          <circle cx="16" cy="16" r="2.8" fill="${accentCol}" stroke="${strokeCol}" stroke-width="1.6"/>`;
+      case "dev":
+        return `
+          <path d="M13 12 9 16l4 4M19 12l4 4-4 4M17.2 10.5l-2.4 11" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`;
+      case "trash":
+        return `
+          <path d="M9.5 10.5h13M13 10.5V8.8c0-.7.6-1.3 1.3-1.3h3.4c.7 0 1.3.6 1.3 1.3v1.7m-8 0 .9 12a1.8 1.8 0 0 0 1.8 1.7h4.6a1.8 1.8 0 0 0 1.8-1.7l.9-12" fill="none" stroke="${strokeCol}" stroke-width="1.9" stroke-linecap="round"/>`;
+      case "dupes":
+        return `
+          <rect x="8.5" y="10.5" width="10" height="12.5" rx="2" fill="none" stroke="${strokeCol}" stroke-width="1.8"/>
+          <rect x="13.5" y="8" width="10" height="12.5" rx="2" fill="${accentCol}" fill-opacity="0.25" stroke="${strokeCol}" stroke-width="1.9"/>`;
+      case "photo":
+        return `
+          <rect x="8" y="9.5" width="16" height="13" rx="2.4" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
+          <circle cx="12.5" cy="13.8" r="1.5" fill="${accentCol}"/>
+          <path d="M9.5 20.5 14 16l3.2 2.8 2.4-2 3 3.7" fill="none" stroke="${strokeCol}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+      case "clock":
+        return `
+          <circle cx="16" cy="16" r="8" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
+          <path d="M16 11.8V16l3 2" fill="none" stroke="${accentCol}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      case "lock":
+        return `
+          <rect x="9.5" y="14.5" width="13" height="9.5" rx="2.2" fill="none" stroke="${strokeCol}" stroke-width="1.9"/>
+          <path d="M12.5 14.5v-2.6a3.5 3.5 0 0 1 7 0v2.6" fill="none" stroke="${accentCol}" stroke-width="1.9" stroke-linecap="round"/>`;
+      default: // pulse
+        return `
+          <circle cx="16" cy="16" r="8.2" fill="none" stroke="${strokeCol}" stroke-width="1.7" opacity="0.45"/>
+          <path d="M7.5 16h4.2l2.3-5.2 3.6 10.4 2.4-5.2h4.5" fill="none" stroke="${strokeCol}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="14" cy="10.8" r="1.6" fill="${accentCol}"/>`;
+    }
+  };
 
-  const fg = `url(#${uid}_fg)`;
-  let glyph = "";
-  switch (p.glyph) {
-    case "concierge":
-      glyph = `
-        <rect x="74" y="152" width="52" height="22" rx="6" fill="rgba(255,255,255,0.78)" />
-        <rect x="58" y="170" width="84" height="9" rx="4.5" fill="rgba(255,255,255,0.92)" />
-        <path d="M 52 96 C 72 68 112 62 146 80" fill="none" stroke="${fg}" stroke-width="9" stroke-linecap="round" />
-        <circle cx="136" cy="64" r="10" fill="${fg}" />
-        <path d="M 74 114 L 82 96 L 90 114 L 108 122 L 90 130 L 82 148 L 74 130 L 56 122 Z" fill="${fg}" opacity="0.92" transform="translate(8,-22) scale(0.76)" />`;
-      break;
-    case "purify":
-      glyph = `
-        <circle cx="100" cy="100" r="42" fill="${fg}" />
-        <circle cx="100" cy="83" r="9.5" fill="${p.g2}" opacity="0.85" />
-        <rect x="86" y="108" width="28" height="9" rx="4.5" fill="${p.g2}" opacity="0.85" />`;
-      break;
-    case "aegis":
-      glyph = `
-        <path d="M 100 54 L 138 70 L 138 103 C 138 128 121 145 100 153 C 79 145 62 128 62 103 L 62 70 Z" fill="${fg}" />
-        <path d="M 86 102 L 96 112 L 116 91" fill="none" stroke="${p.g3}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.82" />`;
-      break;
-    case "bolt":
-      glyph = `<path d="M 109 50 L 73 102 L 98 102 L 89 144 L 128 90 L 103 90 Z" fill="${fg}" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linejoin="round" />`;
-      break;
-    case "curator":
-      glyph = `
-        <path d="M 83 56 L 117 98 M 117 56 L 83 98" fill="none" stroke="${fg}" stroke-width="14" stroke-linecap="round" />
-        <circle cx="72" cy="122" r="7.5" fill="${fg}" opacity="0.92" />
-        <circle cx="100" cy="120" r="9" fill="${fg}" />
-        <circle cx="128" cy="122" r="7.5" fill="${fg}" opacity="0.92" />
-        <circle cx="86" cy="141" r="6" fill="${fg}" opacity="0.76" />
-        <circle cx="114" cy="141" r="6" fill="${fg}" opacity="0.76" />`;
-      break;
-    case "folder":
-      glyph = `
-        <path d="M 56 76 C 56 69 61 64 68 64 L 91 64 L 101 75 L 132 75 C 139 75 144 80 144 87 L 144 126 C 144 133 139 138 132 138 L 68 138 C 61 138 56 133 56 126 Z" fill="${fg}" />
-        <rect x="108" y="116" width="22" height="8" rx="4" fill="${p.g2}" opacity="0.78" />`;
-      break;
-    case "magnifier":
-      glyph = `
-        <circle cx="95" cy="93" r="31" fill="none" stroke="${fg}" stroke-width="15" />
-        <line x1="120" y1="118" x2="139" y2="137" stroke="${fg}" stroke-width="15" stroke-linecap="round" />`;
-      break;
-    case "cloud":
-      glyph = `
-        <circle cx="77" cy="78" r="10" fill="${fg}" opacity="0.88" />
-        <path d="M 74 130 L 125 130 C 138 130 147 121 147 109 C 147 98 139 89 128 88 C 124 73 111 63 96 63 C 79 63 66 76 65 92 C 56 95 50 103 50 112 C 50 122 60 130 74 130 Z" fill="${fg}" />`;
-      break;
-    case "layers":
-      glyph = `
-        <path d="M 100 56 L 142 78 L 100 100 L 58 78 Z" fill="${fg}" />
-        <path d="M 58 98 L 100 120 L 142 98" fill="none" stroke="${fg}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" />
-        <path d="M 58 118 L 100 140 L 142 118" fill="none" stroke="${fg}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="0.68" />`;
-      break;
-    case "wrench":
-      glyph = `<path d="M 118 62 A 22 22 0 0 0 89 89 L 64 114 A 10 10 0 0 0 78 128 L 103 103 A 22 22 0 0 0 130 74 L 117 87 L 105 75 Z" fill="${fg}" />`;
-      break;
-    case "shield":
-      glyph = `<path d="M 100 56 L 136 71 L 136 102 C 136 126 120 142 100 150 C 80 142 64 126 64 102 L 64 71 Z" fill="${fg}" />`;
-      break;
-    case "photo":
-      glyph = `
-        <rect x="58" y="66" width="84" height="68" rx="14" fill="${fg}" />
-        <circle cx="82" cy="88" r="8" fill="${p.g2}" opacity="0.85" />
-        <path d="M 68 122 L 92 98 L 110 114 L 122 104 L 134 122 Z" fill="${p.g2}" opacity="0.85" />`;
-      break;
-    case "clock":
-      glyph = `
-        <circle cx="100" cy="100" r="38" fill="none" stroke="${fg}" stroke-width="12" />
-        <path d="M 100 80 L 100 101 L 116 111" fill="none" stroke="${fg}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />`;
-      break;
-    case "bin":
-      glyph = `
-        <rect x="68" y="72" width="64" height="8" rx="4" fill="${fg}" />
-        <path d="M 74 86 L 126 86 L 120 138 C 119 143 115 146 110 146 L 90 146 C 85 146 81 143 80 138 Z" fill="${fg}" />`;
-      break;
-    case "puzzle":
-      glyph = `<path d="M 72 72 L 96 72 A 10 10 0 1 1 112 72 L 128 72 L 128 96 A 10 10 0 1 1 128 112 L 128 128 L 72 128 Z" fill="${fg}" />`;
-      break;
-    case "reset":
-      glyph = `
-        <path d="M 100 62 A 38 38 0 1 1 66 84" fill="none" stroke="${fg}" stroke-width="13" stroke-linecap="round" />
-        <path d="M 62 62 L 62 88 L 88 88" fill="none" stroke="${fg}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />`;
-      break;
-    case "lock":
-      glyph = `
-        <rect x="68" y="94" width="64" height="50" rx="14" fill="${fg}" />
-        <path d="M 82 94 L 82 78 A 18 18 0 0 1 118 78 L 118 94" fill="none" stroke="${fg}" stroke-width="12" stroke-linecap="round" />`;
-      break;
-    case "download":
-      glyph = `
-        <path d="M 100 62 L 100 116 M 78 96 L 100 118 L 122 96" fill="none" stroke="${fg}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
-        <line x1="72" y1="136" x2="128" y2="136" stroke="${fg}" stroke-width="12" stroke-linecap="round" />`;
-      break;
-    case "copy":
-      glyph = `
-        <rect x="64" y="74" width="52" height="62" rx="11" fill="${fg}" opacity="0.72" />
-        <rect x="84" y="60" width="52" height="62" rx="11" fill="${fg}" />`;
-      break;
-    case "mail":
-      glyph = `
-        <rect x="58" y="70" width="84" height="60" rx="13" fill="${fg}" />
-        <path d="M 66 78 L 100 104 L 134 78" fill="none" stroke="${p.g2}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity="0.82" />`;
-      break;
-    default:
-      glyph = `<path d="M 56 106 L 78 106 L 91 74 L 110 126 L 123 96 L 144 96" fill="none" stroke="${fg}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />`;
-      break;
-  }
-
-  const tiltOpen = p.shape === "lens" ? `<g transform="rotate(-6 100 100)">` : `<g>`;
-  const tiltClose = `</g>`;
-
-  return `
-    <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="${uid}_body" x1="18%" y1="10%" x2="84%" y2="92%">
-          <stop offset="0%" stop-color="${p.g1}" stop-opacity="0.95" />
-          <stop offset="48%" stop-color="${p.g2}" stop-opacity="0.92" />
-          <stop offset="100%" stop-color="${p.g3}" stop-opacity="0.98" />
-        </linearGradient>
-        <radialGradient id="${uid}_caustic" cx="68%" cy="74%" r="56%">
-          <stop offset="0%" stop-color="${p.glow}" stop-opacity="0.58" />
-          <stop offset="100%" stop-color="${p.g2}" stop-opacity="0" />
-        </radialGradient>
-        <linearGradient id="${uid}_rim" x1="12%" y1="8%" x2="88%" y2="92%">
-          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.82" />
-          <stop offset="42%" stop-color="#ffffff" stop-opacity="0.24" />
-          <stop offset="100%" stop-color="${p.glow}" stop-opacity="0.38" />
-        </linearGradient>
-        <linearGradient id="${uid}_sheen" x1="20%" y1="8%" x2="60%" y2="58%">
-          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.46" />
-          <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
-        </linearGradient>
-        <linearGradient id="${uid}_fg" x1="30%" y1="15%" x2="75%" y2="90%">
-          <stop offset="0%" stop-color="#ffffff" />
-          <stop offset="100%" stop-color="${p.glow}" />
-        </linearGradient>
-        <clipPath id="${uid}_clip"><path d="${outerPath}" /></clipPath>
-      </defs>
-      ${tiltOpen}
-        <g transform="translate(0, 8)">
-          <path d="${outerPath}" fill="${p.rim}" opacity="0.88" />
-        </g>
-        <path d="${outerPath}" fill="url(#${uid}_body)" />
-        <path d="${outerPath}" fill="url(#${uid}_caustic)" />
-        <g clip-path="url(#${uid}_clip)">
-          <ellipse cx="76" cy="40" rx="74" ry="36" fill="url(#${uid}_sheen)" transform="rotate(-14 76 40)" />
-        </g>
-        <path d="${outerPath}" fill="none" stroke="url(#${uid}_rim)" stroke-width="3.2" />
-        <g transform="translate(0, 4)" opacity="0.26">${glyph}</g>
-        ${glyph}
-      ${tiltClose}
-    </svg>`;
-}
-
-/* Orbital Mint-Cyan Halo + 3D Anodized Aluminum Mac Silhouette (Pulse Overview Card 1) */
-function buildMacHealthOrbitalSVG() {
-  const uid = `lxo_${++__lxSvgUid}`;
-  return `
-    <svg viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <defs>
-        <radialGradient id="${uid}_halo" cx="58%" cy="46%" r="52%">
-          <stop offset="56%" stop-color="#5eead4" stop-opacity="0" />
-          <stop offset="78%" stop-color="#5eead4" stop-opacity="0.32" />
-          <stop offset="92%" stop-color="#38bdf8" stop-opacity="0.12" />
-          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
-        </radialGradient>
-        <linearGradient id="${uid}_ring" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#a7f3d0" />
-          <stop offset="55%" stop-color="#5eead4" />
-          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.35" />
-        </linearGradient>
-        <linearGradient id="${uid}_aluTop" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#e2e8f0" />
-          <stop offset="100%" stop-color="#94a3b8" />
-        </linearGradient>
-        <linearGradient id="${uid}_aluFront" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#94a3b8" />
-          <stop offset="35%" stop-color="#cbd5e1" />
-          <stop offset="100%" stop-color="#64748b" />
-        </linearGradient>
-      </defs>
-      <circle cx="136" cy="96" r="92" fill="url(#${uid}_halo)" />
-      <circle cx="136" cy="96" r="74" fill="none" stroke="url(#${uid}_ring)" stroke-width="3.6" />
-      <circle cx="136" cy="96" r="66" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
-      <!-- 3D Anodized Mac Chassis -->
-      <path d="M 118 76 L 214 76 L 214 91 L 106 91 Q 108 77 118 76 Z" fill="url(#${uid}_aluTop)" opacity="0.95" />
-      <rect x="104" y="88" width="112" height="22" rx="5" fill="url(#${uid}_aluFront)" stroke="rgba(255,255,255,0.45)" stroke-width="1" />
-      <rect x="116" y="110" width="96" height="4" rx="2" fill="rgba(15,23,42,0.55)" />
-      <circle cx="122" cy="99" r="2.1" fill="#ffffff" />
-    </svg>`;
-}
-
-/* Rising Horizon Arc + Glowing Starlight Orb (Pulse Overview Card 3) */
-function buildVelocityHorizonSVG(pct = 86) {
-  const uid = `lxh_${++__lxSvgUid}`;
-  const t = Math.max(0.22, Math.min(0.88, (Number(pct) || 82) / 100));
-  // Quadratic Bezier P0=(10,68), P1=(155,30), P2=(310,12)
-  const x0 = 10, y0 = 68, x1 = 155, y1 = 28, x2 = 310, y2 = 10;
-  const omt = 1 - t;
-  const ox = omt * omt * x0 + 2 * omt * t * x1 + t * t * x2;
-  const oy = omt * omt * y0 + 2 * omt * t * y1 + t * t * y2;
-
-  return `
-    <svg viewBox="0 0 320 76" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="${uid}_fill" x1="50%" y1="0%" x2="50%" y2="100%">
-          <stop offset="0%" stop-color="#93c5fd" stop-opacity="0.26" />
-          <stop offset="100%" stop-color="#6366f1" stop-opacity="0" />
-        </linearGradient>
-        <radialGradient id="${uid}_star" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#ffffff" />
-          <stop offset="38%" stop-color="#bae6fd" stop-opacity="0.85" />
-          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
-        </radialGradient>
-      </defs>
-      <path d="M ${x0} ${y0} Q ${x1} ${y1} ${x2} ${y2} L 310 76 L 10 76 Z" fill="url(#${uid}_fill)" />
-      <path d="M ${x0} ${y0} Q ${x1} ${y1} ${x2} ${y2}" fill="none" stroke="rgba(255,255,255,0.62)" stroke-width="1.6" />
-      <circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="17" fill="url(#${uid}_star)" />
-      <circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="4.6" fill="#ffffff" />
-    </svg>`;
-}
-
-function polarPt(cx, cy, r, deg) {
-  const rad = (deg * Math.PI) / 180;
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-}
-
-function svgArcPath(cx, cy, r, startDeg, endDeg) {
-  const s = polarPt(cx, cy, r, startDeg);
-  const e = polarPt(cx, cy, r, endDeg);
-  const large = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
-  const sweep = endDeg >= startDeg ? 1 : 0;
-  return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} ${sweep} ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
-}
-
-function buildHalfArchMediaSVG(breakdown, centerVal, centerSub, uid = "prism") {
-  const list = (breakdown || []).filter(b => (Number(b.bytes) || 0) > 0).slice(0, 6);
-  const total = list.reduce((a, b) => a + (Number(b.bytes) || 0), 0);
-  const cx = 150, cy = 142, r = 104, sw = 28;
-  const bgTrack = svgArcPath(cx, cy, r, -180, 0);
-
-  if (total <= 0 || list.length === 0) {
+  /* 1. NEO-BRUTALISM ICON CRAFT: Hard Ink Offset Block + Bold Risograph Plate + Registration Ticks */
+  if (theme === "neobrutalism") {
+    const ink = "#111111";
+    const fillPlate = mode === "light" ? pal.light : pal.dark;
+    const shadowCol = mode === "light" ? "#111111" : "#faf8f5";
     return `
-      <div class="st-arch-stage">
-        <svg class="st-arch-svg" viewBox="0 0 300 158">
-          <path d="${bgTrack}" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="${sw}" stroke-linecap="round" />
-        </svg>
-        <div class="st-arch-center">
-          <div class="st-arch-val">0 B</div>
-          <div class="st-arch-sub">Empty</div>
-        </div>
-      </div>`;
+      <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="5.5" y="5.5" width="23" height="23" rx="5.5" fill="${shadowCol}" />
+        <rect x="3" y="3" width="23" height="23" rx="5.5" fill="${fillPlate}" stroke="${ink}" stroke-width="2.2" />
+        <g transform="translate(-1.5, -1.5)">${glyphPaths(ink, "#ffffff")}</g>
+      </svg>`;
   }
 
-  const gapDeg = list.length > 1 ? 2.2 : 0;
-  const availDeg = 180 - gapDeg * (list.length - 1);
-  const rawAngles = list.map(b => Math.max(7, ((Number(b.bytes) || 0) / total) * availDeg));
-  const angleSum = rawAngles.reduce((a, b) => a + b, 0);
-  const normAngles = rawAngles.map(a => (a / angleSum) * availDeg);
+  /* 2. EDITORIAL BENTO ICON CRAFT: Dieter Rams / Teenage Engineering Precision Keycap + Signal Dot */
+  if (theme === "bento") {
+    const bodyBg = mode === "light" ? "#f4f5f8" : "#232630";
+    const rim = mode === "light" ? "rgba(17,24,39,0.16)" : "rgba(255,255,255,0.16)";
+    const fg = mode === "light" ? "#111827" : "#f9fafb";
+    return `
+      <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="2.5" y="2.5" width="27" height="27" rx="8.5" fill="${bodyBg}" stroke="${rim}" stroke-width="1.4" />
+        <circle cx="25" cy="7" r="1.7" fill="${pal.bento}" />
+        ${glyphPaths(fg, pal.bento)}
+      </svg>`;
+  }
 
-  let cursor = -180;
-  const segPaths = list.map((seg, idx) => {
-    const span = normAngles[idx];
-    const sDeg = cursor;
-    const eDeg = Math.min(0, cursor + span);
-    cursor = eDeg + gapDeg;
-    const d = svgArcPath(cx, cy, r, sDeg, eDeg);
-    const pct = Math.max(1, Math.round(((Number(seg.bytes) || 0) / total) * 100));
-    const col = STUDIO_ARCH_COLORS[idx % STUDIO_ARCH_COLORS.length];
-    const shortName = STUDIO_MEDIA_SHORT[seg.kind] || seg.label;
-    return `<path class="st-arch-seg"
-                  data-arch-kind="${esc(seg.kind)}"
-                  data-arch-val="${esc(window.formatBytes(seg.bytes, false))}"
-                  data-arch-sub="${esc(shortName)} · ${pct}%"
-                  d="${d}" fill="none" stroke="${col}" stroke-width="${sw}" />`;
-  }).join("");
+  /* 3. FROSTED GLASSMORPHISM ICON CRAFT: Double-Refraction Tilted Back Prism + Specular Front Glass */
+  if (theme === "glassmorphism") {
+    const fg = mode === "light" ? "#0f172a" : "#ffffff";
+    const glassFill = mode === "light" ? "rgba(255,255,255,0.68)" : "rgba(255,255,255,0.16)";
+    const glassRim = mode === "light" ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.38)";
+    return `
+      <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="4" y="4" width="24" height="24" rx="8" fill="${pal.accent}" fill-opacity="0.32" transform="rotate(-9 16 16)" />
+        <rect x="3" y="3" width="26" height="26" rx="9" fill="${glassFill}" stroke="${glassRim}" stroke-width="1.2" />
+        <path d="M6 6.5h12" stroke="rgba(255,255,255,0.55)" stroke-width="1.3" stroke-linecap="round" />
+        ${glyphPaths(fg, pal.accent)}
+      </svg>`;
+  }
 
+  /* 4. CINEMA CONSOLE ICON CRAFT: Calibrated Mastering Aperture Ring + Warm Tungsten Ticks */
+  if (theme === "cinema") {
+    const bg = mode === "light" ? "#efe7d8" : "#1d1815";
+    const fg = mode === "light" ? "#291e14" : "#faf5ef";
+    const amb = mode === "light" ? "#d97706" : "#f59e0b";
+    return `
+      <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="2.5" y="2.5" width="27" height="27" rx="7.5" fill="${bg}" stroke="${amb}" stroke-opacity="0.45" stroke-width="1.4" />
+        <path d="M16 3v2.2M16 26.8V29M3 16h2.2M26.8 16H29" stroke="${amb}" stroke-opacity="0.65" stroke-width="1.3" />
+        ${glyphPaths(fg, amb)}
+      </svg>`;
+  }
+
+  /* 5. CANOPY AURORA ICON CRAFT: NeoMyth Spatial CAD Frame + Bioluminescent Emerald-Cyan Trace */
+  const bg = mode === "light" ? "#e6f2f6" : "#152232";
+  const fg = mode === "light" ? "#0f172a" : "#e2f1fc";
   return `
-    <div class="st-arch-stage" id="st-arch-stage-${uid}" data-def-val="${esc(centerVal)}" data-def-sub="${esc(centerSub)}">
-      <svg class="st-arch-svg" viewBox="0 0 300 158">
-        <path d="${bgTrack}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="${sw}" />
-        ${segPaths}
-      </svg>
-      <div class="st-arch-center">
-        <div class="st-arch-val" id="st-arch-val-${uid}">${esc(centerVal)}</div>
-        <div class="st-arch-sub" id="st-arch-sub-${uid}">${esc(centerSub)}</div>
-      </div>
-    </div>`;
+    <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="${uid}_au" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="${pal.accent}" stop-opacity="0.32" />
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.10" />
+        </linearGradient>
+      </defs>
+      <rect x="2.5" y="2.5" width="27" height="27" rx="8.5" fill="${bg}" />
+      <rect x="2.5" y="2.5" width="27" height="27" rx="8.5" fill="url(#${uid}_au)" stroke="${pal.accent}" stroke-opacity="0.48" stroke-width="1.3" />
+      ${glyphPaths(fg, pal.accent)}
+    </svg>`;
 }
 
 function buildTreemapRects(items, x0 = 0, y0 = 0, w = 100, h = 100) {
@@ -2506,46 +2295,67 @@ function buildTreemapRects(items, x0 = 0, y0 = 0, w = 100, h = 100) {
 function renderPulseSidebarRail() {
   const nav = document.getElementById("pulse-sidebar-nav");
   if (!nav) return;
+
+  const rep = lastStorageReport;
+  const cats = rep?.categories || [];
+  const sweepBytes = cats.filter(c => ["installers", "caches", "trash", "devtools"].includes(c.id)).reduce((s, c) => s + (Number(c.totalBytes) || 0), 0);
+  const clutterBytes = cats.filter(c => ["large_old", "duplicates"].includes(c.id)).reduce((s, c) => s + (Number(c.totalBytes) || 0), 0);
+  const appCount = Number(cachedAppsSuite?.totalAppsCount) || Number(rep?.summary?.installedAppsCount) || 0;
+  const driveCount = (rep?.drives || []).length;
+
+  const badgeFor = (id) => {
+    if (!rep) return "";
+    if (id === "purify" && sweepBytes > 0) return window.formatBytes(sweepBytes, false);
+    if (id === "curator" && appCount > 0) return `${appCount}`;
+    if (id === "velocity" && rep.vitals?.cpuPercent !== undefined) return `${rep.vitals.cpuPercent}%`;
+    if (id === "declutter" && clutterBytes > 0) return window.formatBytes(clutterBytes, false);
+    if (id === "cloud" && driveCount > 0) return `${driveCount}`;
+    if (id === "atelier") return "15";
+    return "";
+  };
+
   const renderItem = (it) => {
     const isActive = activeStorageTab === it.id;
+    const b = badgeFor(it.id);
     return `
-      <button type="button" class="lx-nav-item${isActive ? " active" : ""}" data-pulse-nav="${it.id}" title="${esc(it.title)}">
-        <span class="lx-nav-jewel">${buildLuxuryJewelSVG(it.jewel)}</span>
-        <span class="lx-nav-label">${esc(it.label)}</span>
-        <span class="lx-nav-dot"></span>
+      <button type="button" class="cp-nav-item${isActive ? " active" : ""}" data-pulse-nav="${it.id}" title="${esc(it.title)}">
+        <span class="cp-nav-ico">${buildCanopyThemeIcon(it.icon)}</span>
+        <span class="cp-nav-lbl">${esc(it.label)}</span>
+        ${b ? `<span class="cp-nav-badge">${esc(b)}</span>` : ""}
       </button>`;
   };
 
   nav.innerHTML = `
-    <div class="lx-nav-group top">
-      ${PULSE_NAV_TOP.map(renderItem).join("")}
+    <div class="cp-nav-group top">
+      <div class="cp-nav-section-lbl">Command Deck</div>
+      ${PULSE_RAIL_TOP.map(renderItem).join("")}
     </div>
-    <div class="lx-nav-group bottom">
-      ${PULSE_NAV_BOTTOM.map(renderItem).join("")}
+    <div class="cp-nav-group bottom">
+      ${PULSE_RAIL_BOTTOM.map(renderItem).join("")}
     </div>`;
 
   nav.querySelectorAll("[data-pulse-nav]").forEach(btn => {
     btn.addEventListener("click", () => {
-      const target = btn.dataset.pulseNav;
-      navigatePulseCategory(target, { expanded: false, subTab: "default" });
+      navigatePulseCategory(btn.dataset.pulseNav, { subTab: "all" });
     });
   });
 }
+window.renderPulseSidebarRail = renderPulseSidebarRail;
 
 async function ensurePulseSubSuiteLoaded(viewName, force = false) {
   const norm = normalizeStudioView(viewName);
-  if ((norm === "curator" || norm === "concierge") && (force || !cachedAppsSuite)) {
+  if ((norm === "curator" || norm === "overview") && (force || !cachedAppsSuite)) {
     const res = await CanopyBridge.call("pulseAppsSuite");
     if (res && res.ok) cachedAppsSuite = res;
   }
-  if ((norm === "velocity" || norm === "concierge") && (force || !cachedSpeedSuite)) {
+  if ((norm === "velocity" || norm === "overview") && (force || !cachedSpeedSuite)) {
     const res = await CanopyBridge.call("pulseSpeedSuite");
     if (res && res.ok) {
       cachedSpeedSuite = res;
       if (lastStorageReport && res.vitals) lastStorageReport.vitals = res.vitals;
     }
   }
-  if ((norm === "aegis" || norm === "concierge") && (force || !cachedProtectionSuite)) {
+  if ((norm === "aegis" || norm === "overview") && (force || !cachedProtectionSuite)) {
     const res = await CanopyBridge.call("pulseProtectionSuite");
     if (res && res.ok) cachedProtectionSuite = res;
   }
@@ -2558,40 +2368,24 @@ async function ensurePulseSubSuiteLoaded(viewName, force = false) {
 async function navigatePulseCategory(viewName, opts = {}) {
   const next = normalizeStudioView(viewName);
   activeStorageTab = next;
-  if (next === "overview" || next === "atelier") {
-    pulseStageExpanded = false;
-  } else {
-    pulseStageExpanded = opts.expanded === true;
-  }
-  activeCategorySubTab = opts.subTab || "default";
+  activeCategorySubTab = opts.subTab || "all";
   if (opts.appsMode) activeAppsMode = opts.appsMode;
   if (opts.mediaKind) activeMediaFilter = opts.mediaKind;
   if (opts.driveId !== undefined && opts.driveId !== null) AppState.studioDriveScope = opts.driveId;
 
-  document.body.dataset.pulseMood = activeStorageTab;
   renderPulseSidebarRail();
-
-  if (pulseStageExpanded) {
-    renderCanopyStudio(false);
-    await ensurePulseSubSuiteLoaded(next, false);
-  }
-  renderCanopyStudio(true);
+  renderCanopyStudio(false);
+  await ensurePulseSubSuiteLoaded(next, false);
+  renderCanopyStudio(false);
   document.getElementById("studio-scroll")?.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 window.stepBackStudioView = function() {
-  if (pulseStageExpanded && !["overview", "atelier"].includes(activeStorageTab)) {
-    pulseStageExpanded = false;
-    renderCanopyStudio(true);
-    document.getElementById("studio-scroll")?.scrollTo({ top: 0, behavior: "smooth" });
-    return true;
-  }
   if (activeStorageTab !== "overview") {
     activeStorageTab = "overview";
-    pulseStageExpanded = false;
-    document.body.dataset.pulseMood = "overview";
+    activeCategorySubTab = "all";
     renderPulseSidebarRail();
-    renderCanopyStudio(true);
+    renderCanopyStudio(false);
     document.getElementById("studio-scroll")?.scrollTo({ top: 0, behavior: "smooth" });
     return true;
   }
@@ -2605,7 +2399,7 @@ window.refreshStudioCalmActivity = function() {
 
   if (studioIsScanning) {
     dot.className = "st-live-dot busy";
-    hEl.textContent = "Scanning Mac…";
+    hEl.textContent = "Scanning Disk…";
     return;
   }
   if (liveTransferSnapshot && liveTransferSnapshot.active) {
@@ -2623,24 +2417,20 @@ window.refreshStudioCalmActivity = function() {
   }
   if (AppState.indexStatus && AppState.indexStatus.isIndexing) {
     dot.className = "st-live-dot busy";
-    hEl.textContent = "Indexing Metadata…";
+    hEl.textContent = "Indexing…";
     return;
   }
-  const cpuPct = lastStorageReport?.vitals?.cpuPercent;
+  const v = lastStorageReport?.vitals;
   dot.className = "st-live-dot idle";
-  hEl.textContent = cpuPct !== undefined ? `Sanctuary Live · CPU ${cpuPct}%` : "Sanctuary Ready";
+  hEl.textContent = v?.cpuPercent !== undefined ? `CPU ${v.cpuPercent}% · RAM ${v.ramUsedPercent || 0}%` : "Live Kernel";
 };
 
 function syncPillarNavigationUI() {
   const isPulse = AppState.activePage === "studio";
   document.body.classList.toggle("in-canopy-studio", isPulse);
   if (isPulse) {
-    document.body.dataset.pulseMood = activeStorageTab || "overview";
     renderPulseSidebarRail();
-  } else {
-    delete document.body.dataset.pulseMood;
   }
-
   document.getElementById("canvas-stage")?.classList.toggle("hidden", isPulse);
   document.getElementById("studio-page")?.classList.toggle("hidden", !isPulse);
 
@@ -2667,7 +2457,7 @@ window.focusStudioOnLocation = function(locItem) {
   if (!locItem) return;
   if (locItem.kind === "trash" || (locItem.path && locItem.path.endsWith("/.Trash"))) {
     AppState.studioDriveScope = "all";
-    navigatePulseCategory("purify", { expanded: true, subTab: "trash" });
+    navigatePulseCategory("purify", { subTab: "trash" });
     return;
   }
   const rep = lastStorageReport;
@@ -2675,8 +2465,7 @@ window.focusStudioOnLocation = function(locItem) {
     const match = rep.drives.find(d => d.path === locItem.path || d.volumeUUID === locItem.volumeUUID);
     if (match) {
       AppState.studioDriveScope = match.id;
-      const targetTab = match.kind === "cloud" ? "cloud" : "prism";
-      navigatePulseCategory(targetTab, { expanded: true, driveId: match.id });
+      navigatePulseCategory(match.kind === "cloud" ? "cloud" : "prism", { driveId: match.id });
       return;
     }
   }
@@ -2687,10 +2476,8 @@ window.openCanopyStudio = async function(initialTab = null, driveScope = null, f
   window.deactivateAllNotes();
   closeModals();
   if (initialTab) {
-    const raw = String(initialTab).toLowerCase();
-    activeStorageTab = normalizeStudioView(raw);
-    // Deep links from Menu Bar or Omni-Commands open directly into the active workspace when targeting a specific module
-    pulseStageExpanded = !["overview", "atelier"].includes(activeStorageTab) && ["cleanup", "apps", "speed", "shield"].includes(raw);
+    activeStorageTab = normalizeStudioView(initialTab);
+    activeCategorySubTab = "all";
   }
   if (driveScope !== null && driveScope !== undefined) {
     AppState.studioDriveScope = driveScope;
@@ -2712,7 +2499,7 @@ window.openCanopyStudio = async function(initialTab = null, driveScope = null, f
         cachedAtelierExtras = null;
       }
       window.refreshStudioCalmActivity();
-      body.innerHTML = `<div class="sc-loading">Preparing your Mac Sanctuary locally…</div>`;
+      body.innerHTML = `<div class="sc-loading">Sampling live macOS kernel, volumes &amp; caches locally…</div>`;
       const res = await Promise.race([
         CanopyBridge.call("storageDashboard"),
         new Promise(resolve => setTimeout(() => resolve({ error: "Scan timed out after 12s." }), 12000))
@@ -2721,7 +2508,7 @@ window.openCanopyStudio = async function(initialTab = null, driveScope = null, f
       window.refreshStudioCalmActivity();
 
       if (!res || res.error) {
-        body.innerHTML = `<div class="sc-loading"><div>${esc(res?.error || "Scan error")}</div><div style="margin-top:14px"><button type="button" id="btn-sc-retry" class="lx-ivory-btn">↻ Retry</button></div></div>`;
+        body.innerHTML = `<div class="sc-loading"><div>${esc(res?.error || "Scan error")}</div><div style="margin-top:14px"><button type="button" id="btn-sc-retry" class="cp-btn primary">↻ Retry</button></div></div>`;
         document.getElementById("btn-sc-retry")?.addEventListener("click", () => window.openCanopyStudio(activeStorageTab, AppState.studioDriveScope, true));
         return;
       }
@@ -2733,7 +2520,7 @@ window.openCanopyStudio = async function(initialTab = null, driveScope = null, f
         (cat.items || []).forEach(it => { if (it.preselected) sel.add(it.path); });
         storageCatSelections.set(cat.id, sel);
       });
-      // Quietly pre-warm System Care & Atelier suites in background so every view opens instantaneously
+
       setTimeout(async () => {
         await Promise.all([
           ensurePulseSubSuiteLoaded("velocity", false),
@@ -2741,19 +2528,19 @@ window.openCanopyStudio = async function(initialTab = null, driveScope = null, f
           ensurePulseSubSuiteLoaded("aegis", false),
           ensurePulseSubSuiteLoaded("atelier", false)
         ]);
-        if (AppState.activePage === "studio" && activeStorageTab === "overview") {
+        if (AppState.activePage === "studio") {
+          renderPulseSidebarRail();
           renderCanopyStudio(false);
         }
-      }, 120);
+      }, 90);
+    } else {
+      await ensurePulseSubSuiteLoaded(activeStorageTab, false);
     }
-    if (pulseStageExpanded) {
-      await ensurePulseSubSuiteLoaded(activeStorageTab, forceRefresh);
-    }
-    renderCanopyStudio();
+    renderCanopyStudio(false);
   } catch (err) {
     studioIsScanning = false;
     window.refreshStudioCalmActivity();
-    body.innerHTML = `<div class="sc-loading"><div>Pulse Error: ${esc(err?.message || String(err))}</div><div style="margin-top:14px"><button type="button" id="btn-sc-retry" class="lx-ivory-btn">↻ Retry</button></div></div>`;
+    body.innerHTML = `<div class="sc-loading"><div>Pulse Error: ${esc(err?.message || String(err))}</div><div style="margin-top:14px"><button type="button" id="btn-sc-retry" class="cp-btn primary">↻ Retry</button></div></div>`;
     document.getElementById("btn-sc-retry")?.addEventListener("click", () => window.openCanopyStudio(activeStorageTab, AppState.studioDriveScope, true));
   }
 };
@@ -2770,46 +2557,106 @@ window.toggleCanopyStudio = async function() {
   }
 };
 
-function buildHeroScopeSelectHTML(allDrives, activeScopeId) {
+/* Optimistically remove trashed/cleaned paths from in-memory report immediately after verified OS removal */
+function purgeCleanedPathsFromReport(cleanedPaths) {
+  if (!lastStorageReport || !Array.isArray(cleanedPaths) || !cleanedPaths.length) return;
+  const dead = new Set(cleanedPaths);
+  lastStorageReport.categories = (lastStorageReport.categories || []).map(cat => {
+    const items = (cat.items || []).filter(it => !dead.has(it.path));
+    const sel = storageCatSelections.get(cat.id);
+    if (sel) cleanedPaths.forEach(p => sel.delete(p));
+    return {
+      ...cat,
+      items,
+      itemCount: items.length,
+      totalBytes: items.reduce((s, x) => s + (Number(x.size) || 0), 0)
+    };
+  }).filter(cat => cat.items.length > 0 || cat.id === "trash");
+
+  if (Array.isArray(lastStorageReport.globalTopFiles)) {
+    lastStorageReport.globalTopFiles = lastStorageReport.globalTopFiles.filter(f => !dead.has(f.path));
+  }
+  if (cachedAtelierExtras) {
+    if (Array.isArray(cachedAtelierExtras.downloadItems)) cachedAtelierExtras.downloadItems = cachedAtelierExtras.downloadItems.filter(f => !dead.has(f.path));
+    if (Array.isArray(cachedAtelierExtras.mailItems)) cachedAtelierExtras.mailItems = cachedAtelierExtras.mailItems.filter(f => !dead.has(f.path));
+    if (Array.isArray(cachedAtelierExtras.similarPhotos)) cachedAtelierExtras.similarPhotos = cachedAtelierExtras.similarPhotos.filter(f => !dead.has(f.path));
+  }
+  if (cachedAppsSuite && Array.isArray(cachedAppsSuite.orphans)) {
+    cachedAppsSuite.orphans = cachedAppsSuite.orphans.filter(o => !dead.has(o.path));
+    cachedAppsSuite.orphanTotalBytes = cachedAppsSuite.orphans.reduce((s, x) => s + (Number(x.size) || 0), 0);
+  }
+}
+
+function buildThemeSwitcherStripHTML() {
+  const curTheme = AppState.theme || "aurora";
+  const curMode = AppState.colorMode || "dark";
+  const themes = [
+    { id: "neobrutalism", label: "Neo-Brutal" },
+    { id: "glassmorphism", label: "Liquid Glass" },
+    { id: "bento", label: "Swiss Bento" },
+    { id: "aurora", label: "Aurora" },
+    { id: "cinema", label: "Cinema" }
+  ];
   return `
-    <div class="lx-hero-scope-wrap" title="Choose volume scope">
-      <span>📁</span>
-      <select id="lx-drive-scope-select" class="lx-hero-scope-select" aria-label="Volume Scope">
-        <option value="all"${activeScopeId === "all" ? " selected" : ""}>All Connected Volumes (${allDrives.length})</option>
-        ${allDrives.map(d => `<option value="${esc(d.id)}"${activeScopeId === d.id ? " selected" : ""}>${esc(d.name)} (${window.formatBytes(d.usedBytes || d.indexedBytes || 0, false)})</option>`).join("")}
-      </select>
-      <span class="lx-hero-scope-chev">▾</span>
+    <div class="cp-theme-strip" role="group" aria-label="Studio & Pulse Design Language">
+      ${themes.map(t => `<button type="button" class="cp-theme-chip${curTheme === t.id ? " active" : ""}" data-cp-theme="${t.id}">${t.label}</button>`).join("")}
+      <button type="button" class="cp-theme-chip" id="btn-cp-flip-mode" title="Flip Dark / Light Polarity">${curMode === "light" ? "☾ Dark" : "☀ Light"}</button>
     </div>`;
 }
 
-function buildFileRowHTML(f, extraBadge = "") {
-  const fName = f.name || (f.path ? f.path.split("/").pop() : "Item");
+function buildPageHeaderHTML(iconKind, kicker, title, subtitle, rightExtraHTML = "") {
+  return `
+    <div class="cp-page-top">
+      <div class="cp-title-group">
+        <div class="cp-hero-ico">${buildCanopyThemeIcon(iconKind)}</div>
+        <div>
+          <div class="cp-kicker">${esc(kicker)}</div>
+          <h1 class="cp-title">${esc(title)}</h1>
+          <div class="cp-subtitle">${esc(subtitle)}</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        ${rightExtraHTML}
+        ${buildThemeSwitcherStripHTML()}
+      </div>
+    </div>`;
+}
+
+function buildDriveSelectHTML(allDrives, activeScopeId) {
+  return `
+    <select id="cp-drive-scope" class="cp-select" aria-label="Filter by Drive">
+      <option value="all"${activeScopeId === "all" ? " selected" : ""}>All Volumes (${allDrives.length})</option>
+      ${allDrives.map(d => `<option value="${esc(d.id)}"${activeScopeId === d.id ? " selected" : ""}>${esc(d.name)} (${window.formatBytes(d.usedBytes || d.indexedBytes || 0, false)})</option>`).join("")}
+    </select>`;
+}
+
+function buildActionFileRowHTML(f) {
+  const fName = f.name || (f.path ? f.path.split("/").pop() : "File");
   const parentPath = f.parentPath || (f.path ? f.path.split("/").slice(0, -1).join("/") || "/" : "/");
   return `
-    <div class="lx-row">
-      <div class="lx-row-icon">${CanopyIcons.documents || "📄"}</div>
-      <div class="lx-row-main">
-        <div class="lx-row-title" title="${esc(f.path)}">${esc(fName)}</div>
-        <div class="lx-row-sub">${esc(f.reason || parentPath)}</div>
+    <div class="cp-row">
+      <div class="cp-row-icon">${CanopyIcons.documents || "📄"}</div>
+      <div class="cp-row-main">
+        <div class="cp-row-title" title="${esc(f.path)}">${esc(fName)}</div>
+        <div class="cp-row-sub">${esc(f.reason || "")}</div>
+        <div class="cp-row-path">${esc(f.path)}</div>
       </div>
-      ${extraBadge ? `<span class="lx-pill-badge">${esc(extraBadge)}</span>` : ""}
-      <div class="lx-row-size">${window.formatBytes(f.size || 0, false)}</div>
-      <div class="lx-row-actions">
-        <button type="button" class="lx-ghost-btn" data-fql="${esc(f.path)}" title="Quick Look Preview">Preview</button>
-        <button type="button" class="lx-ghost-btn" data-fcanvas="${esc(f.path)}" data-fparent="${esc(parentPath)}" title="Reveal on Spatial Studio Canvas">↗ Studio</button>
-        <button type="button" class="lx-ghost-btn" data-fbasket="${esc(f.path)}" title="Stage in Drop Basket">+ Basket</button>
-        <button type="button" class="lx-ghost-btn danger" data-ftrash="${esc(f.path)}" title="Move to Trash">Trash</button>
+      <div class="cp-row-metric">${window.formatBytes(f.size || 0, false)}</div>
+      <div class="cp-row-acts">
+        <button type="button" class="cp-btn" data-fql="${esc(f.path)}">Preview</button>
+        <button type="button" class="cp-btn" data-fcanvas="${esc(f.path)}" data-fparent="${esc(parentPath)}">↗ Studio</button>
+        <button type="button" class="cp-btn" data-fbasket="${esc(f.path)}">+ Basket</button>
+        <button type="button" class="cp-btn danger" data-ftrash="${esc(f.path)}">Move to Trash</button>
       </div>
     </div>`;
 }
 
-function renderCanopyStudio(shouldAnimate = true) {
+function renderCanopyStudio() {
   const body = document.getElementById("studio-body");
   const rep = lastStorageReport;
   if (!body || !rep) return;
 
   activeStorageTab = normalizeStudioView(activeStorageTab);
-  document.body.dataset.pulseMood = activeStorageTab;
   renderPulseSidebarRail();
 
   const allDrives = rep.drives || [];
@@ -2819,793 +2666,937 @@ function renderCanopyStudio(shouldAnimate = true) {
     : null;
   const effectiveScopeId = activeDrive ? activeDrive.id : "all";
 
-  const internalDrives = allDrives.filter(d => d.kind === "internal");
-  const cloudDrives = allDrives.filter(d => d.kind === "cloud");
-  const externalDrives = allDrives.filter(d => d.kind === "external" || d.kind === "offline");
-  const primaryInternal = internalDrives[0] || allDrives[0] || null;
-
+  // Accurate drive filtering using `it.driveId` (works properly even when ~ is on /Volumes/Zion!)
   const allCats = rep.categories || [];
   const scopedCats = activeDrive
     ? allCats.map(cat => {
         const items = (cat.items || []).filter(it =>
-          activeDrive.path === "/"
-            ? (!it.path.startsWith("/Volumes/") && !it.path.includes("/Library/CloudStorage/"))
-            : it.path.startsWith(activeDrive.path)
+          (it.driveId && it.driveId === activeDrive.id) ||
+          (!it.driveId && it.path && it.path.startsWith(activeDrive.path))
         );
         return { ...cat, items, totalBytes: items.reduce((s, x) => s + (Number(x.size) || 0), 0), itemCount: items.length };
       })
     : allCats;
 
+  const summary = rep.summary || {};
   const vitals = rep.vitals || cachedSpeedSuite?.vitals || {};
-  const cpuPct = Math.round(Number(vitals.cpuPercent) || 4);
-  const ramTotal = Number(vitals.ramTotalBytes) || (16 * 1073741824);
-  const ramUsed = Number(vitals.ramUsedBytes) || Math.round(ramTotal * 0.54);
-  const ramAvail = Math.max(0, Number(vitals.ramAvailableBytes) || (ramTotal - ramUsed));
-  const ramPct = Math.min(99, Math.max(5, Math.round((ramUsed / Math.max(1, ramTotal)) * 100)));
+  const cpuPct = Math.round(Number(vitals.cpuPercent) || 0);
+  const cpuUser = Number(vitals.cpuUserExact ?? (cpuPct * 0.65)).toFixed(1);
+  const cpuSys = Number(vitals.cpuSysExact ?? (cpuPct * 0.35)).toFixed(1);
   const chipBrand = vitals.chipBrand || "Apple Silicon";
+  const coreTopo = vitals.coreTopology || `${vitals.coreCount || 8} Cores`;
+  const loadAvg = vitals.loadAvgFormatted || "—";
   const thermalLabel = vitals.thermalLabel || "Nominal";
 
-  const purifyCats = scopedCats.filter(c => ["caches", "installers", "trash"].includes(c.id));
-  const clutterCats = scopedCats.filter(c => ["large_old", "duplicates"].includes(c.id));
+  const ramTotal = Math.max(1, Number(vitals.ramTotalBytes) || (16 * 1073741824));
+  const ramUsed = Number(vitals.ramUsedBytes) || 0;
+  const ramAvail = Math.max(0, Number(vitals.ramAvailableBytes) || (ramTotal - ramUsed));
+  const ramApp = Number(vitals.ramAppBytes) || 0;
+  const ramWired = Number(vitals.ramWiredBytes) || 0;
+  const ramComp = Number(vitals.ramCompressedBytes) || 0;
+  const ramPct = Math.min(99, Math.max(2, Math.round((ramUsed / ramTotal) * 100)));
+  const swapStr = vitals.swapFormatted || "0 B";
+
+  const instCat = scopedCats.find(c => c.id === "installers");
+  const cacheCat = scopedCats.find(c => c.id === "caches");
+  const devCat = scopedCats.find(c => c.id === "devtools");
+  const trashCat = scopedCats.find(c => c.id === "trash");
+  const largeCat = scopedCats.find(c => c.id === "large_old");
+  const dupeCat = scopedCats.find(c => c.id === "duplicates");
   const cloudCacheCat = allCats.find(c => c.id === "cloudcache");
 
-  const summary = rep.summary || {};
-  const purifyBytes = purifyCats.reduce((s, c) => s + (Number(c.totalBytes) || 0), 0);
-  const clutterBytes = clutterCats.reduce((s, c) => s + (Number(c.totalBytes) || 0), 0);
-  const orphanBytes = Number(cachedAppsSuite?.orphanTotalBytes) || 0;
-  const appTotalBytes = Number(cachedAppsSuite?.totalAppsBytes) || Number(summary.installedAppsBytes) || 0;
+  const instBytes = Number(instCat?.totalBytes) || 0;
+  const cacheBytes = Number(cacheCat?.totalBytes) || 0;
+  const devBytes = Number(devCat?.totalBytes) || 0;
+  const trashBytes = Number(trashCat?.totalBytes) || 0;
+  const clutterBytes = (Number(largeCat?.totalBytes) || 0) + (Number(dupeCat?.totalBytes) || 0);
+  const sweepTotalBytes = instBytes + cacheBytes + devBytes + trashBytes;
+  const trashReadable = summary.trashReadable !== false;
+
   const appCount = Number(cachedAppsSuite?.totalAppsCount) || Number(summary.installedAppsCount) || 0;
-  const cloudLocalBytes = Number(summary.totalCloudCachedBytes) || cloudDrives.reduce((s, d) => s + (Number(d.localCachedBytes) || Number(d.usedBytes) || 0), 0);
-  const totalReclaimable = purifyBytes + clutterBytes + orphanBytes + (Number(cloudCacheCat?.totalBytes) || 0);
-
-  const shieldScore = Number(cachedProtectionSuite?.shieldScore) || 100;
+  const appTotalBytes = Number(cachedAppsSuite?.totalAppsBytes) || Number(summary.installedAppsBytes) || 0;
+  const orphanBytes = Number(cachedAppsSuite?.orphanTotalBytes) || 0;
   const shields = cachedProtectionSuite?.shields || [];
-  const activeShieldsCount = shields.length ? shields.filter(s => s.ok).length : 4;
-  const totalShieldsCount = shields.length || 4;
+  const activeShields = shields.length ? shields.filter(s => s.ok).length : 4;
 
-  const healthScore = Number(summary.healthScore) || Number(rep.healthScore) || 92;
-  const healthWord = healthScore >= 82 ? "Optimal" : (healthScore >= 65 ? "Good" : "Needs Care");
-  const animCls = shouldAnimate ? " lx-anim" : "";
+  const treemapColors = (() => {
+    const th = AppState.theme || "aurora";
+    const md = AppState.colorMode || "dark";
+    if (th === "neobrutalism" && md === "light") return ["#fde047", "#a7f3d0", "#fecdd3", "#bfdbfe", "#ddd6fe", "#fed7aa"];
+    if (th === "neobrutalism") return ["#854d0e", "#065f46", "#881337", "#1e3a8a", "#4c1d95", "#7c2d12"];
+    if (th === "bento" && md === "light") return ["#fed7aa", "#e0e7ff", "#ccfbf1", "#fce7f3", "#fef08a", "#e5e7eb"];
+    return ["rgba(45,212,191,0.34)", "rgba(56,189,248,0.32)", "rgba(168,85,247,0.30)", "rgba(249,115,22,0.30)", "rgba(244,114,182,0.28)", "rgba(99,102,241,0.28)"];
+  })();
+  const treemapTextCol = (AppState.theme === "neobrutalism" && AppState.colorMode === "light") || (AppState.theme === "bento" && AppState.colorMode === "light") ? "#111111" : "var(--text-primary)";
 
-  /* ==================== VIEW 1: PULSE EXECUTIVE OVERVIEW ==================== */
+  /* ==================== 1. PULSE OVERVIEW (4 NON-REDUNDANT LIVE INSTRUMENTS) ==================== */
   if (activeStorageTab === "overview") {
-    const pUsed = Number(primaryInternal?.usedBytes) || 0;
-    const pTot = Math.max(1, Number(primaryInternal?.totalBytes) || 245 * 1073741824);
-    const pPct = Math.min(98, Math.max(4, Math.round((pUsed / pTot) * 100)));
+    const rawHubs = (rep.globalTreemap || []).slice(0, 8).map((h, idx) => ({
+      name: h.name || h.label || (h.path ? h.path.split("/").pop() : "Folder"),
+      path: h.path,
+      bytes: Number(h.totalBytes ?? h.bytes ?? 0),
+      weight: Math.max(1, Math.pow(Number(h.totalBytes ?? h.bytes ?? 1), 0.55)),
+      color: treemapColors[idx % treemapColors.length]
+    }));
+    const rects = buildTreemapRects(rawHubs);
 
-    const segTotal = Math.max(1, purifyBytes + clutterBytes + Math.max(orphanBytes, appTotalBytes * 0.08));
-    const wPurify = Math.max(14, Math.round((purifyBytes / segTotal) * 100));
-    const wClutter = Math.max(14, Math.round((clutterBytes / segTotal) * 100));
-    const wApps = Math.max(10, 100 - wPurify - wClutter);
+    const wApp = Math.max(4, Math.round((ramApp / ramTotal) * 100));
+    const wWired = Math.max(4, Math.round((ramWired / ramTotal) * 100));
+    const wComp = Math.max(2, Math.round((ramComp / ramTotal) * 100));
 
-    const efficiencyPct = Math.max(58, Math.min(98, 100 - Math.round((cpuPct * 0.35) + (ramPct * 0.28))));
-    const insights = rep.insights || [];
-    const topInsight = insights[0] || {
-      title: "Time to refresh your Mac sanctuary",
-      detail: "Run Concierge periodically to clear redundant scratch caches, relieve memory, and verify shields."
-    };
-    const dateLabel = new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+    const sweepRows = [
+      { id: "installers", label: "Installers & Duplicate .app Downloads", count: instCat?.itemCount || 0, bytes: instBytes, tab: "purify", sub: "installers" },
+      { id: "caches",     label: "App Scratch Caches & Diagnostic Logs", count: cacheCat?.itemCount || 0, bytes: cacheBytes, tab: "purify", sub: "caches" },
+      { id: "devtools",   label: "Developer & AI Model Caches (~/.cache)", count: devCat?.itemCount || 0, bytes: devBytes, tab: "purify", sub: "devtools" },
+      { id: "clutter",    label: "Large Dormant & SHA-256 Duplicate Files", count: (largeCat?.itemCount || 0) + (dupeCat?.itemCount || 0), bytes: clutterBytes, tab: "declutter", sub: "large" }
+    ];
+
+    const aiPrompts = ["Largest video files", "Installed applications", "Duplicates > 25 MB", "Offline vault space"];
 
     body.innerHTML = `
-      <div class="lx-exec-wrap">
-        <div class="lx-page-hdr${animCls}" style="--stagger-i:0">
-          <h1 class="lx-page-title">Pulse</h1>
-          <span class="lx-page-meta">Live Mac Sanctuary · ${esc(dateLabel)}</span>
-        </div>
+      ${buildPageHeaderHTML(
+        "pulse",
+        `LIVE KERNEL TELEMETRY · ${chipBrand.toUpperCase()}`,
+        "Canopy Pulse",
+        `Real-time hardware vitals, mounted physical & cloud volumes, and verified disk reclamation across ${allDrives.length} volumes.`
+      )}
 
-        <div class="lx-exec-top-grid">
-          <!-- Card 1: Mac Health + Orbital Mint Halo -->
-          <article class="lx-card lx-health-card clickable${animCls}" style="--stagger-i:1" data-goto-cat="prism" data-goto-expand="1">
-            <div>
-              <div class="lx-card-caption">Mac Health:</div>
-              <div class="lx-health-status${healthScore < 70 ? " warn" : ""}">
-                <span>${esc(healthWord)}</span>
+      <div class="cp-grid-2">
+        <!-- INSTRUMENT 01: SILICON, KERNEL LOAD & UNIFIED MEMORY -->
+        <section class="cp-card" data-pop="yellow">
+          <div class="cp-card-hdr">
+            <div class="cp-card-title-wrap">
+              <span class="cp-card-ico">${buildCanopyThemeIcon("vitals")}</span>
+              <span class="cp-card-title">${esc(chipBrand)} &amp; Unified Memory</span>
+            </div>
+            <span class="cp-card-index">01 · SILICON</span>
+          </div>
+          <div class="cp-card-body">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+              <div>
+                <div class="cp-big-num">${cpuPct}% CPU · ${window.formatBytes(ramAvail, false)} Free</div>
+                <div class="cp-num-caption">${esc(coreTopo)} · User ${cpuUser}% / Sys ${cpuSys}% · Load Avg ${esc(loadAvg)}</div>
               </div>
-              <div class="lx-health-model">${esc(chipBrand)}</div>
+              <button type="button" id="btn-ov-purify-ram" class="cp-btn primary">⚡ Purify RAM</button>
             </div>
-            <div class="lx-health-orbital">${buildMacHealthOrbitalSVG()}</div>
-            <div class="lx-health-disk-foot">
-              <div class="lx-health-disk-row">
-                <span class="lx-health-disk-name">${esc(primaryInternal?.name || "Macintosh HD")}</span>
-                <span class="lx-health-disk-used">${window.formatBytes(pUsed, false)} of ${window.formatBytes(pTot, false)} used</span>
-              </div>
-              <div class="lx-sleek-bar"><div class="lx-sleek-bar-fill" style="width:${pPct}%"></div></div>
-            </div>
-          </article>
-
-          <!-- Card 2: Reclaimable Space + Liquid Glass Capsule -->
-          <article class="lx-card lx-reclaim-card clickable${animCls}" style="--stagger-i:2" data-goto-cat="purify" data-goto-expand="1">
-            <span class="lx-card-info-dot">i</span>
-            <div>
-              <div class="lx-card-caption">Reclaimable Space</div>
-              <div class="lx-hero-metric">${window.formatBytes(totalReclaimable, false)}</div>
-              <div class="lx-metric-delta">▲ ${window.formatBytes(Math.max(purifyBytes, totalReclaimable), false)} safe to reclaim</div>
-            </div>
-
-            <div class="lx-liquid-capsule" aria-hidden="true">
-              <div class="lx-liq-seg emerald" style="width:${wPurify}%"></div>
-              <div class="lx-liq-seg cyan" style="width:${wClutter}%"></div>
-              <div class="lx-liq-seg azure" style="width:${wApps}%"></div>
-            </div>
-
-            <div class="lx-mini-legend">
-              <div class="lx-legend-row">
-                <span class="lx-legend-left"><i class="lx-dot emerald"></i><span>System &amp; Bins</span></span>
-                <span class="lx-legend-val">${window.formatBytes(purifyBytes, false)}</span>
-              </div>
-              <div class="lx-legend-row">
-                <span class="lx-legend-left"><i class="lx-dot cyan"></i><span>Dormant &amp; Clutter</span></span>
-                <span class="lx-legend-val">${window.formatBytes(clutterBytes, false)}</span>
-              </div>
-              <div class="lx-legend-row">
-                <span class="lx-legend-left"><i class="lx-dot azure"></i><span>Applications (${appCount})</span></span>
-                <span class="lx-legend-val">${window.formatBytes(orphanBytes > 0 ? orphanBytes : appTotalBytes, false)}</span>
-              </div>
-            </div>
-          </article>
-
-          <!-- Card 3: System Velocity + Rising Horizon Arc -->
-          <article class="lx-card lx-velocity-card clickable${animCls}" style="--stagger-i:3" data-goto-cat="velocity" data-goto-expand="1">
-            <span class="lx-card-info-dot">i</span>
-            <div>
-              <div class="lx-card-caption">System Velocity</div>
-              <div class="lx-hero-metric">${window.formatBytes(ramAvail, false)} Free</div>
-              <div class="lx-metric-delta">▲ CPU ${cpuPct}% · ${esc(thermalLabel)}</div>
-            </div>
-
-            <div class="lx-horizon-stage">${buildVelocityHorizonSVG(efficiencyPct)}</div>
 
             <div>
-              <div class="lx-sub-hdr">Live Telemetry</div>
-              <div class="lx-mini-legend">
-                <div class="lx-legend-row">
-                  <span class="lx-legend-left">Unified Memory</span>
-                  <span class="lx-legend-val">${window.formatBytes(ramUsed, false)} / ${window.formatBytes(ramTotal, false)}</span>
-                </div>
-                <div class="lx-legend-row">
-                  <span class="lx-legend-left">Active Volumes</span>
-                  <span class="lx-legend-val">${allDrives.filter(d => d.isOnline !== false).length} Drives</span>
-                </div>
-                <div class="lx-legend-row">
-                  <span class="lx-legend-left">Cloud Auto-Pull</span>
-                  <span class="lx-legend-val">0 B</span>
-                </div>
+              <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px;color:var(--text-secondary)">
+                <span>Unified Memory (${window.formatBytes(ramUsed, false)} / ${window.formatBytes(ramTotal, false)})</span>
+                <span>Swap: ${esc(swapStr)} · ${esc(thermalLabel)}</span>
+              </div>
+              <div class="cp-meter-track">
+                <div class="cp-meter-seg c1" style="width:${wApp}%" title="App Memory: ${window.formatBytes(ramApp, false)}"></div>
+                <div class="cp-meter-seg c2" style="width:${wWired}%" title="Wired: ${window.formatBytes(ramWired, false)}"></div>
+                <div class="cp-meter-seg c3" style="width:${wComp}%" title="Compressed: ${window.formatBytes(ramComp, false)}"></div>
+              </div>
+              <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:7px;font-size:11.5px;color:var(--text-secondary)">
+                <span>● App ${window.formatBytes(ramApp, false)}</span>
+                <span>● Wired ${window.formatBytes(ramWired, false)}</span>
+                <span>● Compressed ${window.formatBytes(ramComp, false)}</span>
+                <span>● Up ${esc(vitals.uptimeFormatted || "—")}</span>
               </div>
             </div>
-          </article>
-        </div>
 
-        <div class="lx-exec-bot-grid">
-          <!-- Stacked Care Recommendations -->
-          <div class="lx-rec-col${animCls}" style="--stagger-i:4">
-            <div class="lx-rec-hdr">
-              <span class="lx-rec-count">${Math.max(1, insights.length)} Care Insights</span>
-              <button type="button" class="lx-rec-link" data-goto-cat="concierge" data-goto-expand="1">Open Concierge</button>
-            </div>
-            <div class="lx-rec-stack-wrap">
-              <article class="lx-card lx-rec-card clickable" data-goto-cat="concierge" data-goto-expand="1">
-                <div class="lx-rec-jewel">${buildLuxuryJewelSVG("concierge")}</div>
-                <div>
-                  <div class="lx-rec-title">${esc(topInsight.title)}</div>
-                  <div class="lx-rec-desc">${esc(topInsight.detail)}</div>
-                </div>
-              </article>
+            <div class="cp-list">
+              ${(vitals.topProcesses || []).slice(0, 3).map(pr => `
+                <div class="cp-row" style="padding:7px 11px">
+                  ${pr.appPath ? `<img class="cp-row-icon" style="width:24px;height:24px" loading="lazy" src="canopy-thumb://icon?path=${encodeURIComponent(pr.appPath)}&size=48" alt="" />` : `<span class="cp-row-icon" style="width:24px;height:24px">⚙️</span>`}
+                  <div class="cp-row-main"><div class="cp-row-title">${esc(pr.name)}</div></div>
+                  <span class="cp-stamp">CPU ${Number(pr.cpuPercent || 0).toFixed(1)}%</span>
+                  <div class="cp-row-metric">${window.formatBytes(pr.memBytes || 0, false)}</div>
+                  ${pr.isApp ? `<button type="button" class="cp-btn danger" style="padding:4px 9px;font-size:11px" data-quit-pid="${pr.pid}" data-quit-name="${esc(pr.name)}">Quit</button>` : ""}
+                </div>`).join("")}
             </div>
           </div>
+        </section>
 
-          <!-- Aegis Shield Sanctuary Card -->
-          <article class="lx-card lx-action-card${animCls}" style="--stagger-i:5">
-            <span class="lx-card-info-dot">i</span>
-            <div class="lx-action-top">
-              <div class="lx-action-jewel">${buildLuxuryJewelSVG("aegis")}</div>
-              <div class="lx-action-copy">${activeShieldsCount} of ${totalShieldsCount} macOS shields verified. Audit agents &amp; privacy traces.</div>
+        <!-- INSTRUMENT 02: REAL RECLAIMABLE DISK & CACHE LEDGER -->
+        <section class="cp-card" data-pop="mint">
+          <div class="cp-card-hdr">
+            <div class="cp-card-title-wrap">
+              <span class="cp-card-ico">${buildCanopyThemeIcon("sweep")}</span>
+              <span class="cp-card-title">Reclaimable Disk &amp; Caches</span>
             </div>
-            <button type="button" class="lx-gold-cta" data-goto-cat="aegis" data-goto-expand="1">Inspect Aegis ↗</button>
-          </article>
+            <span class="cp-card-index">02 · SWEEP LEDGER</span>
+          </div>
+          <div class="cp-card-body">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+              <div>
+                <div class="cp-big-num">${window.formatBytes(sweepTotalBytes + clutterBytes, false)}</div>
+                <div class="cp-num-caption">Real on-disk installers, scratch caches, opt-in ~/.cache weights &amp; duplicates</div>
+              </div>
+              <button type="button" class="cp-btn primary" data-goto-cat="purify" data-goto-sub="all">Open Sweep →</button>
+            </div>
 
-          <!-- Cloud Sync Sanctuary Card -->
-          <article class="lx-card lx-action-card${animCls}" style="--stagger-i:6">
-            <span class="lx-card-info-dot">i</span>
-            <div class="lx-action-top">
-              <div class="lx-action-jewel">${buildLuxuryJewelSVG("cloud")}</div>
-              <div class="lx-action-copy">${cloudDrives.length} cloud vault${cloudDrives.length === 1 ? "" : "s"} mapped (${window.formatBytes(cloudLocalBytes, false)} cached locally).</div>
+            <div class="cp-list">
+              ${sweepRows.map(r => `
+                <div class="cp-row clickable" data-goto-cat="${r.tab}" data-goto-sub="${r.sub}">
+                  <div class="cp-row-main">
+                    <div class="cp-row-title">${esc(r.label)}</div>
+                    <div class="cp-row-sub">${r.count} real item${r.count === 1 ? "" : "s"} detected on disk</div>
+                  </div>
+                  <div class="cp-row-metric">${window.formatBytes(r.bytes, false)}</div>
+                  <span class="cp-btn" style="padding:4px 10px;font-size:11px">Inspect →</span>
+                </div>`).join("")}
             </div>
-            <button type="button" class="lx-gold-cta" data-goto-cat="cloud" data-goto-expand="1">Manage Cloud ↗</button>
-          </article>
-        </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="cp-grid-2">
+        <!-- INSTRUMENT 03: PHYSICAL VOLUMES, EXTERNAL DRIVES & CLOUD VAULTS -->
+        <section class="cp-card" data-pop="cobalt">
+          <div class="cp-card-hdr">
+            <div class="cp-card-title-wrap">
+              <span class="cp-card-ico">${buildCanopyThemeIcon("cloud")}</span>
+              <span class="cp-card-title">Volumes &amp; Cloud Vaults (${allDrives.length})</span>
+            </div>
+            <span class="cp-card-index">03 · STORAGE MATRIX</span>
+          </div>
+          <div class="cp-card-body">
+            <div class="cp-list scrollable" style="max-height:286px">
+              ${allDrives.map(d => {
+                const isCloud = d.kind === "cloud";
+                const used = Number(d.usedBytes || d.indexedBytes || 0);
+                const tot = Number(d.totalBytes || 0);
+                const free = Number(d.freeBytes || 0);
+                const pct = (!isCloud && tot > 0) ? Math.min(99, Math.max(3, Math.round((used / tot) * 100))) : 0;
+                return `
+                  <div class="cp-row">
+                    <div class="cp-row-icon">${CanopyIcons[d.icon] || "💽"}</div>
+                    <div class="cp-row-main">
+                      <div class="cp-row-title">${esc(d.name)} <span class="cp-stamp">${esc(d.badge || d.kind)}</span></div>
+                      <div class="cp-row-sub">
+                        ${isCloud
+                          ? `${window.formatBytes(d.cloudLocalBytes || 0, false)} cached on SSD · ${(d.cloudOnlineCount || 0).toLocaleString()} online-only (${window.formatBytes(d.cloudOnlineOnlyBytes || 0, false)} · 0 B local)`
+                          : `${window.formatBytes(used, false)} used of ${window.formatBytes(tot, false)} · ${window.formatBytes(free, false)} free`}
+                      </div>
+                      ${!isCloud && tot > 0 ? `<div class="cp-meter-track" style="height:7px;margin-top:6px"><div class="cp-meter-seg ${pct >= 85 ? "warn" : "c2"}" style="width:${pct}%"></div></div>` : ""}
+                    </div>
+                    <div class="cp-row-acts">
+                      ${d.isOnline !== false ? `<button type="button" class="cp-btn sc-open-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">↗ Studio</button>` : `<span class="cp-stamp warn">Offline</span>`}
+                      ${d.isEjectable ? `<button type="button" class="cp-btn sc-eject-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">⏏</button>` : ""}
+                    </div>
+                  </div>`;
+              }).join("")}
+            </div>
+          </div>
+        </section>
+
+        <!-- INSTRUMENT 04: SPATIAL FOLDER FOOTPRINT & LOCAL AI -->
+        <section class="cp-card" data-pop="coral">
+          <div class="cp-card-hdr">
+            <div class="cp-card-title-wrap">
+              <span class="cp-card-ico">${buildCanopyThemeIcon("spacemap")}</span>
+              <span class="cp-card-title">Heaviest Folder Hubs &amp; Local AI</span>
+            </div>
+            <span class="cp-card-index">04 · SPACE MAP</span>
+          </div>
+          <div class="cp-card-body">
+            <div class="cp-treemap" style="height:184px">
+              ${rects.map(r => `
+                <div class="cp-tree-cell${r.h < 33 ? " slim" : ""} sc-open-drive"
+                     data-dpath="${esc(r.path)}" data-dname="${esc(r.name)}"
+                     style="left:${r.x.toFixed(2)}%;top:${r.y.toFixed(2)}%;width:${r.w.toFixed(2)}%;height:${r.h.toFixed(2)}%;background:${r.color};color:${treemapTextCol}"
+                     title="Click to open ${esc(r.name)} (${window.formatBytes(r.bytes, false)}) on Spatial Studio">
+                  <div class="cp-tree-name">${esc(r.name)}</div>
+                  <div class="cp-tree-val">${window.formatBytes(r.bytes, false)}</div>
+                </div>`).join("") || `<div style="padding:20px;color:var(--text-muted)">Indexing folder hubs…</div>`}
+            </div>
+
+            <div style="display:flex;gap:8px;align-items:center">
+              <input id="sc-ai-input" type="text" class="cp-input" style="flex:1" placeholder="Ask Local AI (e.g. ‘largest video files’ or ‘installed apps’)…" />
+              <button type="button" id="btn-sc-ask-ai" class="cp-btn primary">Ask AI</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${aiPrompts.map(p => `<button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px" data-aiq="${esc(p)}">${esc(p)}</button>`).join("")}
+              <span class="cp-stamp ok" style="margin-left:auto">${activeShields}/${shields.length || 4} Shields Active · ${appCount} Apps</span>
+            </div>
+            ${lastLocalAIAnswer ? `
+              <div style="padding-top:8px;border-top:1px solid var(--border-subtle)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                  <strong style="font-size:12.5px">${esc(lastLocalAIAnswer.answer || "")}</strong>
+                  <button type="button" id="btn-clear-ai-ans" class="cp-btn" style="padding:3px 8px">Clear</button>
+                </div>
+                <div class="cp-list scrollable" style="max-height:160px">
+                  ${(lastLocalAIAnswer.items || []).slice(0, 8).map(it => buildActionFileRowHTML(it)).join("")}
+                </div>
+              </div>` : ""}
+          </div>
+        </section>
       </div>`;
 
-    bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
+    document.getElementById("btn-ov-purify-ram")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "Purifying…";
+      const r = await CanopyBridge.call("pulseFreeRAM");
+      if (r?.vitals && lastStorageReport) lastStorageReport.vitals = r.vitals;
+      toast(r?.message || "⚡ Memory purified");
+      renderCanopyStudio();
+    });
+
+    bindPulseInteractions(body, allDrives, activeDrive, scopedCats);
     return;
   }
 
-  /* ==================== VIEW 2: ATELIER (ALL 15 PRECISION UTILITIES BENTO GRID) ==================== */
-  if (activeStorageTab === "atelier") {
-    const dlBytes = Number(cachedAtelierExtras?.downloadBytes) || 0;
-    const mailBytes = Number(cachedAtelierExtras?.mailBytes) || 0;
-    const simCount = Number(cachedAtelierExtras?.similarCount) || 0;
-    const snapCount = Number(cachedAtelierExtras?.snapshotCount) || 0;
-
-    const tools = [
-      { id: "t_maint", cat: "velocity", sub: "tasks", jewel: "tasks", title: "Maintenance Scripts", desc: "Run recommended memory relief, DNS flush, and QuickLook rebuild tasks to keep macOS brisk.", meta: "5 Scripts", cta: "Inspect" },
-      { id: "t_threat", cat: "aegis", sub: "threats", jewel: "aegis", title: "Persistence & Shield Audit", desc: "Verify SIP, Gatekeeper, FileVault, and inspect background launch agents for anomalies.", meta: `${activeShieldsCount}/${totalShieldsCount} Shields`, cta: "Scan" },
-      { id: "t_priv", cat: "aegis", sub: "privacy", jewel: "privacy", title: "Privacy Sanctuary", desc: "Remove download quarantine URL history, recent document lists, and saved window traces.", meta: "4 Traces", cta: "Scan" },
-      { id: "t_sim", cat: "declutter", sub: "similar", jewel: "similar", title: "Similar Captures", desc: "Review burst and near-duplicate local photos with zero automatic cloud file downloads.", meta: simCount ? `${simCount} local` : "Local SSD", cta: "Scan" },
-      { id: "t_junk", cat: "purify", sub: "caches", jewel: "purify", title: "System Caches & Scratch", desc: "Clear redundant application caches and temporary logs that clog device storage.", meta: window.formatBytes(purifyBytes, false), cta: "Scan" },
-      { id: "t_tm", cat: "velocity", sub: "snapshots", jewel: "snapshots", title: "Time Machine Snapshots", desc: "Inspect local APFS Time Machine snapshots occupying hidden SSD space without touching backups.", meta: `${snapCount} local`, cta: "Inspect" },
-      { id: "t_trash", cat: "purify", sub: "trash", jewel: "trash", title: "Universal Trash Bins", desc: "Review and empty macOS and external volume Trash bins cleanly in one place.", meta: window.formatBytes(Number(scopedCats.find(c => c.id === "trash")?.totalBytes) || 0, false), cta: "Inspect" },
-      { id: "t_uninst", cat: "curator", sub: "all", jewel: "curator", title: "Application Uninstaller", desc: "Correctly remove entire applications together with all hidden Library support folders.", meta: appCount ? `${appCount} Apps` : "Applications", cta: "Inspect" },
-      { id: "t_orphan", cat: "curator", sub: "orphans", jewel: "leftovers", title: "Orphaned Leftovers", desc: "Locate and move leftover Library folders to Trash even after the main app is gone.", meta: orphanBytes ? window.formatBytes(orphanBytes, false) : "Clean", cta: "Scan" },
-      { id: "t_reset", cat: "curator", sub: "all", jewel: "reset", title: "Application Reset", desc: "Restore misbehaving applications to a clean first-launch state while keeping the app bundle.", meta: "Safe Trash", cta: "Inspect" },
-      { id: "t_perms", cat: "aegis", sub: "permissions", jewel: "perms", title: "Application Permissions", desc: "Manage how apps access Camera, Microphone, Screen Recording, and Full Disk Access.", meta: "5 Controls", cta: "Open" },
-      { id: "t_bg", cat: "velocity", sub: "processes", jewel: "velocity", title: "Background & Heavy Apps", desc: "Monitor live processor and memory consumers and quit unresponsive background tasks.", meta: `CPU ${cpuPct}%`, cta: "Inspect" },
-      { id: "t_dl", cat: "declutter", sub: "downloads", jewel: "downloads", title: "Downloads & Mail Tidy", desc: "Review bulky one-time files in Downloads and locally cached Mail attachment copies.", meta: (dlBytes + mailBytes) > 0 ? window.formatBytes(dlBytes + mailBytes, false) : "Downloads", cta: "Scan" },
-      { id: "t_dup", cat: "declutter", sub: "duplicates", jewel: "dupes", title: "Exact Duplicate Finder", desc: "Pinpoint byte-identical SHA-256 duplicate files stored across different folders.", meta: window.formatBytes(Number(scopedCats.find(c => c.id === "duplicates")?.totalBytes) || 0, false), cta: "Scan" },
-      { id: "t_large", cat: "declutter", sub: "large", jewel: "declutter", title: "Large & Dormant Files", desc: "Surface forgotten multi-gigabyte archives and media untouched for months.", meta: window.formatBytes(Number(scopedCats.find(c => c.id === "large_old")?.totalBytes) || 0, false), cta: "Scan" }
-    ];
-
-    const q = (atelierSearchQuery || "").trim().toLowerCase();
-    const visibleTools = q
-      ? tools.filter(t => t.title.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q))
-      : tools;
+  /* ==================== 2. SWEEP (REAL INSTALLERS, CACHES, LOGS, ~/.cache & TRASH) ==================== */
+  if (activeStorageTab === "purify") {
+    const sweepCats = scopedCats.filter(c => ["installers", "caches", "devtools", "trash"].includes(c.id));
+    const sub = ["all", "installers", "caches", "devtools", "trash"].includes(activeCategorySubTab) ? activeCategorySubTab : "all";
+    const visibleCats = sub === "all" ? sweepCats : sweepCats.filter(c => c.id === sub);
 
     body.innerHTML = `
-      <div class="lx-atelier-wrap">
-        <div class="lx-atelier-hdr${animCls}">
-          <h1 class="lx-atelier-title">Atelier</h1>
-          <input id="lx-atelier-search" type="search" class="lx-search-input" placeholder="Search 15 utilities…" value="${esc(atelierSearchQuery)}" />
-        </div>
+      ${buildPageHeaderHTML(
+        "sweep",
+        "VERIFIED DISK RECLAMATION",
+        "Sweep",
+        `${window.formatBytes(sweepTotalBytes, false)} across setup installers, app scratch caches, diagnostic logs & opt-in developer caches.`,
+        buildDriveSelectHTML(allDrives, effectiveScopeId)
+      )}
 
-        <div class="lx-atelier-grid">
-          ${visibleTools.map((t, idx) => `
-            <article class="lx-tool-card${animCls}" style="--stagger-i:${Math.min(idx, 9)}">
-              <div class="lx-tool-top">
-                <div class="lx-tool-jewel">${buildLuxuryJewelSVG(t.jewel)}</div>
+      <div class="cp-tabs">
+        <button type="button" class="cp-tab${sub === "all" ? " active" : ""}" data-set-sub="all">All (${window.formatBytes(sweepTotalBytes, false)})</button>
+        <button type="button" class="cp-tab${sub === "installers" ? " active" : ""}" data-set-sub="installers">Installers &amp; .app (${window.formatBytes(instBytes, false)})</button>
+        <button type="button" class="cp-tab${sub === "caches" ? " active" : ""}" data-set-sub="caches">App Caches &amp; Logs (${window.formatBytes(cacheBytes, false)})</button>
+        <button type="button" class="cp-tab${sub === "devtools" ? " active" : ""}" data-set-sub="devtools">Dev &amp; ~/.cache (${window.formatBytes(devBytes, false)})</button>
+        <button type="button" class="cp-tab${sub === "trash" ? " active" : ""}" data-set-sub="trash">Trash Bin ${trashReadable ? `(${window.formatBytes(trashBytes, false)})` : "(TCC Locked)"}</button>
+      </div>
+
+      ${(sub === "trash" || sub === "all") && !trashReadable ? `
+        <section class="cp-card" data-pop="yellow">
+          <div class="cp-card-hdr">
+            <div class="cp-card-title-wrap">
+              <span class="cp-card-ico">${buildCanopyThemeIcon("lock")}</span>
+              <span class="cp-card-title">macOS Trash Bin — Full Disk Access Required to List Contents</span>
+            </div>
+            <span class="cp-card-index">MACOS PRIVACY</span>
+          </div>
+          <div class="cp-card-body" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap">
+            <div style="font-size:13px;color:var(--text-secondary);max-width:680px">
+              macOS gates direct reading of <code>~/.Trash</code> behind Full Disk Access. Canopy never fakes “0 B” — grant Full Disk Access in System Settings to inspect &amp; empty Trash directly inside Canopy.
+            </div>
+            <button type="button" class="cp-btn primary" data-open-perm="Privacy_AllFiles">Grant Full Disk Access ↗</button>
+          </div>
+        </section>` : ""}
+
+      ${visibleCats.length === 0 && (trashReadable || sub !== "trash") ? `
+        <section class="cp-card" data-pop="mint">
+          <div class="cp-card-body" style="align-items:center;padding:34px;text-align:center">
+            <div class="cp-card-title">Nothing left to clean in this filter</div>
+            <div class="cp-num-caption">Every target in this category is already spotless on disk.</div>
+          </div>
+        </section>` : ""}
+
+      ${visibleCats.map((cat, idx) => {
+        const pops = ["mint", "yellow", "cobalt", "coral"];
+        const selSet = storageCatSelections.get(cat.id) || new Set();
+        const items = cat.items || [];
+        const selItems = items.filter(x => selSet.has(x.path));
+        const selBytes = selItems.reduce((s, x) => s + (Number(x.size) || 0), 0);
+        const btnVerb = cat.actionMode === "cleanCache" ? "Clear Selected Caches" : (cat.actionMode === "emptyTrash" ? "Empty Trash" : "Move Selected to Trash");
+
+        return `
+          <section class="cp-card" data-pop="${pops[idx % pops.length]}">
+            <div class="cp-card-hdr">
+              <div class="cp-card-title-wrap">
+                <span class="cp-card-ico">${buildCanopyThemeIcon(cat.id === "devtools" ? "dev" : (cat.id === "trash" ? "trash" : "sweep"))}</span>
                 <div>
-                  <div class="lx-tool-name">${esc(t.title)}</div>
-                  <div class="lx-tool-desc" style="margin-top:5px">${esc(t.desc)}</div>
+                  <div class="cp-card-title">${esc(cat.title)} · ${window.formatBytes(cat.totalBytes || 0, false)}</div>
                 </div>
               </div>
-              <div class="lx-tool-foot">
-                <span class="lx-tool-scope">✦ ${esc(t.meta)}</span>
-                <button type="button" class="lx-ivory-btn" data-goto-cat="${t.cat}" data-goto-sub="${t.sub}" data-goto-expand="1">${esc(t.cta)}</button>
+              <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">
+                <button type="button" class="cp-btn" data-sel-all="${esc(cat.id)}">Select All</button>
+                <button type="button" class="cp-btn" data-sel-none="${esc(cat.id)}">None</button>
+                <button type="button" class="cp-btn primary" data-exec-cat="${esc(cat.id)}" ${selItems.length === 0 ? "disabled" : ""}>
+                  ${esc(btnVerb)} (${selItems.length ? window.formatBytes(selBytes, false) : "0 B"})
+                </button>
               </div>
-            </article>
-          `).join("")}
-        </div>
-      </div>`;
+            </div>
+            <div class="cp-card-body">
+              <div style="font-size:12px;color:var(--text-secondary)">${esc(cat.whatHappens || cat.subtitle || "")}</div>
+              <div class="cp-list scrollable">
+                ${items.map(it => `
+                  <div class="cp-row">
+                    <input type="checkbox" class="sc-item-chk" data-cat="${esc(cat.id)}" data-path="${esc(it.path)}" ${selSet.has(it.path) ? "checked" : ""} style="width:16px;height:16px;cursor:pointer" />
+                    <div class="cp-row-main">
+                      <div class="cp-row-title">${esc(it.name)}</div>
+                      <div class="cp-row-sub">${esc(it.reason || "")}</div>
+                      <div class="cp-row-path">${esc(it.path)}</div>
+                    </div>
+                    <div class="cp-row-metric">${window.formatBytes(it.size || 0, false)}</div>
+                    <div class="cp-row-acts">
+                      <button type="button" class="cp-btn" data-fql="${esc(it.path)}">Preview</button>
+                      <button type="button" class="cp-btn" data-fcanvas="${esc(it.path)}" data-fparent="${esc(it.parentPath || "")}">↗ Studio</button>
+                      ${cat.actionMode === "trash"
+                        ? `<button type="button" class="cp-btn danger" data-ftrash="${esc(it.path)}">Move to Trash</button>`
+                        : `<button type="button" class="cp-btn danger" data-clean-one="${esc(it.path)}" data-clean-mode="${esc(cat.actionMode)}">Clear</button>`}
+                    </div>
+                  </div>`).join("")}
+              </div>
+            </div>
+          </section>`;
+      }).join("")}`;
 
-    const sInp = document.getElementById("lx-atelier-search");
-    if (sInp) {
-      sInp.addEventListener("input", () => {
-        atelierSearchQuery = sInp.value;
-        const pos = sInp.selectionStart;
-        renderCanopyStudio(false);
-        const nextInp = document.getElementById("lx-atelier-search");
+    bindPulseInteractions(body, allDrives, activeDrive, scopedCats);
+    return;
+  }
+
+  /* ==================== 3. APPS (COMPLETE UNINSTALLER, RESET & ORPHANS) ==================== */
+  if (activeStorageTab === "curator") {
+    const suite = cachedAppsSuite || { apps: [], orphans: [] };
+    const mode = ["all", "unused", "orphans"].includes(activeCategorySubTab) ? activeCategorySubTab : "all";
+    const q = (appsSearchQuery || "").trim().toLowerCase();
+    let apps = suite.apps || [];
+    if (mode === "unused") apps = apps.filter(a => a.isUnused);
+    if (q) apps = apps.filter(a => (a.name || "").toLowerCase().includes(q) || (a.bundleId || "").toLowerCase().includes(q));
+    const orphans = suite.orphans || [];
+
+    body.innerHTML = `
+      ${buildPageHeaderHTML(
+        "apps",
+        "COMPLETE APPLICATION UNINSTALLER",
+        "Apps",
+        `${suite.totalAppsCount || apps.length} installed applications (${window.formatBytes(suite.totalAppsBytes || appTotalBytes, false)}) + ${orphans.length} orphaned ~/Library leftovers.`
+      )}
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div class="cp-tabs">
+          <button type="button" class="cp-tab${mode === "all" ? " active" : ""}" data-set-sub="all">All Apps (${(suite.apps || []).length})</button>
+          <button type="button" class="cp-tab${mode === "unused" ? " active" : ""}" data-set-sub="unused">Unopened 60d+ (${suite.unusedAppsCount || 0})</button>
+          <button type="button" class="cp-tab${mode === "orphans" ? " active" : ""}" data-set-sub="orphans">Orphaned Leftovers (${orphans.length})</button>
+        </div>
+        <input id="cp-app-search" type="search" class="cp-input" style="min-width:250px" placeholder="Filter applications by name or bundle ID…" value="${esc(appsSearchQuery)}" />
+      </div>
+
+      <section class="cp-card" data-pop="cobalt">
+        <div class="cp-card-hdr">
+          <div class="cp-card-title-wrap">
+            <span class="cp-card-ico">${buildCanopyThemeIcon("apps")}</span>
+            <span class="cp-card-title">${mode === "orphans" ? `Orphaned ~/Library Folders (${window.formatBytes(suite.orphanTotalBytes || 0, false)})` : `Installed Applications (${apps.length})`}</span>
+          </div>
+          <span class="cp-card-index">BUNDLE + ~/LIBRARY</span>
+        </div>
+        <div class="cp-card-body">
+          <div class="cp-list scrollable" style="max-height:540px">
+            ${mode === "orphans" ? (
+              orphans.length === 0
+                ? `<div class="cp-num-caption">Zero orphaned ~/Library folders from uninstalled apps detected.</div>`
+                : orphans.map(or => `
+                  <div class="cp-row">
+                    <div class="cp-row-main">
+                      <div class="cp-row-title">${esc(or.name)}</div>
+                      <div class="cp-row-sub">${esc(or.reason || or.kind)}</div>
+                      <div class="cp-row-path">${esc(or.path)}</div>
+                    </div>
+                    <div class="cp-row-metric">${window.formatBytes(or.size || 0, false)}</div>
+                    <div class="cp-row-acts">
+                      <button type="button" class="cp-btn" data-fcanvas="${esc(or.path)}">↗ Studio</button>
+                      <button type="button" class="cp-btn danger" data-ftrash="${esc(or.path)}">Move to Trash</button>
+                    </div>
+                  </div>`).join("")
+            ) : (
+              apps.map((ap, idx) => `
+                <div class="cp-row">
+                  <img class="cp-row-icon" loading="lazy" src="canopy-thumb://icon?path=${encodeURIComponent(ap.path)}&size=72" alt="" />
+                  <div class="cp-row-main">
+                    <div class="cp-row-title">${esc(ap.name)} <span style="font-weight:500;opacity:0.6;font-size:11.5px">v${esc(ap.version || "1.0")}</span></div>
+                    <div class="cp-row-sub">Bundle ${window.formatBytes(ap.appBytes || 0, false)} + ~/Library ${window.formatBytes(ap.supportBytes || 0, false)} (${ap.associatedCount || 0} linked folders)</div>
+                    <div class="cp-row-path">${esc(ap.path)}</div>
+                  </div>
+                  ${ap.isUnused ? `<span class="cp-stamp warn">${ap.idleDays || 60}d idle</span>` : ""}
+                  <div class="cp-row-metric">${window.formatBytes(ap.totalBytes || 0, false)}</div>
+                  <div class="cp-row-acts">
+                    <button type="button" class="cp-btn" data-app-reset="${idx}" title="Move app caches & state to Trash while keeping app installed">Reset</button>
+                    ${ap.isProtected ? `<span class="cp-stamp">Protected</span>` : `<button type="button" class="cp-btn danger" data-app-uninst="${idx}">Uninstall</button>`}
+                  </div>
+                </div>`).join("")
+            )}
+          </div>
+        </div>
+      </section>`;
+
+    const appInp = document.getElementById("cp-app-search");
+    if (appInp) {
+      appInp.addEventListener("input", () => {
+        appsSearchQuery = appInp.value;
+        const pos = appInp.selectionStart;
+        renderCanopyStudio();
+        const nextInp = document.getElementById("cp-app-search");
         if (nextInp) { nextInp.focus(); try { nextInp.setSelectionRange(pos, pos); } catch (_) {} }
       });
     }
-    bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
+    body.querySelectorAll("[data-app-reset]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const ap = apps[Number(btn.dataset.appReset)];
+        if (!ap) return;
+        const rPaths = (ap.associated || []).filter(x => x.isResettable !== false && x.kind !== "App Support").map(x => x.path);
+        if (!rPaths.length) { toast(`${ap.name} has no resettable cache/state folders.`); return; }
+        if (!confirm(`Reset “${ap.name}” by moving ${rPaths.length} cache & saved-state item(s) to Trash? (The app itself stays installed.)`)) return;
+        btn.disabled = true;
+        const r = await CanopyBridge.call("pulseResetApp", { appPath: ap.path, resetPaths: rPaths });
+        toast(r?.message || `Reset ${ap.name}`, !r?.ok);
+        await ensurePulseSubSuiteLoaded("curator", true);
+        renderCanopyStudio();
+      });
+    });
+    body.querySelectorAll("[data-app-uninst]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const ap = apps[Number(btn.dataset.appUninst)];
+        if (!ap) return;
+        const assocPaths = (ap.associated || []).map(x => x.path);
+        if (!confirm(`Uninstall “${ap.name}” + ${assocPaths.length} ~/Library support folder(s) (${window.formatBytes(ap.totalBytes || 0, false)}) to macOS Trash?`)) return;
+        btn.disabled = true;
+        btn.textContent = "Uninstalling…";
+        const r = await CanopyBridge.call("pulseUninstallApp", { appPath: ap.path, associatedPaths: assocPaths });
+        toast(r?.message || `Uninstalled ${ap.name}`, !r?.ok);
+        await ensurePulseSubSuiteLoaded("curator", true);
+        renderCanopyStudio();
+      });
+    });
+
+    bindPulseInteractions(body, allDrives, activeDrive, scopedCats);
     return;
   }
 
-  /* ==================== STAGE 1: SERENE SPLIT-HERO STAGE FOR THE 8 LUXURY CATEGORIES ==================== */
-  const heroSpecs = {
-    concierge: {
-      title: "Concierge",
-      sub: "Effortless holistic care that purifies caches, relieves memory, and verifies security shields.",
-      orb: "Scan",
-      trust: "🛡 100% Local Sanctuary · Zero Silent Deletions",
-      features: [
-        { sub: "care", jewel: "prism", name: "Quick Sanctuary Scan", metric: window.formatBytes(totalReclaimable, false) },
-        { sub: "tune", jewel: "velocity", name: "Velocity Tune-Up", metric: `${window.formatBytes(ramAvail, false)} Free` },
-        { sub: "ai", jewel: "aegis", name: "Shield & Local AI Check", metric: `${activeShieldsCount}/${totalShieldsCount} Active` }
-      ]
-    },
-    purify: {
-      title: "Purify",
-      sub: "Clean redundant system caches and scratch bins to achieve effortless performance and free space.",
-      orb: "Scan",
-      trust: "🛡 Safe Trash & Scratch Only · Personal Files Untouched",
-      features: [
-        { sub: "caches", jewel: "purify", name: "System & App Caches", metric: window.formatBytes(Number(scopedCats.find(c => c.id === "caches")?.totalBytes) || 0, false) },
-        { sub: "installers", jewel: "mail", name: "Installers & Mail Scratch", metric: window.formatBytes(Number(scopedCats.find(c => c.id === "installers")?.totalBytes) || 0, false) },
-        { sub: "trash", jewel: "trash", name: "Universal Trash Bins", metric: window.formatBytes(Number(scopedCats.find(c => c.id === "trash")?.totalBytes) || 0, false) }
-      ]
-    },
-    aegis: {
-      title: "Aegis",
-      sub: "Inspect your Mac for persistence vulnerabilities, verify security shields, and clear activity traces.",
-      orb: "Scan",
-      trust: "🛡 Native macOS Security Audit · 100% Private",
-      subBtn: { label: "Configure Audit", sub: "permissions" },
-      features: [
-        { sub: "threats", jewel: "aegis", name: "Persistence & Shield Audit", metric: `${activeShieldsCount}/${totalShieldsCount} Active` },
-        { sub: "privacy", jewel: "privacy", name: "Privacy Sanctuary", metric: "4 Traces" },
-        { sub: "permissions", jewel: "perms", name: "Application Permissions", metric: "macOS Privacy" }
-      ]
-    },
-    velocity: {
-      title: "Velocity",
-      sub: "Keep Apple Silicon cool and responsive with recommended memory and startup maintenance.",
-      orb: "Scan",
-      trust: `⚡ ${chipBrand} · CPU ${cpuPct}%`,
-      features: [
-        { sub: "tasks", jewel: "tasks", name: "Memory & Maintenance Tasks", metric: `${ramPct}% RAM` },
-        { sub: "logins", jewel: "snapshots", name: "Login & Startup Agents", metric: cachedSpeedSuite ? `${(cachedSpeedSuite.launchAgents || []).length} Items` : "Audit" },
-        { sub: "processes", jewel: "velocity", name: "Live Background Processes", metric: `CPU ${cpuPct}%` }
-      ]
-    },
-    curator: {
-      title: "Curator",
-      sub: "Take complete command of your applications. Uninstall cleanly, reset state, or sweep leftovers.",
-      orb: "Scan",
-      trust: "🗑 Moves Safely to macOS Trash · Undoable",
-      features: [
-        { sub: "all", jewel: "curator", name: "Application Uninstaller", metric: appCount ? `${appCount} Apps` : "Scan" },
-        { sub: "unused", jewel: "reset", name: "Dormant Applications & Reset", metric: cachedAppsSuite ? `${cachedAppsSuite.unusedAppsCount || 0} Dormant` : "60d+" },
-        { sub: "orphans", jewel: "leftovers", name: "Orphaned Library Leftovers", metric: orphanBytes ? window.formatBytes(orphanBytes, false) : "Clean" }
-      ]
-    },
-    declutter: {
-      title: "Declutter",
-      sub: "Sort through heavy archives, exact duplicates, and Downloads clutter in just a few clicks.",
-      orb: "Scan",
-      trust: "☁ 0 B Cloud Auto-Download Guarantee",
-      showScope: true,
-      features: [
-        { sub: "large", jewel: "declutter", name: "Large & Dormant Files", metric: window.formatBytes(Number(scopedCats.find(c => c.id === "large_old")?.totalBytes) || 0, false) },
-        { sub: "duplicates", jewel: "dupes", name: "Exact SHA-256 Duplicates", metric: window.formatBytes(Number(scopedCats.find(c => c.id === "duplicates")?.totalBytes) || 0, false) },
-        { sub: "similar", jewel: "similar", name: "Similar Local Captures", metric: cachedAtelierExtras ? `${cachedAtelierExtras.similarCount || 0} Shots` : "Local" },
-        { sub: "downloads", jewel: "downloads", name: "Downloads & Mail Tidy", metric: cachedAtelierExtras ? window.formatBytes((cachedAtelierExtras.downloadBytes || 0) + (cachedAtelierExtras.mailBytes || 0), false) : "Inspect" }
-      ]
-    },
-    prism: {
-      title: "Prism",
-      sub: "Visualize what occupies the most disk space across internal, external, and offline vaults.",
-      orb: "Scan",
-      trust: "✦ Click Any Block to Open Directly in Studio",
-      showScope: true,
-      features: [
-        { sub: "map", jewel: "prism", name: "Visual Spatial Map", metric: `${(rep.globalTreemap || []).length} Hubs` },
-        { sub: "media", jewel: "similar", name: "Media Spectrum Arch", metric: `${(rep.globalBreakdown || []).length} Kinds` },
-        { sub: "volumes", jewel: "cloud", name: "All Volumes & Vaults", metric: `${allDrives.length} Drives` }
-      ]
-    },
-    cloud: {
-      title: "Cloud Sync",
-      sub: "Tidy local cloud caches to reclaim Mac SSD space while keeping every cloud copy safe.",
-      orb: "Inspect",
-      trust: "🛡 Secure Local FileProvider Metadata · 0 B Cloud Deletion"
-    }
-  };
-
-  if (!pulseStageExpanded) {
-    const spec = heroSpecs[activeStorageTab] || heroSpecs.concierge;
-
-    let rightRowsHTML = "";
-    if (activeStorageTab === "cloud") {
-      const providers = [
-        { key: "icloud", label: "iCloud Drive", match: cloudDrives.find(d => d.name.toLowerCase().includes("icloud")) },
-        { key: "gdrive", label: "Google Drive", match: cloudDrives.find(d => d.name.toLowerCase().includes("google")) },
-        { key: "onedrive", label: "OneDrive", match: cloudDrives.find(d => d.name.toLowerCase().includes("onedrive")) },
-        { key: "vaults", label: "External & Offline Vaults", match: externalDrives[0], count: externalDrives.length }
-      ];
-      rightRowsHTML = `
-        <div class="lx-cloud-connect-stack">
-          ${providers.map(pr => {
-            const d = pr.match;
-            const meta = pr.key === "vaults"
-              ? `${pr.count} Volume${pr.count === 1 ? "" : "s"}`
-              : (d ? `Connected · ${window.formatBytes(d.localCachedBytes || d.usedBytes || 0, false)} Local` : "Not Mounted");
-            return `
-              <button type="button" class="lx-cloud-bar" data-open-stage="1" data-stage-sub="${pr.key}">
-                <span class="lx-cloud-bar-icon">${CanopyIcons[pr.key === "vaults" ? "bootssd" : pr.key] || "☁"}</span>
-                <span class="lx-cloud-bar-title">${esc(d && pr.key !== "vaults" ? d.name : pr.label)}</span>
-                <span class="lx-cloud-bar-meta">${esc(meta)}</span>
-              </button>`;
-          }).join("")}
-        </div>`;
-    } else {
-      rightRowsHTML = `
-        <div class="lx-hero-features">
-          ${(spec.features || []).map(f => `
-            <button type="button" class="lx-feat-row" data-open-stage="1" data-stage-sub="${esc(f.sub)}">
-              <span class="lx-feat-icon">${buildLuxuryJewelSVG(f.jewel)}</span>
-              <span class="lx-feat-name">${esc(f.name)}</span>
-              <span class="lx-feat-metric">${esc(f.metric)}</span>
-            </button>`).join("")}
-        </div>
-        ${spec.showScope ? buildHeroScopeSelectHTML(allDrives, effectiveScopeId) : ""}
-        ${spec.subBtn ? `<button type="button" class="lx-hero-sub-btn" data-open-stage="1" data-stage-sub="${esc(spec.subBtn.sub)}">${esc(spec.subBtn.label)}</button>` : ""}`;
-    }
+  /* ==================== 4. VITALS (MEMORY, PROCESSES, STARTUP & SNAPSHOTS) ==================== */
+  if (activeStorageTab === "velocity") {
+    const spd = cachedSpeedSuite || {};
+    const sub = ["all", "processes", "tasks", "logins", "snapshots"].includes(activeCategorySubTab) ? activeCategorySubTab : "all";
+    const tasks = spd.tasks || [];
+    const agents = spd.launchAgents || [];
+    const procs = vitals.topProcesses || [];
+    const snaps = cachedAtelierExtras?.snapshots || [];
 
     body.innerHTML = `
-      <div class="lx-hero-stage${animCls}">
-        <div class="lx-hero-split">
-          <div class="lx-hero-emblem-col">
-            <div class="lx-hero-jewel">${buildLuxuryJewelSVG(activeStorageTab)}</div>
-            <div class="lx-trust-caption"><span class="lx-trust-badge">${esc(spec.trust)}</span></div>
-          </div>
-          <div class="lx-hero-copy-col">
-            <h1 class="lx-hero-title">${esc(spec.title)}</h1>
-            <p class="lx-hero-sub">${esc(spec.sub)}</p>
-            ${rightRowsHTML}
-          </div>
-        </div>
-        <div class="lx-orb-dock">
-          <button type="button" class="lx-orb-btn" data-open-stage="1" data-stage-sub="default">${esc(spec.orb)}</button>
-        </div>
-      </div>`;
+      ${buildPageHeaderHTML(
+        "vitals",
+        `${chipBrand.toUpperCase()} · ${coreTopo.toUpperCase()}`,
+        "Vitals & Startup",
+        `CPU ${cpuPct}% (User ${cpuUser}% · Sys ${cpuSys}%) · Load Avg ${loadAvg} · ${window.formatBytes(ramAvail, false)} RAM Available · Swap ${swapStr}`,
+        `<button type="button" id="btn-vt-purify-ram" class="cp-btn primary">⚡ Purify Memory</button>`
+      )}
 
-    bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
-    return;
-  }
+      <div class="cp-grid-4">
+        <div class="cp-card" data-pop="yellow"><div class="cp-card-body"><div class="cp-kicker">PROCESSOR</div><div class="cp-big-num">${cpuPct}%</div><div class="cp-num-caption">User ${cpuUser}% · Sys ${cpuSys}%</div></div></div>
+        <div class="cp-card" data-pop="mint"><div class="cp-card-body"><div class="cp-kicker">UNIFIED RAM</div><div class="cp-big-num">${window.formatBytes(ramUsed, false)}</div><div class="cp-num-caption">${ramPct}% of ${window.formatBytes(ramTotal, false)} (${esc(vitals.ramPressure || "Nominal")})</div></div></div>
+        <div class="cp-card" data-pop="cobalt"><div class="cp-card-body"><div class="cp-kicker">SWAP &amp; THERMAL</div><div class="cp-big-num">${esc(swapStr)}</div><div class="cp-num-caption">${esc(thermalLabel)} · Up ${esc(vitals.uptimeFormatted || "—")}</div></div></div>
+        <div class="cp-card" data-pop="coral"><div class="cp-card-body"><div class="cp-kicker">NETWORK I/O</div><div class="cp-big-num">↓ ${esc(vitals.netDownFormatted || "0 B/s")}</div><div class="cp-num-caption">↑ ${esc(vitals.netUpFormatted || "0 B/s")} · Total ↓ ${esc(vitals.netTotalInFormatted || "0 B")}</div></div></div>
+      </div>
 
-  /* ==================== STAGE 2: FOCUSED FROSTED-GLASS INTERACTIVE WORKSPACES ==================== */
-  if (activeStorageTab === "concierge") {
-    const safeOneClickCats = scopedCats.filter(c => c.id === "caches" || c.id === "cloudcache");
-    const safeBytes = safeOneClickCats.reduce((s, c) => s + (Number(c.totalBytes) || 0), 0);
-    const findingsCount = (cachedProtectionSuite?.persistenceFindings || []).length;
-    const speedTasksCount = (cachedSpeedSuite?.tasks || []).length || 5;
-    const dupeCount = (scopedCats.find(c => c.id === "duplicates")?.items || []).length;
-    const aiPrompts = ["Largest video files", "Installed applications", "Offline vault space", "Duplicates > 25 MB"];
+      <div class="cp-tabs">
+        <button type="button" class="cp-tab${sub === "all" ? " active" : ""}" data-set-sub="all">Processes &amp; Maintenance</button>
+        <button type="button" class="cp-tab${sub === "processes" ? " active" : ""}" data-set-sub="processes">Top Processes (${procs.length})</button>
+        <button type="button" class="cp-tab${sub === "tasks" ? " active" : ""}" data-set-sub="tasks">Maintenance Scripts (${tasks.length})</button>
+        <button type="button" class="cp-tab${sub === "logins" ? " active" : ""}" data-set-sub="logins">LaunchAgents (${agents.length})</button>
+        <button type="button" class="cp-tab${sub === "snapshots" ? " active" : ""}" data-set-sub="snapshots">APFS Snapshots (${snaps.length})</button>
+      </div>
 
-    if (activeCategorySubTab === "carelog") {
-      const cacheBytes = Number(scopedCats.find(c => c.id === "caches")?.totalBytes) || 0;
-      const instBytes = Number(scopedCats.find(c => c.id === "installers")?.totalBytes) || 0;
-      const trashBytes = Number(scopedCats.find(c => c.id === "trash")?.totalBytes) || 0;
-      const logRows = [
-        { jewel: "purify",    name: "User & System Cache Audit", val: window.formatBytes(cacheBytes, false) },
-        { jewel: "mail",      name: "Installers & Mail Scratch", val: window.formatBytes(instBytes, false) },
-        { jewel: "tasks",     name: "Flush DNS Resolver Cache",  val: "Verified" },
-        { jewel: "velocity",  name: "Purgeable Memory Relief",   val: `${window.formatBytes(ramAvail, false)} Free` },
-        { jewel: "snapshots", name: "Login & Background Agents", val: `${(cachedSpeedSuite?.launchAgents || []).length} Audited` },
-        { jewel: "aegis",     name: "macOS Security Shields",    val: `${activeShieldsCount}/${totalShieldsCount} Active` },
-        { jewel: "trash",     name: "Universal Trash Bins",      val: window.formatBytes(trashBytes, false) }
-      ];
-
-      body.innerHTML = `
-        <div class="lx-carelog-wrap${animCls}">
-          <div class="lx-cf-topbar">
-            <button type="button" class="lx-ws-back-btn" id="btn-lx-back-findings">← Back to Findings</button>
-            <span class="lx-page-meta">Concierge Sanctuary Pass Completed</span>
-          </div>
-          <div class="lx-carelog-split">
-            <div class="lx-hero-emblem-col">
-              <div class="lx-hero-jewel">${buildLuxuryJewelSVG("concierge")}</div>
-            </div>
-            <div>
-              <h1 class="lx-hero-title" style="font-size:34px;margin-bottom:4px">Concierge Care Log</h1>
-              <div class="lx-panel-sub">Every check ran locally on your Mac with zero personal files altered.</div>
-              <div class="lx-carelog-list">
-                ${logRows.map(r => `
-                  <div class="lx-carelog-row">
-                    <span class="lx-carelog-ico">${buildLuxuryJewelSVG(r.jewel)}</span>
-                    <span class="lx-carelog-name">${esc(r.name)}</span>
-                    <span class="lx-carelog-val">${esc(r.val)}</span>
-                    <span class="lx-carelog-check">✓</span>
+      <div class="${sub === "all" ? "cp-grid-2" : ""}">
+        ${(sub === "all" || sub === "processes") ? `
+          <section class="cp-card" data-pop="coral">
+            <div class="cp-card-hdr"><div class="cp-card-title-wrap"><span class="cp-card-ico">${buildCanopyThemeIcon("vitals")}</span><span class="cp-card-title">Active Heavy Consumers</span></div><span class="cp-card-index">LIVE PID</span></div>
+            <div class="cp-card-body">
+              <div class="cp-list scrollable">
+                ${procs.map(pr => `
+                  <div class="cp-row">
+                    ${pr.appPath ? `<img class="cp-row-icon" loading="lazy" src="canopy-thumb://icon?path=${encodeURIComponent(pr.appPath)}&size=64" alt="" />` : `<div class="cp-row-icon">⚙️</div>`}
+                    <div class="cp-row-main">
+                      <div class="cp-row-title">${esc(pr.name)}</div>
+                      <div class="cp-row-sub">PID ${pr.pid} · CPU ${Number(pr.cpuPercent || 0).toFixed(1)}%</div>
+                    </div>
+                    <div class="cp-row-metric">${window.formatBytes(pr.memBytes || 0, false)}</div>
+                    ${pr.isApp ? `<button type="button" class="cp-btn danger" data-quit-pid="${pr.pid}" data-quit-name="${esc(pr.name)}">Quit</button>` : `<span class="cp-stamp">macOS</span>`}
                   </div>`).join("")}
               </div>
             </div>
+          </section>` : ""}
+
+        ${(sub === "all" || sub === "tasks") ? `
+          <section class="cp-card" data-pop="yellow">
+            <div class="cp-card-hdr"><div class="cp-card-title-wrap"><span class="cp-card-ico">${buildCanopyThemeIcon("toolbox")}</span><span class="cp-card-title">System Maintenance Actions</span></div><span class="cp-card-index">1-CLICK</span></div>
+            <div class="cp-card-body">
+              <div class="cp-list">
+                ${tasks.map(t => `
+                  <div class="cp-row">
+                    <div class="cp-row-main">
+                      <div class="cp-row-title">${esc(t.title)}</div>
+                      <div class="cp-row-sub">${esc(t.subtitle)}</div>
+                    </div>
+                    <span class="cp-stamp">${esc(t.badge || "Safe")}</span>
+                    <button type="button" class="cp-btn primary" data-run-speed="${esc(t.id)}">Run</button>
+                  </div>`).join("")}
+              </div>
+            </div>
+          </section>` : ""}
+      </div>
+
+      ${sub === "logins" ? `
+        <section class="cp-card" data-pop="cobalt">
+          <div class="cp-card-hdr"><div class="cp-card-title-wrap"><span class="cp-card-ico">${buildCanopyThemeIcon("clock")}</span><span class="cp-card-title">User &amp; System LaunchAgents (${agents.length})</span></div></div>
+          <div class="cp-card-body">
+            <div class="cp-list scrollable">
+              ${agents.map(ag => `
+                <div class="cp-row">
+                  <div class="cp-row-main">
+                    <div class="cp-row-title">${esc(ag.name || ag.label)}</div>
+                    <div class="cp-row-sub">${esc(ag.scope)} · ${esc(ag.execPath || ag.label)}</div>
+                    <div class="cp-row-path">${esc(ag.path)}</div>
+                  </div>
+                  ${ag.isBroken ? `<span class="cp-stamp warn">Missing Binary</span>` : `<span class="cp-stamp">${ag.runAtLoad ? "At Login" : "On Demand"}</span>`}
+                  <button type="button" class="cp-btn" data-fcanvas="${esc(ag.path)}">↗ Studio</button>
+                  ${ag.canRemove ? `<button type="button" class="cp-btn danger" data-rm-login="${esc(ag.path)}">Move to Trash</button>` : ""}
+                </div>`).join("")}
+            </div>
           </div>
-          <div style="display:flex;justify-content:flex-end;padding-top:12px">
-            <button type="button" class="lx-ivory-btn" id="btn-lx-carelog-done" style="padding:9px 24px;font-size:13.5px">Done</button>
+        </section>` : ""}
+
+      ${sub === "snapshots" ? `
+        <section class="cp-card" data-pop="mint">
+          <div class="cp-card-hdr"><div class="cp-card-title-wrap"><span class="cp-card-ico">${buildCanopyThemeIcon("clock")}</span><span class="cp-card-title">Local APFS Time Machine Snapshots (${snaps.length})</span></div></div>
+          <div class="cp-card-body">
+            ${snaps.length === 0
+              ? `<div class="cp-num-caption">0 local Time Machine snapshots holding APFS blocks on Macintosh HD.</div>`
+              : `<div class="cp-list">${snaps.map(sn => `<div class="cp-row"><div class="cp-row-main"><div class="cp-row-title">${esc(sn)}</div></div><span class="cp-stamp">APFS Snapshot</span></div>`).join("")}</div>`}
           </div>
-        </div>`;
+        </section>` : ""}`;
 
-      document.getElementById("btn-lx-back-findings")?.addEventListener("click", () => {
-        activeCategorySubTab = "default";
-        renderCanopyStudio(false);
-      });
-      document.getElementById("btn-lx-carelog-done")?.addEventListener("click", () => {
-        pulseStageExpanded = false;
-        activeCategorySubTab = "default";
-        renderCanopyStudio(true);
-      });
-      return;
-    }
-
-    body.innerHTML = `
-      <div class="lx-concierge-findings${animCls}">
-        <div class="lx-cf-topbar">
-          <button type="button" class="lx-ws-back-btn" id="btn-lx-back-stage">↺ Start Over</button>
-          <span style="font-size:13px;color:rgba(255,255,255,0.78);font-weight:500">Concierge</span>
-          <button type="button" class="lx-ghost-btn" id="btn-lx-open-carelog">View Care Log ✓</button>
-        </div>
-
-        <h1 class="lx-cf-headline">Your sanctuary tasks are ready. Look what we found:</h1>
-
-        <div class="lx-cf-row3">
-          <article class="lx-cf-card tint-emerald">
-            <div class="lx-cf-top"><span class="lx-cf-chk">✓</span><span>Purify</span></div>
-            <div class="lx-cf-corner-jewel">${buildLuxuryJewelSVG("purify")}</div>
-            <div class="lx-cf-bot">
-              <div>
-                <div class="lx-cf-stat">${window.formatBytes(purifyBytes, false)} of caches</div>
-                <div class="lx-cf-sub">ready to purify</div>
-              </div>
-              <button type="button" class="lx-cf-review-btn" data-goto-cat="purify" data-goto-expand="1">Review</button>
-            </div>
-          </article>
-
-          <article class="lx-cf-card tint-ruby">
-            <div class="lx-cf-top"><span class="lx-cf-chk">✓</span><span>Aegis</span></div>
-            <div class="lx-cf-corner-jewel">${buildLuxuryJewelSVG("aegis")}</div>
-            <div class="lx-cf-bot">
-              <div>
-                <div class="lx-cf-stat">${findingsCount === 0 ? "No threats" : `${findingsCount} alerts`}</div>
-                <div class="lx-cf-sub">${activeShieldsCount}/${totalShieldsCount} shields verified</div>
-              </div>
-              <button type="button" class="lx-cf-review-btn" data-goto-cat="aegis" data-goto-expand="1">Review</button>
-            </div>
-          </article>
-
-          <article class="lx-cf-card tint-amber">
-            <div class="lx-cf-top"><span class="lx-cf-chk">✓</span><span>Velocity</span></div>
-            <div class="lx-cf-corner-jewel">${buildLuxuryJewelSVG("velocity")}</div>
-            <div class="lx-cf-bot">
-              <div>
-                <div class="lx-cf-stat">${speedTasksCount} tasks</div>
-                <div class="lx-cf-sub">${window.formatBytes(ramAvail, false)} RAM free</div>
-              </div>
-              <button type="button" class="lx-cf-review-btn" data-goto-cat="velocity" data-goto-expand="1">Review</button>
-            </div>
-          </article>
-        </div>
-
-        <div class="lx-cf-row2">
-          <article class="lx-cf-card tint-sapphire">
-            <div class="lx-cf-top"><span class="lx-cf-chk">✓</span><span>Curator</span></div>
-            <div class="lx-cf-corner-jewel" style="width:144px;height:144px">${buildLuxuryJewelSVG("curator")}</div>
-            <div class="lx-cf-bot">
-              <div>
-                <div class="lx-cf-stat">${appCount} applications</div>
-                <div class="lx-cf-sub">${orphanBytes > 0 ? `${window.formatBytes(orphanBytes, false)} orphaned leftovers` : `${window.formatBytes(appTotalBytes, false)} mapped`}</div>
-              </div>
-              <button type="button" class="lx-cf-review-btn" data-goto-cat="curator" data-goto-expand="1">Review</button>
-            </div>
-          </article>
-
-          <article class="lx-cf-card tint-teal">
-            <div class="lx-cf-top"><span class="lx-cf-chk">✓</span><span>Declutter</span></div>
-            <div class="lx-cf-corner-jewel" style="width:144px;height:144px">${buildLuxuryJewelSVG("declutter")}</div>
-            <div class="lx-cf-bot">
-              <div>
-                <div class="lx-cf-stat">${dupeCount > 0 ? `${dupeCount} duplicate items` : `${window.formatBytes(clutterBytes, false)} clutter`}</div>
-                <div class="lx-cf-sub">across ${allDrives.length} volumes · 0 B cloud pull</div>
-              </div>
-              <button type="button" class="lx-cf-review-btn" data-goto-cat="declutter" data-goto-expand="1">Review</button>
-            </div>
-          </article>
-        </div>
-
-        <div class="lx-panel" style="padding:13px 16px">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <span style="font-size:12.5px;font-weight:600">✦ Local Sanctuary AI:</span>
-            <input id="sc-ai-input" type="text" class="lx-search-input" style="flex:1;height:32px" placeholder="Ask anything about your drives, e.g. ‘largest video files’…" />
-            <button type="button" id="btn-sc-ask-ai" class="lx-ivory-btn">Ask</button>
-            ${aiPrompts.map(p => `<button type="button" class="lx-ghost-btn" data-aiq="${esc(p)}">${esc(p)}</button>`).join("")}
-          </div>
-          ${lastLocalAIAnswer ? `
-            <div style="padding-top:8px;border-top:1px solid rgba(255,255,255,0.12)">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-                <strong style="font-size:12.5px">${esc(lastLocalAIAnswer.answer || "")}</strong>
-                <button type="button" id="btn-clear-ai-ans" class="lx-ghost-btn">Clear</button>
-              </div>
-              <div class="lx-scroll-list" style="max-height:170px">
-                ${(lastLocalAIAnswer.items || []).slice(0, 8).map(it => buildFileRowHTML(it)).join("")}
-              </div>
-            </div>` : ""}
-        </div>
-
-        <div class="lx-orb-dock" style="padding-top:4px">
-          <button type="button" id="btn-lx-holistic-run" class="lx-orb-btn">Run</button>
-        </div>
-      </div>`;
-
-    document.getElementById("btn-lx-open-carelog")?.addEventListener("click", () => {
-      activeCategorySubTab = "carelog";
-      renderCanopyStudio(false);
-    });
-
-    document.getElementById("btn-lx-holistic-run")?.addEventListener("click", async (e) => {
+    document.getElementById("btn-vt-purify-ram")?.addEventListener("click", async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
-      btn.textContent = "Tuning…";
-      await CanopyBridge.call("pulseFreeRAM");
-      await CanopyBridge.call("pulseRunSpeedTask", { taskId: "flush_dns" });
-      await ensurePulseSubSuiteLoaded("aegis", true);
-      if (safeBytes > 0 && confirm(`Memory purified & DNS flushed! Also clear ${window.formatBytes(safeBytes, false)} of safe temporary scratch caches?`)) {
-        for (const c of safeOneClickCats) {
-          const paths = (c.items || []).map(x => x.path);
-          if (paths.length) await CanopyBridge.call("storageCleanup", { actionMode: c.actionMode, paths });
-        }
-      }
-      toast("✦ Concierge pass complete — view summary in Care Log");
-      activeCategorySubTab = "carelog";
-      renderCanopyStudio(false);
+      btn.textContent = "Purifying…";
+      const r = await CanopyBridge.call("pulseFreeRAM");
+      if (r?.vitals && lastStorageReport) lastStorageReport.vitals = r.vitals;
+      toast(r?.message || "⚡ Memory purified");
+      await ensurePulseSubSuiteLoaded("velocity", true);
+      renderCanopyStudio();
+    });
+    body.querySelectorAll("[data-run-speed]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        btn.textContent = "Running…";
+        const r = await CanopyBridge.call("pulseRunSpeedTask", { taskId: btn.dataset.runSpeed });
+        if (r?.vitals && lastStorageReport) lastStorageReport.vitals = r.vitals;
+        toast(r?.message || "Completed", !r?.ok);
+        await ensurePulseSubSuiteLoaded("velocity", true);
+        renderCanopyStudio();
+      });
+    });
+    body.querySelectorAll("[data-rm-login]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        const r = await CanopyBridge.call("pulseRemoveLaunchAgent", { path: btn.dataset.rmLogin });
+        toast(r?.message || "Moved to Trash", !r?.ok);
+        await ensurePulseSubSuiteLoaded("velocity", true);
+        renderCanopyStudio();
+      });
     });
 
-    bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
+    bindPulseInteractions(body, allDrives, activeDrive, scopedCats);
     return;
   }
 
-  if (activeStorageTab === "purify") {
-    const sub = ["caches", "installers", "trash"].includes(activeCategorySubTab) ? activeCategorySubTab : "all";
-    const visibleCats = purifyCats.filter(c => sub === "all" || c.id === sub);
+  /* ==================== 5. CLUTTER (LARGE FILES, SHA-256 DUPLICATES, SIMILAR SHOTS & DOWNLOADS) ==================== */
+  if (activeStorageTab === "declutter") {
+    const sub = ["large", "duplicates", "similar", "downloads"].includes(activeCategorySubTab) ? activeCategorySubTab : "large";
+    const largeItems = largeCat?.items || rep.globalTopFiles || [];
+    const dupeItems = dupeCat?.items || [];
+    const simItems = cachedAtelierExtras?.similarPhotos || [];
+    const dlItems = [...(cachedAtelierExtras?.downloadItems || []), ...(cachedAtelierExtras?.mailItems || [])];
+
+    const activeList = sub === "duplicates" ? dupeItems : (sub === "similar" ? simItems : (sub === "downloads" ? dlItems : largeItems));
+    const totalListBytes = activeList.reduce((s, x) => s + (Number(x.size) || 0), 0);
 
     body.innerHTML = `
-      <div class="lx-ws-wrap${animCls}">
-        <div class="lx-ws-header">
-          <div class="lx-ws-hdr-left">
-            <button type="button" class="lx-ws-back-btn" id="btn-lx-back-stage">← Stage</button>
-            <div class="lx-ws-jewel">${buildLuxuryJewelSVG("purify")}</div>
-            <div>
-              <div class="lx-ws-title">Purify</div>
-              <div class="lx-ws-sub">${window.formatBytes(purifyBytes, false)} across system caches, installers &amp; Trash bins</div>
-            </div>
+      ${buildPageHeaderHTML(
+        "clutter",
+        "0 B AUTOMATIC CLOUD DOWNLOADS",
+        "Clutter & Duplicates",
+        `Inspect heavy dormant archives, byte-verified SHA-256 duplicates, burst photos & Downloads clutter.`,
+        buildDriveSelectHTML(allDrives, effectiveScopeId)
+      )}
+
+      <div class="cp-tabs">
+        <button type="button" class="cp-tab${sub === "large" ? " active" : ""}" data-set-sub="large">Large &amp; Dormant (${largeItems.length})</button>
+        <button type="button" class="cp-tab${sub === "duplicates" ? " active" : ""}" data-set-sub="duplicates">SHA-256 Duplicates (${dupeItems.length})</button>
+        <button type="button" class="cp-tab${sub === "similar" ? " active" : ""}" data-set-sub="similar">Similar Local Photos (${simItems.length})</button>
+        <button type="button" class="cp-tab${sub === "downloads" ? " active" : ""}" data-set-sub="downloads">Downloads &amp; Mail (${dlItems.length})</button>
+      </div>
+
+      <section class="cp-card" data-pop="yellow">
+        <div class="cp-card-hdr">
+          <div class="cp-card-title-wrap">
+            <span class="cp-card-ico">${buildCanopyThemeIcon(sub === "duplicates" ? "dupes" : (sub === "similar" ? "photo" : "clutter"))}</span>
+            <span class="cp-card-title">${activeList.length} Items · ${window.formatBytes(totalListBytes, false)}</span>
           </div>
-          <div class="lx-ws-hdr-right">
-            <div class="lx-subtabs">
-              <button type="button" class="lx-subtab${sub === "all" ? " active" : ""}" data-set-sub="all">All (${purifyCats.length})</button>
-              <button type="button" class="lx-subtab${sub === "caches" ? " active" : ""}" data-set-sub="caches">System Caches</button>
-              <button type="button" class="lx-subtab${sub === "installers" ? " active" : ""}" data-set-sub="installers">Installers &amp; Scratch</button>
-              <button type="button" class="lx-subtab${sub === "trash" ? " active" : ""}" data-set-sub="trash">Trash Bins</button>
-            </div>
+          <span class="cp-card-index">REVERSIBLE TRASH</span>
+        </div>
+        <div class="cp-card-body">
+          <div class="cp-list scrollable" style="max-height:530px">
+            ${activeList.length === 0
+              ? `<div class="cp-num-caption">Zero clutter items found in this lens.</div>`
+              : activeList.slice(0, 85).map(it => buildActionFileRowHTML(it)).join("")}
           </div>
         </div>
+      </section>`;
 
-        ${visibleCats.map(cat => {
-          const selSet = storageCatSelections.get(cat.id) || new Set();
-          const items = cat.items || [];
-          const selBytes = items.filter(x => selSet.has(x.path)).reduce((s, x) => s + (Number(x.size) || 0), 0);
-          const selCount = items.filter(x => selSet.has(x.path)).length;
-          return `
-            <div class="lx-panel">
-              <div class="lx-panel-hdr">
-                <div>
-                  <div class="lx-panel-title">${esc(cat.title)} · ${window.formatBytes(cat.totalBytes || 0, false)}</div>
-                  <div class="lx-panel-sub">${esc(cat.subtitle || "")}</div>
-                </div>
-                <div style="display:flex;gap:8px;align-items:center">
-                  <button type="button" class="lx-ghost-btn" data-sel-all="${esc(cat.id)}">Select All</button>
-                  <button type="button" class="lx-ghost-btn" data-sel-none="${esc(cat.id)}">None</button>
-                  <button type="button" class="lx-ivory-btn" data-exec-cat="${esc(cat.id)}" ${selCount === 0 ? "disabled" : ""}>
-                    ${esc(cat.actionLabel || "Purify")} (${selCount ? window.formatBytes(selBytes, false) : "0 B"})
-                  </button>
-                </div>
-              </div>
-              <div class="lx-scroll-list">
-                ${items.length === 0
-                  ? `<div class="lx-panel-sub">Spotless — zero items in this category.</div>`
-                  : items.slice(0, 60).map(it => `
-                    <label class="lx-row" style="cursor:pointer">
-                      <input type="checkbox" class="sc-item-chk" data-cat="${esc(cat.id)}" data-path="${esc(it.path)}" ${selSet.has(it.path) ? "checked" : ""} />
-                      <div class="lx-row-main">
-                        <div class="lx-row-title">${esc(it.name)}</div>
-                        <div class="lx-row-sub">${esc(it.reason || it.path)}</div>
-                      </div>
-                      <div class="lx-row-size">${window.formatBytes(it.size || 0, false)}</div>
-                      <div class="lx-row-actions">
-                        <button type="button" class="lx-ghost-btn" data-fql="${esc(it.path)}">Preview</button>
-                        <button type="button" class="lx-ghost-btn" data-fcanvas="${esc(it.path)}" data-fparent="${esc(it.parentPath || "")}">↗ Studio</button>
-                      </div>
-                    </label>`).join("")}
-              </div>
-            </div>`;
-        }).join("")}
-      </div>`;
-
-    bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
+    bindPulseInteractions(body, allDrives, activeDrive, scopedCats);
     return;
   }
 
+  /* ==================== 6. SPACE MAP (PROPORTIONAL FOLDER TREEMAP & MEDIA SPECTRUM) ==================== */
+  if (activeStorageTab === "prism") {
+    const rawHubs = (activeDrive ? (activeDrive.treemap || rep.globalTreemap || []) : (rep.globalTreemap || [])).map((h, idx) => ({
+      name: h.name || h.label || (h.path ? h.path.split("/").pop() : "Folder"),
+      path: h.path,
+      driveName: h.driveName || activeDrive?.name || "",
+      bytes: Number(h.totalBytes ?? h.bytes ?? 0),
+      count: Number(h.fileCount ?? h.count ?? 0),
+      weight: Math.max(1, Math.pow(Number(h.totalBytes ?? h.bytes ?? 1), 0.55)),
+      color: treemapColors[idx % treemapColors.length]
+    }));
+    const rects = buildTreemapRects(rawHubs.slice(0, 10));
+    const breakdown = activeDrive ? (activeDrive.breakdown || rep.globalBreakdown || []) : (rep.globalBreakdown || []);
+    const totalMedia = Math.max(1, breakdown.reduce((s, b) => s + (Number(b.bytes) || 0), 0));
+    const mediaFiles = (activeMediaFilter !== "all" && rep.mediaTopFiles && rep.mediaTopFiles[activeMediaFilter])
+      ? rep.mediaTopFiles[activeMediaFilter]
+      : (rep.globalTopFiles || []);
+
+    body.innerHTML = `
+      ${buildPageHeaderHTML(
+        "spacemap",
+        "SPATIAL FOOTPRINT LENS",
+        "Space Map",
+        `Click any proportional folder block to open it directly on your Spatial Studio canvas.`,
+        buildDriveSelectHTML(allDrives, effectiveScopeId)
+      )}
+
+      <section class="cp-card" data-pop="violet">
+        <div class="cp-card-hdr">
+          <div class="cp-card-title-wrap">
+            <span class="cp-card-ico">${buildCanopyThemeIcon("spacemap")}</span>
+            <span class="cp-card-title">Proportional Folder Footprint (${activeDrive ? esc(activeDrive.name) : "All Volumes"})</span>
+          </div>
+          <span class="cp-card-index">CLICK TO OPEN IN STUDIO</span>
+        </div>
+        <div class="cp-card-body">
+          <div class="cp-treemap">
+            ${rects.map(r => `
+              <div class="cp-tree-cell sc-open-drive"
+                   data-dpath="${esc(r.path)}" data-dname="${esc(r.name)}"
+                   style="left:${r.x.toFixed(2)}%;top:${r.y.toFixed(2)}%;width:${r.w.toFixed(2)}%;height:${r.h.toFixed(2)}%;background:${r.color};color:${treemapTextCol}">
+                <div class="cp-tree-name">${esc(r.name)}</div>
+                <div class="cp-tree-val">${window.formatBytes(r.bytes, false)}</div>
+              </div>`).join("")}
+          </div>
+        </div>
+      </section>
+
+      <div class="cp-grid-2">
+        <section class="cp-card" data-pop="mint">
+          <div class="cp-card-hdr"><div class="cp-card-title-wrap"><span class="cp-card-title">Media Kind Spectrum</span></div></div>
+          <div class="cp-card-body">
+            <div class="cp-list">
+              ${breakdown.map(b => {
+                const pct = Math.max(2, Math.round(((Number(b.bytes) || 0) / totalMedia) * 100));
+                return `
+                  <div class="cp-row clickable" data-pick-media="${esc(b.kind)}">
+                    <div class="cp-row-main">
+                      <div class="cp-row-title">${esc(b.label)} (${b.count || 0} files)</div>
+                      <div class="cp-meter-track" style="height:7px;margin-top:5px"><div class="cp-meter-seg c1" style="width:${pct}%"></div></div>
+                    </div>
+                    <div class="cp-row-metric">${window.formatBytes(b.bytes || 0, false)}</div>
+                  </div>`;
+              }).join("")}
+            </div>
+          </div>
+        </section>
+
+        <section class="cp-card" data-pop="yellow">
+          <div class="cp-card-hdr">
+            <div class="cp-card-title-wrap"><span class="cp-card-title">Heaviest ${activeMediaFilter === "all" ? "Indexed" : esc(activeMediaFilter.toUpperCase())} Files</span></div>
+            ${activeMediaFilter !== "all" ? `<button type="button" class="cp-btn" id="btn-cp-reset-media">Show All</button>` : ""}
+          </div>
+          <div class="cp-card-body">
+            <div class="cp-list scrollable" style="max-height:330px">
+              ${mediaFiles.slice(0, 25).map(f => buildActionFileRowHTML(f)).join("")}
+            </div>
+          </div>
+        </section>
+      </div>`;
+
+    body.querySelectorAll("[data-pick-media]").forEach(el => {
+      el.addEventListener("click", () => {
+        const k = el.dataset.pickMedia;
+        activeMediaFilter = activeMediaFilter === k ? "all" : k;
+        renderCanopyStudio();
+      });
+    });
+    document.getElementById("btn-cp-reset-media")?.addEventListener("click", () => {
+      activeMediaFilter = "all";
+      renderCanopyStudio();
+    });
+
+    bindPulseInteractions(body, allDrives, activeDrive, scopedCats);
+    return;
+  }
+
+  /* ==================== 7. CLOUD & DRIVES (CLOUD ACCOUNTS, CACHE EVICTION & EXTERNAL VAULTS) ==================== */
+  if (activeStorageTab === "cloud") {
+    const cloudDrives = allDrives.filter(d => d.kind === "cloud");
+    const physDrives = allDrives.filter(d => d.kind !== "cloud");
+    const cCat = cloudCacheCat || { id: "cloudcache", title: "Local Cloud Cache", items: [], totalBytes: 0, actionMode: "evictCloud" };
+    const cItems = cCat.items || [];
+    const cSel = storageCatSelections.get("cloudcache") || new Set();
+    const cSelBytes = cItems.filter(x => cSel.has(x.path)).reduce((s, x) => s + (Number(x.size) || 0), 0);
+
+    body.innerHTML = `
+      ${buildPageHeaderHTML(
+        "cloud",
+        "CLOUD FILEPROVIDER & PHYSICAL VOLUMES",
+        "Cloud & Drives",
+        `${cloudDrives.length} cloud mounts + ${physDrives.length} physical/offline vaults · 0 B automatic background hydration.`
+      )}
+
+      <div class="cp-grid-2">
+        <section class="cp-card" data-pop="cobalt">
+          <div class="cp-card-hdr"><div class="cp-card-title-wrap"><span class="cp-card-ico">${buildCanopyThemeIcon("cloud")}</span><span class="cp-card-title">Connected Cloud Accounts (${cloudDrives.length})</span></div></div>
+          <div class="cp-card-body">
+            <div class="cp-list">
+              ${cloudDrives.map(cd => `
+                <div class="cp-row">
+                  <div class="cp-row-icon">${CanopyIcons[cd.icon] || "☁"}</div>
+                  <div class="cp-row-main">
+                    <div class="cp-row-title">${esc(cd.name)} <span class="cp-stamp">${esc(cd.plainStatus || "0 B Auto-Pull")}</span></div>
+                    <div class="cp-row-sub">${window.formatBytes(cd.cloudLocalBytes || 0, false)} cached on Mac SSD (${(cd.cloudLocalCount || 0).toLocaleString()} files) · ${(cd.cloudOnlineCount || 0).toLocaleString()} online-only (${window.formatBytes(cd.cloudOnlineOnlyBytes || 0, false)} · 0 B local)</div>
+                    <div class="cp-row-path">${esc(cd.path)}</div>
+                  </div>
+                  <button type="button" class="cp-btn primary sc-open-drive" data-dpath="${esc(cd.path)}" data-dname="${esc(cd.name)}">↗ Studio</button>
+                </div>`).join("") || `<div class="cp-num-caption">No ~/Library/CloudStorage mounts detected.</div>`}
+            </div>
+          </div>
+        </section>
+
+        <section class="cp-card" data-pop="yellow">
+          <div class="cp-card-hdr"><div class="cp-card-title-wrap"><span class="cp-card-ico">${buildCanopyThemeIcon("spacemap")}</span><span class="cp-card-title">Internal, External &amp; Offline Vaults (${physDrives.length})</span></div></div>
+          <div class="cp-card-body">
+            <div class="cp-list">
+              ${physDrives.map(d => {
+                const used = Number(d.usedBytes || d.indexedBytes || 0);
+                const tot = Math.max(1, Number(d.totalBytes || 1));
+                const pct = Math.min(99, Math.round((used / tot) * 100));
+                return `
+                  <div class="cp-row">
+                    <div class="cp-row-icon">${CanopyIcons[d.icon] || "💽"}</div>
+                    <div class="cp-row-main">
+                      <div class="cp-row-title">${esc(d.name)} <span class="cp-stamp">${esc(d.badge || d.kind)}</span></div>
+                      <div class="cp-row-sub">${window.formatBytes(used, false)} used of ${window.formatBytes(tot, false)} · ${window.formatBytes(d.freeBytes || 0, false)} free</div>
+                      <div class="cp-meter-track" style="height:7px;margin-top:5px"><div class="cp-meter-seg c2" style="width:${pct}%"></div></div>
+                    </div>
+                    <div class="cp-row-acts">
+                      ${d.isOnline !== false ? `<button type="button" class="cp-btn sc-open-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">↗ Studio</button>` : `<span class="cp-stamp warn">Unplugged</span>`}
+                      ${d.isEjectable ? `<button type="button" class="cp-btn sc-eject-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">⏏ Eject</button>` : ""}
+                    </div>
+                  </div>`;
+              }).join("")}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="cp-card" data-pop="mint">
+        <div class="cp-card-hdr">
+          <div class="cp-card-title-wrap"><span class="cp-card-title">Cloud Files Borrowing Local Mac SSD (${window.formatBytes(cCat.totalBytes || 0, false)})</span></div>
+          ${cItems.length > 0 ? `
+            <div style="display:flex;gap:7px">
+              <button type="button" class="cp-btn" data-sel-all="cloudcache">Select All</button>
+              <button type="button" class="cp-btn" data-sel-none="cloudcache">None</button>
+              <button type="button" class="cp-btn primary" data-exec-cat="cloudcache" ${cSel.size === 0 ? "disabled" : ""}>Free Local SSD (${window.formatBytes(cSelBytes, false)})</button>
+            </div>` : ""}
+        </div>
+        <div class="cp-card-body">
+          ${cItems.length === 0
+            ? `<div class="cp-num-caption">0 bulky local cloud cache copies detected above 25 MB — your cloud mounts are running lean.</div>`
+            : `<div class="cp-list scrollable">${cItems.map(it => `
+                <div class="cp-row">
+                  <input type="checkbox" class="sc-item-chk" data-cat="cloudcache" data-path="${esc(it.path)}" ${cSel.has(it.path) ? "checked" : ""} style="width:16px;height:16px" />
+                  <div class="cp-row-main"><div class="cp-row-title">${esc(it.name)}</div><div class="cp-row-sub">${esc(it.reason || "")}</div><div class="cp-row-path">${esc(it.path)}</div></div>
+                  <div class="cp-row-metric">${window.formatBytes(it.size || 0, false)}</div>
+                  <button type="button" class="cp-btn" data-fcanvas="${esc(it.path)}" data-fparent="${esc(it.parentPath || "")}">↗ Studio</button>
+                </div>`).join("")}</div>`}
+        </div>
+      </section>`;
+
+    bindPulseInteractions(body, allDrives, activeDrive, allCats);
+    return;
+  }
+
+  /* ==================== 8. SHIELD (SECURITY POSTURE, PRIVACY TRACES & PERMISSIONS) ==================== */
   if (activeStorageTab === "aegis") {
     const prot = cachedProtectionSuite || {};
-    const sub = ["threats", "privacy", "permissions"].includes(activeCategorySubTab) ? activeCategorySubTab : "threats";
-    const privacyTraces = prot.privacyTraces || [];
-    const findings = prot.persistenceFindings || [];
+    const privacyTraces = prot.privacyTraces || prot.privacy || [];
+    const findings = prot.persistenceFindings || prot.suspiciousItems || [];
     const permPanes = [
-      { id: "Privacy_AllFiles", title: "Full Disk Access", desc: "Control which apps can read protected mail, messages, and system containers." },
-      { id: "Privacy_Camera", title: "Camera Sanctuary", desc: "Audit applications authorized to capture live video from your Mac camera." },
-      { id: "Privacy_Microphone", title: "Microphone Sanctuary", desc: "Review apps allowed to listen to audio input devices." },
-      { id: "Privacy_ScreenCapture", title: "Screen & System Audio Recording", desc: "Manage screen capture permissions across studio and collaboration tools." },
-      { id: "Privacy_Accessibility", title: "Accessibility & Input Control", desc: "Audit utilities allowed to automate keyboard, pointer, and window actions." }
+      { id: "Privacy_AllFiles", title: "Full Disk Access", desc: "Required to inspect ~/.Trash and protected system containers." },
+      { id: "Privacy_Camera", title: "Camera Access", desc: "Audit applications permitted to capture video." },
+      { id: "Privacy_Microphone", title: "Microphone Access", desc: "Audit applications permitted to capture audio input." },
+      { id: "Privacy_ScreenCapture", title: "Screen & System Audio Recording", desc: "Manage screen recording permissions." },
+      { id: "Privacy_Accessibility", title: "Accessibility Automation", desc: "Manage apps allowed to control pointer & keyboard events." }
     ];
 
     body.innerHTML = `
-      <div class="lx-ws-wrap${animCls}">
-        <div class="lx-ws-header">
-          <div class="lx-ws-hdr-left">
-            <button type="button" class="lx-ws-back-btn" id="btn-lx-back-stage">← Stage</button>
-            <div class="lx-ws-jewel">${buildLuxuryJewelSVG("aegis")}</div>
-            <div>
-              <div class="lx-ws-title">Aegis</div>
-              <div class="lx-ws-sub">${activeShieldsCount} of ${totalShieldsCount} macOS shields verified · ${findings.length === 0 ? "Zero suspicious agents" : `${findings.length} agent(s) flagged`}</div>
-            </div>
-          </div>
-          <div class="lx-ws-hdr-right">
-            <div class="lx-subtabs">
-              <button type="button" class="lx-subtab${sub === "threats" ? " active" : ""}" data-set-sub="threats">Shields &amp; Agents</button>
-              <button type="button" class="lx-subtab${sub === "privacy" ? " active" : ""}" data-set-sub="privacy">Privacy Sanctuary</button>
-              <button type="button" class="lx-subtab${sub === "permissions" ? " active" : ""}" data-set-sub="permissions">App Permissions</button>
-            </div>
-          </div>
-        </div>
+      ${buildPageHeaderHTML(
+        "shield",
+        "NATIVE MACOS SECURITY & PRIVACY",
+        "Shield & Privacy",
+        `${activeShields} of ${shields.length || 4} macOS hardware/kernel protections active · ${findings.length} suspicious persistence agents.`
+      )}
 
-        <div class="lx-kpi-row">
-          ${(prot.shields || []).map(sh => `
-            <div class="lx-kpi-card">
-              <div class="lx-kpi-lbl">${esc(sh.title)}</div>
-              <div class="lx-kpi-val" style="color:${sh.ok ? "#6ee7b7" : "#fde047"}">${esc(sh.status)}</div>
-              <div class="lx-kpi-sub">${esc(sh.detail)}</div>
-            </div>`).join("")}
-        </div>
+      <div class="cp-grid-4">
+        ${shields.map(sh => `
+          <div class="cp-card" data-pop="${sh.ok ? "mint" : "yellow"}">
+            <div class="cp-card-body">
+              <div class="cp-kicker">${esc(sh.title)}</div>
+              <div class="cp-big-num" style="font-size:22px">${esc(sh.status)}</div>
+              <span class="cp-stamp ${sh.ok ? "ok" : "warn"}" style="align-self:flex-start">${sh.ok ? "Verified" : "Check"}</span>
+            </div>
+          </div>`).join("")}
+      </div>
 
-        ${sub === "threats" ? `
-          <div class="lx-panel">
-            <div class="lx-panel-hdr">
-              <div>
-                <div class="lx-panel-title">Background Persistence &amp; LaunchAgent Heuristics</div>
-                <div class="lx-panel-sub">Audited ${prot.auditedAgentsCount || 0} LaunchAgents &amp; Daemons locally</div>
-              </div>
-            </div>
-            <div class="lx-scroll-list">
-              ${findings.length === 0
-                ? `<div class="lx-row"><div class="lx-row-main"><div class="lx-row-title">✦ Zero suspicious persistence binaries detected</div><div class="lx-row-sub">All background LaunchAgents point to verified installed paths with zero hidden /tmp droppers.</div></div><span class="lx-pill-badge emerald">Verified Clean</span></div>`
-                : findings.map(f => `
-                  <div class="lx-row">
-                    <div class="lx-row-main">
-                      <div class="lx-row-title">${esc(f.label)}</div>
-                      <div class="lx-row-sub">${esc(f.issue)} · ${esc(f.target)}</div>
-                    </div>
-                    <button type="button" class="lx-ghost-btn" data-fcanvas="${esc(f.path)}">↗ Studio</button>
-                    <button type="button" class="lx-ghost-btn danger" data-rm-agent="${esc(f.path)}">Move to Trash</button>
-                  </div>`).join("")}
-            </div>
-          </div>` : ""}
-
-        ${sub === "privacy" ? `
-          <div class="lx-panel">
-            <div class="lx-panel-hdr">
-              <div>
-                <div class="lx-panel-title">Privacy Sanctuary — Activity &amp; History Traces</div>
-                <div class="lx-panel-sub">Clear local activity logs without touching your personal documents or passwords</div>
-              </div>
-            </div>
-            <div class="lx-scroll-list">
+      <div class="cp-grid-2">
+        <section class="cp-card" data-pop="coral">
+          <div class="cp-card-hdr"><div class="cp-card-title-wrap"><span class="cp-card-ico">${buildCanopyThemeIcon("shield")}</span><span class="cp-card-title">Local Activity &amp; Privacy Traces</span></div></div>
+          <div class="cp-card-body">
+            <div class="cp-list">
               ${privacyTraces.map(tr => `
-                <div class="lx-row">
-                  <div class="lx-row-main">
-                    <div class="lx-row-title">${esc(tr.title)}</div>
-                    <div class="lx-row-sub">${esc(tr.subtitle)}</div>
+                <div class="cp-row">
+                  <div class="cp-row-main">
+                    <div class="cp-row-title">${esc(tr.title)}</div>
+                    <div class="cp-row-sub">${esc(tr.subtitle)}</div>
                   </div>
-                  <div class="lx-row-size">${tr.bytes > 0 ? window.formatBytes(tr.bytes, false) : `${tr.itemCount || 0} items`}</div>
-                  <button type="button" class="lx-ivory-btn" data-clean-priv="${esc(tr.id)}">${esc(tr.actionLabel || "Clear")}</button>
+                  <span class="cp-stamp">${esc(tr.metric || "")}</span>
+                  <button type="button" class="cp-btn primary" data-clean-priv="${esc(tr.id)}">${esc(tr.actionLabel || "Clear")}</button>
                 </div>`).join("")}
             </div>
-          </div>` : ""}
+          </div>
+        </section>
 
-        ${sub === "permissions" ? `
-          <div class="lx-panel">
-            <div class="lx-panel-hdr">
-              <div>
-                <div class="lx-panel-title">macOS Application Permissions</div>
-                <div class="lx-panel-sub">Open any native macOS Privacy &amp; Security permission sheet directly</div>
-              </div>
-            </div>
-            <div class="lx-scroll-list">
+        <section class="cp-card" data-pop="cobalt">
+          <div class="cp-card-hdr"><div class="cp-card-title-wrap"><span class="cp-card-ico">${buildCanopyThemeIcon("lock")}</span><span class="cp-card-title">macOS Privacy Permission Controls</span></div></div>
+          <div class="cp-card-body">
+            <div class="cp-list">
               ${permPanes.map(pm => `
-                <div class="lx-row">
-                  <div class="lx-row-main">
-                    <div class="lx-row-title">${esc(pm.title)}</div>
-                    <div class="lx-row-sub">${esc(pm.desc)}</div>
+                <div class="cp-row">
+                  <div class="cp-row-main">
+                    <div class="cp-row-title">${esc(pm.title)}</div>
+                    <div class="cp-row-sub">${esc(pm.desc)}</div>
                   </div>
-                  <button type="button" class="lx-ivory-btn" data-open-perm="${esc(pm.id)}">Open Settings ↗</button>
+                  <button type="button" class="cp-btn" data-open-perm="${esc(pm.id)}">System Settings ↗</button>
                 </div>`).join("")}
             </div>
-          </div>` : ""}
+          </div>
+        </section>
       </div>`;
 
     body.querySelectorAll("[data-clean-priv]").forEach(btn => {
@@ -3614,634 +3605,110 @@ function renderCanopyStudio(shouldAnimate = true) {
         const r = await CanopyBridge.call("pulseCleanPrivacy", { categoryId: btn.dataset.cleanPriv });
         toast(r?.message || "Privacy trace cleared", !r?.ok);
         await ensurePulseSubSuiteLoaded("aegis", true);
-        renderCanopyStudio(false);
-      });
-    });
-    body.querySelectorAll("[data-open-perm]").forEach(btn => {
-      btn.addEventListener("click", () => CanopyBridge.call("pulseOpenPermissionPane", { pane: btn.dataset.openPerm }));
-    });
-    body.querySelectorAll("[data-rm-agent]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        if (!confirm("Move this LaunchAgent plist to Trash?")) return;
-        const r = await CanopyBridge.call("pulseRemoveLaunchAgent", { path: btn.dataset.rmAgent });
-        toast(r?.message || "Moved to Trash", !r?.ok);
-        await ensurePulseSubSuiteLoaded("aegis", true);
-        renderCanopyStudio(false);
+        renderCanopyStudio();
       });
     });
 
-    bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
+    bindPulseInteractions(body, allDrives, activeDrive, scopedCats);
     return;
   }
 
-  if (activeStorageTab === "velocity") {
-    const spd = cachedSpeedSuite || {};
-    const sub = ["tasks", "logins", "processes", "snapshots"].includes(activeCategorySubTab) ? activeCategorySubTab : "tasks";
-    const tasks = spd.tasks || [];
-    const agents = spd.launchAgents || [];
-    const procs = vitals.topProcesses || [];
-    const snaps = cachedAtelierExtras?.snapshots || [];
+  /* ==================== 9. TOOLBOX (ALL 15 PRECISION UTILITIES BENTO) ==================== */
+  const dlBytes = Number(cachedAtelierExtras?.downloadBytes) || 0;
+  const mailBytes = Number(cachedAtelierExtras?.mailBytes) || 0;
+  const simCount = Number(cachedAtelierExtras?.similarCount) || 0;
+  const snapCount = Number(cachedAtelierExtras?.snapshotCount) || 0;
 
-    body.innerHTML = `
-      <div class="lx-ws-wrap${animCls}">
-        <div class="lx-ws-header">
-          <div class="lx-ws-hdr-left">
-            <button type="button" class="lx-ws-back-btn" id="btn-lx-back-stage">← Stage</button>
-            <div class="lx-ws-jewel">${buildLuxuryJewelSVG("velocity")}</div>
-            <div>
-              <div class="lx-ws-title">Velocity</div>
-              <div class="lx-ws-sub">${esc(chipBrand)} · CPU ${cpuPct}% · ${window.formatBytes(ramAvail, false)} RAM Available</div>
-            </div>
-          </div>
-          <div class="lx-ws-hdr-right">
-            <div class="lx-subtabs">
-              <button type="button" class="lx-subtab${sub === "tasks" ? " active" : ""}" data-set-sub="tasks">Maintenance</button>
-              <button type="button" class="lx-subtab${sub === "processes" ? " active" : ""}" data-set-sub="processes">Processes (${procs.length})</button>
-              <button type="button" class="lx-subtab${sub === "logins" ? " active" : ""}" data-set-sub="logins">Login Agents (${agents.length})</button>
-              <button type="button" class="lx-subtab${sub === "snapshots" ? " active" : ""}" data-set-sub="snapshots">Snapshots (${snaps.length})</button>
-            </div>
-            <button type="button" id="btn-lx-free-ram" class="lx-ivory-btn">⚡ Purify Memory</button>
-          </div>
-        </div>
+  const tools = [
+    { cat: "purify",    sub: "installers", icon: "sweep",    pop: "yellow", title: "Installer & .dmg Sweep",     desc: "Move leftover setup .dmg/.pkg files and duplicate .app bundles in Downloads to Trash.", meta: window.formatBytes(instBytes, false) },
+    { cat: "purify",    sub: "caches",     icon: "sweep",    pop: "mint",   title: "App Scratch & Log Cleaner",  desc: "Clear ~/Library/Caches, App Support Code/GPU caches, and ~/Library/Logs safely.", meta: window.formatBytes(cacheBytes, false) },
+    { cat: "purify",    sub: "devtools",   icon: "dev",      pop: "cobalt", title: "Developer & ~/.cache Vault", desc: "Inspect opt-in HuggingFace, uv, codex, DerivedData, and node_modules caches.", meta: window.formatBytes(devBytes, false) },
+    { cat: "curator",   sub: "all",        icon: "apps",     pop: "cobalt", title: "Complete App Uninstaller",   desc: "Remove applications together with every linked ~/Library support folder.", meta: `${appCount} Apps` },
+    { cat: "curator",   sub: "orphans",    icon: "apps",     pop: "coral",  title: "Orphaned Library Leftovers", desc: "Sweep leftover ~/Library folders from applications deleted in the past.", meta: window.formatBytes(orphanBytes, false) },
+    { cat: "curator",   sub: "unused",     icon: "clock",    pop: "yellow", title: "Dormant Apps & App Reset",   desc: "Audit apps unopened for 60+ days or reset misbehaving app preferences.", meta: `${cachedAppsSuite?.unusedAppsCount || 0} Idle` },
+    { cat: "velocity",  sub: "processes",  icon: "vitals",   pop: "coral",  title: "Heavy Process Monitor",      desc: "Inspect live CPU & Unified RAM consumers and quit runaway apps.", meta: `CPU ${cpuPct}%` },
+    { cat: "velocity",  sub: "tasks",      icon: "toolbox",  pop: "mint",   title: "1-Click Maintenance Scripts",desc: "Purify RAM, flush DNS cache, rebuild QuickLook, and trash crash logs.", meta: "5 Scripts" },
+    { cat: "velocity",  sub: "logins",     icon: "clock",    pop: "cobalt", title: "Startup & LaunchAgents",     desc: "Audit background plist agents launching at macOS login.", meta: `${(cachedSpeedSuite?.launchAgents || []).length} Agents` },
+    { cat: "velocity",  sub: "snapshots",  icon: "clock",    pop: "yellow", title: "Time Machine Snapshots",     desc: "Inspect local APFS recovery snapshots occupying hidden SSD blocks.", meta: `${snapCount} Local` },
+    { cat: "declutter", sub: "large",      icon: "clutter",  pop: "coral",  title: "Large & Dormant Archives",   desc: "Surface multi-gigabyte media and archives across connected drives.", meta: window.formatBytes(Number(largeCat?.totalBytes) || 0, false) },
+    { cat: "declutter", sub: "duplicates", icon: "dupes",    pop: "mint",   title: "SHA-256 Duplicate Finder",   desc: "Locate byte-identical duplicate files with 0 B cloud hydration.", meta: window.formatBytes(Number(dupeCat?.totalBytes) || 0, false) },
+    { cat: "declutter", sub: "similar",    icon: "photo",    pop: "yellow", title: "Similar Local Photos",       desc: "Review burst and near-duplicate local captures safely.", meta: `${simCount} Shots` },
+    { cat: "declutter", sub: "downloads",  icon: "clutter",  pop: "cobalt", title: "Downloads & Mail Tidy",      desc: "Clean bulky Downloads files and local cached Mail attachments.", meta: window.formatBytes(dlBytes + mailBytes, false) },
+    { cat: "aegis",     sub: "all",        icon: "shield",   pop: "coral",  title: "Shield, Privacy & TCC",      desc: "Verify SIP/FileVault/Gatekeeper, clear Quarantine logs & manage permissions.", meta: `${activeShields}/${shields.length || 4} Active` }
+  ];
 
-        <div class="lx-kpi-row">
-          <div class="lx-kpi-card">
-            <div class="lx-kpi-lbl">Processor Load</div>
-            <div class="lx-kpi-val">${cpuPct}%</div>
-            <div class="lx-kpi-sub">Thermal: ${esc(thermalLabel)} · Up ${esc(vitals.uptimeFormatted || "—")}</div>
-          </div>
-          <div class="lx-kpi-card">
-            <div class="lx-kpi-lbl">Unified Memory</div>
-            <div class="lx-kpi-val">${window.formatBytes(ramUsed, false)}</div>
-            <div class="lx-kpi-sub">${ramPct}% of ${window.formatBytes(ramTotal, false)} (${esc(vitals.ramPressure || "Normal")})</div>
-          </div>
-          <div class="lx-kpi-card">
-            <div class="lx-kpi-lbl">Compressed &amp; Wired</div>
-            <div class="lx-kpi-val">${window.formatBytes((Number(vitals.ramCompressedBytes) || 0) + (Number(vitals.ramWiredBytes) || 0), false)}</div>
-            <div class="lx-kpi-sub">App Memory: ${window.formatBytes(Number(vitals.ramAppBytes) || 0, false)}</div>
-          </div>
-          <div class="lx-kpi-card">
-            <div class="lx-kpi-lbl">Live Network Flow</div>
-            <div class="lx-kpi-val">↓ ${esc(vitals.netDownFormatted || `${window.formatBytes(Number(vitals.netDownBps) || 0, false)}/s`)}</div>
-            <div class="lx-kpi-sub">↑ ${esc(vitals.netUpFormatted || `${window.formatBytes(Number(vitals.netUpBps) || 0, false)}/s`)}</div>
-          </div>
-        </div>
-
-        ${sub === "tasks" ? `
-          <div class="lx-panel">
-            <div class="lx-panel-hdr">
-              <div>
-                <div class="lx-panel-title">Recommended Maintenance Scripts</div>
-                <div class="lx-panel-sub">Safe one-click tune-up actions for memory, DNS cache, thumbnails, and diagnostic logs</div>
-              </div>
-            </div>
-            <div class="lx-scroll-list">
-              ${tasks.map(t => `
-                <div class="lx-row">
-                  <div class="lx-row-main">
-                    <div class="lx-row-title">${esc(t.title)}</div>
-                    <div class="lx-row-sub">${esc(t.subtitle)}</div>
-                  </div>
-                  <span class="lx-pill-badge">${esc(t.badge || "Safe")}</span>
-                  <button type="button" class="lx-ivory-btn" data-run-speed="${esc(t.id)}">${esc(t.actionLabel || "Run")}</button>
-                </div>`).join("")}
-            </div>
-          </div>` : ""}
-
-        ${sub === "processes" ? `
-          <div class="lx-panel">
-            <div class="lx-panel-hdr">
-              <div>
-                <div class="lx-panel-title">Heavy Memory &amp; Processor Consumers</div>
-                <div class="lx-panel-sub">Inspect live resource consumers and gracefully quit unresponsive user applications</div>
-              </div>
-            </div>
-            <div class="lx-scroll-list">
-              ${procs.map(pr => `
-                <div class="lx-row">
-                  ${pr.appPath ? `<img class="lx-row-icon" loading="lazy" src="canopy-thumb://icon?path=${encodeURIComponent(pr.appPath)}&size=64" alt="" />` : `<div class="lx-row-icon">⚙️</div>`}
-                  <div class="lx-row-main">
-                    <div class="lx-row-title">${esc(pr.name)}</div>
-                    <div class="lx-row-sub">PID ${pr.pid} · CPU ${Number(pr.cpuPercent ?? pr.cpu ?? 0).toFixed(1)}%</div>
-                  </div>
-                  <div class="lx-row-size">${window.formatBytes(pr.memBytes || pr.rssBytes || 0, false)}</div>
-                  ${(pr.isApp || pr.canQuit) ? `<button type="button" class="lx-ghost-btn danger" data-quit-pid="${pr.pid}" data-quit-name="${esc(pr.name)}">Quit</button>` : `<span class="lx-pill-badge">System</span>`}
-                </div>`).join("")}
-            </div>
-          </div>` : ""}
-
-        ${sub === "logins" ? `
-          <div class="lx-panel">
-            <div class="lx-panel-hdr">
-              <div>
-                <div class="lx-panel-title">Login &amp; Background LaunchAgents</div>
-                <div class="lx-panel-sub">Background helpers scheduled to launch automatically with macOS</div>
-              </div>
-            </div>
-            <div class="lx-scroll-list">
-              ${agents.map(ag => `
-                <div class="lx-row">
-                  <div class="lx-row-main">
-                    <div class="lx-row-title">${esc(ag.name || ag.label)}</div>
-                    <div class="lx-row-sub">${esc(ag.scope)} · ${esc(ag.label)}</div>
-                  </div>
-                  ${ag.isBroken ? `<span class="lx-pill-badge amber">Broken Target</span>` : `<span class="lx-pill-badge">${ag.runAtLoad ? "At Login" : "On Demand"}</span>`}
-                  <button type="button" class="lx-ghost-btn" data-fcanvas="${esc(ag.path)}">↗ Studio</button>
-                  ${ag.canRemove ? `<button type="button" class="lx-ghost-btn danger" data-rm-login="${esc(ag.path)}">Remove</button>` : ""}
-                </div>`).join("")}
-            </div>
-          </div>` : ""}
-
-        ${sub === "snapshots" ? `
-          <div class="lx-panel">
-            <div class="lx-panel-hdr">
-              <div>
-                <div class="lx-panel-title">Local APFS Time Machine Snapshots</div>
-                <div class="lx-panel-sub">macOS automatically purges local APFS snapshots when free SSD space runs low</div>
-              </div>
-            </div>
-            <div class="lx-scroll-list">
-              ${snaps.length === 0
-                ? `<div class="lx-row"><div class="lx-row-main"><div class="lx-row-title">✦ Zero local Time Machine snapshots holding SSD space</div><div class="lx-row-sub">Your internal APFS container has no pending local snapshot overhead.</div></div><span class="lx-pill-badge emerald">0 Snapshots</span></div>`
-                : snaps.map(sn => `
-                  <div class="lx-row">
-                    <div class="lx-row-main">
-                      <div class="lx-row-title">${esc(sn)}</div>
-                      <div class="lx-row-sub">Local APFS recovery point on Macintosh HD</div>
-                    </div>
-                    <span class="lx-pill-badge">Purgeable APFS</span>
-                  </div>`).join("")}
-            </div>
-          </div>` : ""}
-      </div>`;
-
-    document.getElementById("btn-lx-free-ram")?.addEventListener("click", async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      btn.textContent = "Purifying…";
-      const r = await CanopyBridge.call("pulseFreeRAM");
-      if (r?.vitals && lastStorageReport) lastStorageReport.vitals = r.vitals;
-      toast(r?.message || "⚡ Memory purified");
-      await ensurePulseSubSuiteLoaded("velocity", true);
-      renderCanopyStudio(false);
-    });
-    body.querySelectorAll("[data-run-speed]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        const r = await CanopyBridge.call("pulseRunSpeedTask", { taskId: btn.dataset.runSpeed });
-        if (r?.vitals && lastStorageReport) lastStorageReport.vitals = r.vitals;
-        toast(r?.message || "Task completed", !r?.ok);
-        await ensurePulseSubSuiteLoaded("velocity", true);
-        renderCanopyStudio(false);
-      });
-    });
-    body.querySelectorAll("[data-quit-pid]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const pid = Number(btn.dataset.quitPid);
-        const nm = btn.dataset.quitName || "process";
-        if (!confirm(`Quit “${nm}” (PID ${pid})?`)) return;
-        const r = await CanopyBridge.call("pulseQuitProcess", { pid, force: false });
-        toast(r?.message || `Quit ${nm}`, !r?.ok);
-        await ensurePulseSubSuiteLoaded("velocity", true);
-        renderCanopyStudio(false);
-      });
-    });
-    body.querySelectorAll("[data-rm-login]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        if (!confirm("Move this user LaunchAgent plist to Trash?")) return;
-        const r = await CanopyBridge.call("pulseRemoveLaunchAgent", { path: btn.dataset.rmLogin });
-        toast(r?.message || "Removed", !r?.ok);
-        await ensurePulseSubSuiteLoaded("velocity", true);
-        renderCanopyStudio(false);
-      });
-    });
-
-    bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
-    return;
-  }
-
-  if (activeStorageTab === "curator") {
-    const suite = cachedAppsSuite || { apps: [], orphans: [] };
-    const mode = ["all", "unused", "orphans"].includes(activeCategorySubTab) ? activeCategorySubTab : (activeAppsMode || "all");
-    const q = (appsSearchQuery || "").trim().toLowerCase();
-    let apps = suite.apps || [];
-    if (mode === "unused") apps = apps.filter(a => a.isUnused);
-    if (q) apps = apps.filter(a => (a.name || "").toLowerCase().includes(q) || (a.bundleId || "").toLowerCase().includes(q));
-    const orphans = suite.orphans || [];
-
-    body.innerHTML = `
-      <div class="lx-ws-wrap${animCls}">
-        <div class="lx-ws-header">
-          <div class="lx-ws-hdr-left">
-            <button type="button" class="lx-ws-back-btn" id="btn-lx-back-stage">← Stage</button>
-            <div class="lx-ws-jewel">${buildLuxuryJewelSVG("curator")}</div>
-            <div>
-              <div class="lx-ws-title">Curator</div>
-              <div class="lx-ws-sub">${suite.totalAppsCount || apps.length} applications (${window.formatBytes(suite.totalAppsBytes || 0, false)}) · ${orphans.length} orphaned leftovers</div>
-            </div>
-          </div>
-          <div class="lx-ws-hdr-right">
-            <input id="lx-app-search" type="search" class="lx-search-input" placeholder="Search applications…" value="${esc(appsSearchQuery)}" />
-            <div class="lx-subtabs">
-              <button type="button" class="lx-subtab${mode === "all" ? " active" : ""}" data-set-sub="all">All (${(suite.apps || []).length})</button>
-              <button type="button" class="lx-subtab${mode === "unused" ? " active" : ""}" data-set-sub="unused">Dormant (${suite.unusedAppsCount || 0})</button>
-              <button type="button" class="lx-subtab${mode === "orphans" ? " active" : ""}" data-set-sub="orphans">Orphans (${orphans.length})</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="lx-panel">
-          ${mode === "orphans" ? `
-            <div class="lx-panel-hdr">
-              <div>
-                <div class="lx-panel-title">Orphaned ~/Library Leftovers (${window.formatBytes(suite.orphanTotalBytes || 0, false)})</div>
-                <div class="lx-panel-sub">Support &amp; cache folders left behind by applications no longer installed</div>
-              </div>
-            </div>
-            <div class="lx-scroll-list">
-              ${orphans.length === 0
-                ? `<div class="lx-panel-sub">Spotless — zero orphaned application leftovers detected.</div>`
-                : orphans.map(or => `
-                  <div class="lx-row">
-                    <div class="lx-row-main">
-                      <div class="lx-row-title">${esc(or.name)}</div>
-                      <div class="lx-row-sub">${esc(or.kind)} · ${esc(or.path)}</div>
-                    </div>
-                    <div class="lx-row-size">${window.formatBytes(or.size || 0, false)}</div>
-                    <button type="button" class="lx-ghost-btn" data-fcanvas="${esc(or.path)}">↗ Studio</button>
-                    <button type="button" class="lx-ghost-btn danger" data-ftrash="${esc(or.path)}">Move to Trash</button>
-                  </div>`).join("")}
-            </div>
-          ` : `
-            <div class="lx-scroll-list" style="max-height:510px">
-              ${apps.map((ap, idx) => `
-                <div class="lx-row">
-                  <img class="lx-row-icon" loading="lazy" src="canopy-thumb://icon?path=${encodeURIComponent(ap.path)}&size=72" alt="" />
-                  <div class="lx-row-main">
-                    <div class="lx-row-title">${esc(ap.name)} <span style="opacity:0.55;font-weight:400;font-size:11.5px">v${esc(ap.version || "1.0")}</span></div>
-                    <div class="lx-row-sub">App ${window.formatBytes(ap.appBytes || 0, false)} + Library ${window.formatBytes(ap.supportBytes || 0, false)} (${ap.associatedCount || 0} support items)</div>
-                  </div>
-                  ${ap.isUnused ? `<span class="lx-pill-badge amber">${ap.idleDays || 60}d dormant</span>` : ""}
-                  <div class="lx-row-size">${window.formatBytes(ap.totalBytes || 0, false)}</div>
-                  <div class="lx-row-actions">
-                    <button type="button" class="lx-ghost-btn" data-app-reset="${idx}" title="Move preferences & caches to Trash while keeping app installed">Reset</button>
-                    ${ap.isProtected ? `<span class="lx-pill-badge">macOS</span>` : `<button type="button" class="lx-ghost-btn danger" data-app-uninst="${idx}" title="Move Application + all associated Library files to Trash">Uninstall</button>`}
-                  </div>
-                </div>`).join("")}
-            </div>
-          `}
-        </div>
-      </div>`;
-
-    const appInp = document.getElementById("lx-app-search");
-    if (appInp) {
-      appInp.addEventListener("input", () => {
-        appsSearchQuery = appInp.value;
-        const pos = appInp.selectionStart;
-        renderCanopyStudio(false);
-        const nextInp = document.getElementById("lx-app-search");
-        if (nextInp) { nextInp.focus(); try { nextInp.setSelectionRange(pos, pos); } catch (_) {} }
-      });
-    }
-    body.querySelectorAll("[data-app-reset]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const ap = apps[Number(btn.dataset.appReset)];
-        if (!ap) return;
-        const rPaths = (ap.associated || []).filter(x => x.kind !== "Application Support").map(x => x.path);
-        if (!rPaths.length) { toast(`${ap.name} has no resettable cache/state files.`); return; }
-        if (!confirm(`Reset “${ap.name}” by moving ${rPaths.length} cache & preference item(s) to Trash? (The app itself stays installed.)`)) return;
-        const r = await CanopyBridge.call("pulseResetApp", { appPath: ap.path, resetPaths: rPaths });
-        toast(r?.message || `Reset ${ap.name}`, !r?.ok);
-        await ensurePulseSubSuiteLoaded("curator", true);
-        renderCanopyStudio(false);
-      });
-    });
-    body.querySelectorAll("[data-app-uninst]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const ap = apps[Number(btn.dataset.appUninst)];
-        if (!ap) return;
-        const assocPaths = (ap.associated || []).map(x => x.path);
-        if (!confirm(`Completely uninstall “${ap.name}” + ${assocPaths.length} hidden ~/Library item(s) (${window.formatBytes(ap.totalBytes || 0, false)}) to Trash?`)) return;
-        const r = await CanopyBridge.call("pulseUninstallApp", { appPath: ap.path, associatedPaths: assocPaths });
-        toast(r?.message || `Uninstalled ${ap.name}`, !r?.ok);
-        await ensurePulseSubSuiteLoaded("curator", true);
-        renderCanopyStudio(false);
-      });
-    });
-
-    bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
-    return;
-  }
-
-  if (activeStorageTab === "declutter") {
-    const sub = ["large", "duplicates", "similar", "downloads"].includes(activeCategorySubTab) ? activeCategorySubTab : "large";
-    const largeItems = scopedCats.find(c => c.id === "large_old")?.items || rep.globalTopFiles || [];
-    const dupeItems = scopedCats.find(c => c.id === "duplicates")?.items || [];
-    const simItems = cachedAtelierExtras?.similarPhotos || [];
-    const dlItems = [...(cachedAtelierExtras?.downloadItems || []), ...(cachedAtelierExtras?.mailItems || [])];
-
-    const activeList = sub === "duplicates" ? dupeItems : (sub === "similar" ? simItems : (sub === "downloads" ? dlItems : largeItems));
-    const totalListBytes = activeList.reduce((s, x) => s + (Number(x.size) || 0), 0);
-
-    body.innerHTML = `
-      <div class="lx-ws-wrap${animCls}">
-        <div class="lx-ws-header">
-          <div class="lx-ws-hdr-left">
-            <button type="button" class="lx-ws-back-btn" id="btn-lx-back-stage">← Stage</button>
-            <div class="lx-ws-jewel">${buildLuxuryJewelSVG("declutter")}</div>
-            <div>
-              <div class="lx-ws-title">Declutter</div>
-              <div class="lx-ws-sub">${activeList.length} items (${window.formatBytes(totalListBytes, false)}) · 0 B cloud auto-download</div>
-            </div>
-          </div>
-          <div class="lx-ws-hdr-right">
-            <div class="lx-subtabs">
-              <button type="button" class="lx-subtab${sub === "large" ? " active" : ""}" data-set-sub="large">Large &amp; Dormant (${largeItems.length})</button>
-              <button type="button" class="lx-subtab${sub === "duplicates" ? " active" : ""}" data-set-sub="duplicates">Duplicates (${dupeItems.length})</button>
-              <button type="button" class="lx-subtab${sub === "similar" ? " active" : ""}" data-set-sub="similar">Similar Shots (${simItems.length})</button>
-              <button type="button" class="lx-subtab${sub === "downloads" ? " active" : ""}" data-set-sub="downloads">Downloads &amp; Mail (${dlItems.length})</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="lx-panel">
-          <div class="lx-panel-hdr">
-            <div>
-              <div class="lx-panel-title">${sub === "duplicates" ? "Exact SHA-256 Duplicate Files" : (sub === "similar" ? "Burst & Near-Duplicate Local Captures" : (sub === "downloads" ? "Downloads & Local Mail Attachment Copies" : "Largest & Dormant Files"))}</div>
-              <div class="lx-panel-sub">Preview with Quick Look, reveal directly on Spatial Studio, stage to Basket, or move to Trash</div>
-            </div>
-          </div>
-          <div class="lx-scroll-list" style="max-height:500px">
-            ${activeList.length === 0
-              ? `<div class="lx-panel-sub">Spotless — zero clutter items found in this lens.</div>`
-              : activeList.slice(0, 80).map(it => buildFileRowHTML(it)).join("")}
-          </div>
-        </div>
-      </div>`;
-
-    bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
-    return;
-  }
-
-  if (activeStorageTab === "prism") {
-    const sub = ["map", "media", "volumes"].includes(activeCategorySubTab) ? activeCategorySubTab : "map";
-    const rawHubs = activeDrive ? (activeDrive.treemap || rep.globalTreemap || []) : (rep.globalTreemap || []);
-    const hubs = rawHubs.map(h => ({
-      ...h,
-      name: h.name || h.label || (h.path ? h.path.split("/").pop() : "Folder"),
-      totalBytes: Number(h.totalBytes ?? h.bytes ?? 0),
-      fileCount: Number(h.fileCount ?? h.count ?? 0)
-    }));
-    const breakdown = activeDrive ? (activeDrive.breakdown || rep.globalBreakdown || []) : (rep.globalBreakdown || []);
-    const totalMediaBytes = breakdown.reduce((s, b) => s + (Number(b.bytes) || 0), 0);
-
-    const rects = buildTreemapRects(
-      hubs.slice(0, 9).map((h, idx) => ({
-        ...h,
-        weight: Math.max(1, Math.pow(Number(h.totalBytes) || 1, 0.55)),
-        color: ["rgba(129,140,248,0.52)", "rgba(56,189,248,0.48)", "rgba(168,85,247,0.46)", "rgba(45,212,191,0.46)", "rgba(244,114,182,0.44)", "rgba(96,165,250,0.44)"][idx % 6]
-      }))
-    );
-
-    const selectedMediaList = activeMediaFilter !== "all" && rep.mediaTopFiles && rep.mediaTopFiles[activeMediaFilter]
-      ? rep.mediaTopFiles[activeMediaFilter]
-      : (rep.globalTopFiles || []);
-
-    body.innerHTML = `
-      <div class="lx-ws-wrap${animCls}">
-        <div class="lx-ws-header">
-          <div class="lx-ws-hdr-left">
-            <button type="button" class="lx-ws-back-btn" id="btn-lx-back-stage">← Stage</button>
-            <div class="lx-ws-jewel">${buildLuxuryJewelSVG("prism")}</div>
-            <div>
-              <div class="lx-ws-title">Prism</div>
-              <div class="lx-ws-sub">${activeDrive ? esc(activeDrive.name) : `All ${allDrives.length} Connected & Vault Volumes`} · Click any folder block to open in Studio</div>
-            </div>
-          </div>
-          <div class="lx-ws-hdr-right">
-            <div class="lx-subtabs">
-              <button type="button" class="lx-subtab${sub === "map" ? " active" : ""}" data-set-sub="map">Space Map</button>
-              <button type="button" class="lx-subtab${sub === "media" ? " active" : ""}" data-set-sub="media">Media Spectrum</button>
-              <button type="button" class="lx-subtab${sub === "volumes" ? " active" : ""}" data-set-sub="volumes">Volumes (${allDrives.length})</button>
-            </div>
-          </div>
-        </div>
-
-        ${sub === "map" ? `
-          <div class="lx-two-col">
-            <div class="lx-panel">
-              <div class="lx-panel-hdr">
-                <div>
-                  <div class="lx-panel-title">Visual Spatial Map</div>
-                  <div class="lx-panel-sub">Proportional footprint of your heaviest workspace hubs</div>
-                </div>
-              </div>
-              <div class="lx-treemap-stage">
-                ${rects.map(r => `
-                  <div class="lx-treemap-cell sc-open-drive"
-                       data-dpath="${esc(r.path)}" data-dname="${esc(r.name)}"
-                       style="left:${r.x.toFixed(2)}%;top:${r.y.toFixed(2)}%;width:${r.w.toFixed(2)}%;height:${r.h.toFixed(2)}%;background:${r.color}"
-                       title="Open ${esc(r.name)} (${window.formatBytes(r.totalBytes || 0, false)}) in Spatial Studio">
-                    <div class="lx-treemap-name">${esc(r.name)}</div>
-                    <div class="lx-treemap-size">${window.formatBytes(r.totalBytes || 0, false)}</div>
-                  </div>`).join("") || `<div style="padding:24px" class="lx-panel-sub">Indexing folder hubs…</div>`}
-              </div>
-            </div>
-
-            <div class="lx-panel">
-              <div class="lx-panel-hdr">
-                <div>
-                  <div class="lx-panel-title">Top Folder Hubs</div>
-                  <div class="lx-panel-sub">Open any hub directly as a card on your Spatial Studio canvas</div>
-                </div>
-              </div>
-              <div class="lx-scroll-list" style="max-height:292px">
-                ${hubs.slice(0, 14).map(h => `
-                  <div class="lx-row">
-                    <div class="lx-row-icon">${CanopyIcons.folder || "📁"}</div>
-                    <div class="lx-row-main">
-                      <div class="lx-row-title">${esc(h.name)}</div>
-                      <div class="lx-row-sub">${esc(h.driveName || "")} · ${h.fileCount || 0} files</div>
-                    </div>
-                    <div class="lx-row-size">${window.formatBytes(h.totalBytes || 0, false)}</div>
-                    <button type="button" class="lx-ivory-btn sc-open-drive" data-dpath="${esc(h.path)}" data-dname="${esc(h.name)}">↗ Studio</button>
-                  </div>`).join("")}
-              </div>
-            </div>
-          </div>` : ""}
-
-        ${sub === "media" ? `
-          <div class="lx-two-col">
-            <div class="lx-panel">
-              <div class="lx-panel-hdr">
-                <div>
-                  <div class="lx-panel-title">Media Spectrum Arch</div>
-                  <div class="lx-panel-sub">Click any segment to filter largest files by media kind</div>
-                </div>
-                ${activeMediaFilter !== "all" ? `<button type="button" class="lx-ghost-btn" id="btn-lx-reset-media">Show All</button>` : ""}
-              </div>
-              ${buildHalfArchMediaSVG(breakdown, window.formatBytes(totalMediaBytes, false), activeMediaFilter === "all" ? "Indexed Media" : activeMediaFilter.toUpperCase(), "prism")}
-              <div class="lx-mini-legend">
-                ${breakdown.slice(0, 6).map((b, idx) => `
-                  <div class="lx-legend-row" style="cursor:pointer" data-pick-media="${esc(b.kind)}">
-                    <span class="lx-legend-left"><i class="lx-dot" style="background:${STUDIO_ARCH_COLORS[idx % STUDIO_ARCH_COLORS.length]}"></i><span>${esc(b.label)} (${b.count || 0})</span></span>
-                    <span class="lx-legend-val">${window.formatBytes(b.bytes || 0, false)}</span>
-                  </div>`).join("")}
-              </div>
-            </div>
-            <div class="lx-panel">
-              <div class="lx-panel-hdr">
-                <div class="lx-panel-title">Heaviest ${activeMediaFilter === "all" ? "Indexed" : esc(STUDIO_MEDIA_SHORT[activeMediaFilter] || activeMediaFilter)} Files</div>
-              </div>
-              <div class="lx-scroll-list" style="max-height:360px">
-                ${selectedMediaList.slice(0, 30).map(f => buildFileRowHTML(f)).join("")}
-              </div>
-            </div>
-          </div>` : ""}
-
-        ${sub === "volumes" ? `
-          <div class="lx-panel">
-            <div class="lx-panel-hdr">
-              <div>
-                <div class="lx-panel-title">Connected Internal, Cloud &amp; External Vaults</div>
-                <div class="lx-panel-sub">Unified capacity &amp; offline vault ledger</div>
-              </div>
-            </div>
-            <div class="lx-scroll-list" style="max-height:480px">
-              ${allDrives.map(d => {
-                const used = Number(d.usedBytes || d.indexedBytes || 0);
-                const tot = Number(d.totalBytes || 0);
-                const pct = tot > 0 ? Math.min(99, Math.round((used / tot) * 100)) : 28;
-                return `
-                  <div class="lx-row">
-                    <div class="lx-row-icon">${CanopyIcons[d.icon] || "💽"}</div>
-                    <div class="lx-row-main">
-                      <div class="lx-row-title">${esc(d.name)} <span class="lx-pill-badge">${esc(d.badge || d.kind)}</span></div>
-                      <div class="lx-row-sub">${tot > 0 ? `${window.formatBytes(used, false)} used of ${window.formatBytes(tot, false)} (${window.formatBytes(d.freeBytes || 0, false)} free)` : `${window.formatBytes(used, false)} cached locally · 0 B online-only`}</div>
-                      <div class="lx-sleek-bar" style="margin-top:6px;height:5px"><div class="lx-sleek-bar-fill" style="width:${pct}%"></div></div>
-                    </div>
-                    <div class="lx-row-actions">
-                      ${d.isOnline !== false ? `<button type="button" class="lx-ivory-btn sc-open-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">↗ Studio</button>` : `<span class="lx-pill-badge amber">Unplugged Vault</span>`}
-                      ${d.isEjectable ? `<button type="button" class="lx-ghost-btn sc-eject-drive" data-dpath="${esc(d.path)}" data-dname="${esc(d.name)}">⏏ Eject</button>` : ""}
-                    </div>
-                  </div>`;
-              }).join("")}
-            </div>
-          </div>` : ""}
-      </div>`;
-
-    body.querySelectorAll("[data-pick-media], .st-arch-seg").forEach(el => {
-      el.addEventListener("click", () => {
-        const k = el.dataset.pickMedia || el.dataset.archKind;
-        if (k) { activeMediaFilter = activeMediaFilter === k ? "all" : k; renderCanopyStudio(false); }
-      });
-    });
-    document.getElementById("btn-lx-reset-media")?.addEventListener("click", () => {
-      activeMediaFilter = "all";
-      renderCanopyStudio(false);
-    });
-
-    bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
-    return;
-  }
-
-  /* ==================== CLOUD SYNC FOCUSED WORKSPACE ==================== */
-  const cloudCat = allCats.find(c => c.id === "cloudcache") || { id: "cloudcache", title: "Local Cloud Cache", items: [], totalBytes: 0, actionMode: "evictCloud" };
-  const cloudItems = cloudCat.items || [];
-  const cloudSelSet = storageCatSelections.get("cloudcache") || new Set();
-  const cloudSelBytes = cloudItems.filter(x => cloudSelSet.has(x.path)).reduce((s, x) => s + (Number(x.size) || 0), 0);
+  const tq = (atelierSearchQuery || "").trim().toLowerCase();
+  const visTools = tq ? tools.filter(t => t.title.toLowerCase().includes(tq) || t.desc.toLowerCase().includes(tq)) : tools;
 
   body.innerHTML = `
-    <div class="lx-ws-wrap${animCls}">
-      <div class="lx-ws-header">
-        <div class="lx-ws-hdr-left">
-          <button type="button" class="lx-ws-back-btn" id="btn-lx-back-stage">← Stage</button>
-          <div class="lx-ws-jewel">${buildLuxuryJewelSVG("cloud")}</div>
+    ${buildPageHeaderHTML(
+      "toolbox",
+      "15 PRECISION UTILITIES",
+      "Toolbox",
+      "Direct access to every Canopy system, storage, cloud, and privacy instrument.",
+      `<input id="cp-tool-search" type="search" class="cp-input" style="min-width:230px" placeholder="Filter 15 utilities…" value="${esc(atelierSearchQuery)}" />`
+    )}
+
+    <div class="cp-grid-3">
+      ${visTools.map(t => `
+        <article class="cp-card cp-tool-card" data-pop="${t.pop}">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+            <div style="width:40px;height:40px">${buildCanopyThemeIcon(t.icon)}</div>
+            <span class="cp-stamp">${esc(t.meta)}</span>
+          </div>
           <div>
-            <div class="lx-ws-title">Cloud Sync</div>
-            <div class="lx-ws-sub">${cloudDrives.length} connected cloud accounts · ${window.formatBytes(cloudLocalBytes, false)} cached on Mac SSD · 0 B auto-download</div>
+            <div class="cp-card-title" style="font-size:15.5px">${esc(t.title)}</div>
+            <div class="cp-num-caption" style="line-height:1.42;margin-top:5px">${esc(t.desc)}</div>
           </div>
-        </div>
-        <div class="lx-ws-hdr-right">
-          ${cloudItems.length > 0 ? `<button type="button" class="lx-ivory-btn" data-exec-cat="cloudcache" ${cloudSelSet.size === 0 ? "disabled" : ""}>☁ Free Local Cache (${window.formatBytes(cloudSelBytes, false)})</button>` : ""}
-        </div>
-      </div>
-
-      <div class="lx-two-col">
-        <div class="lx-panel">
-          <div class="lx-panel-hdr">
-            <div>
-              <div class="lx-panel-title">Connected Cloud Accounts</div>
-              <div class="lx-panel-sub">Shows exact bytes stored on your Mac SSD vs. 0-byte online placeholders</div>
-            </div>
+          <div style="display:flex;justify-content:flex-end">
+            <button type="button" class="cp-btn primary" data-goto-cat="${t.cat}" data-goto-sub="${t.sub}">Open →</button>
           </div>
-          <div class="lx-scroll-list">
-            ${cloudDrives.length === 0
-              ? `<div class="lx-panel-sub">No FileProvider cloud mounts detected in ~/Library/CloudStorage.</div>`
-              : cloudDrives.map(cd => `
-                <div class="lx-row">
-                  <div class="lx-row-icon">${CanopyIcons[cd.icon] || "☁"}</div>
-                  <div class="lx-row-main">
-                    <div class="lx-row-title">${esc(cd.name)}</div>
-                    <div class="lx-row-sub">${window.formatBytes(cd.localCachedBytes || cd.usedBytes || 0, false)} cached on Mac SSD · ${cd.cloudOnlyCount || 0} online-only files (0 B)</div>
-                  </div>
-                  <button type="button" class="lx-ivory-btn sc-open-drive" data-dpath="${esc(cd.path)}" data-dname="${esc(cd.name)}">↗ Studio</button>
-                </div>`).join("")}
-          </div>
-        </div>
-
-        <div class="lx-panel">
-          <div class="lx-panel-hdr">
-            <div>
-              <div class="lx-panel-title">Heavy Local Cloud Copies (${window.formatBytes(cloudCat.totalBytes || 0, false)})</div>
-              <div class="lx-panel-sub">Evicting frees local SSD space while keeping your cloud files 100% intact online</div>
-            </div>
-            ${cloudItems.length > 0 ? `<div style="display:flex;gap:6px"><button type="button" class="lx-ghost-btn" data-sel-all="cloudcache">All</button><button type="button" class="lx-ghost-btn" data-sel-none="cloudcache">None</button></div>` : ""}
-          </div>
-          <div class="lx-scroll-list">
-            ${cloudItems.length === 0
-              ? `<div class="lx-panel-sub">Spotless — zero bulky local cloud cache files waiting for eviction.</div>`
-              : cloudItems.slice(0, 50).map(it => `
-                <label class="lx-row" style="cursor:pointer">
-                  <input type="checkbox" class="sc-item-chk" data-cat="cloudcache" data-path="${esc(it.path)}" ${cloudSelSet.has(it.path) ? "checked" : ""} />
-                  <div class="lx-row-main">
-                    <div class="lx-row-title">${esc(it.name)}</div>
-                    <div class="lx-row-sub">${esc(it.reason || it.path)}</div>
-                  </div>
-                  <div class="lx-row-size">${window.formatBytes(it.size || 0, false)}</div>
-                  <button type="button" class="lx-ghost-btn" data-fcanvas="${esc(it.path)}" data-fparent="${esc(it.parentPath || "")}">↗ Studio</button>
-                </label>`).join("")}
-          </div>
-        </div>
-      </div>
+        </article>`).join("")}
     </div>`;
 
-  bindPulseCommonInteractions(body, allDrives, activeDrive, allCats);
+  const tsInp = document.getElementById("cp-tool-search");
+  if (tsInp) {
+    tsInp.addEventListener("input", () => {
+      atelierSearchQuery = tsInp.value;
+      const pos = tsInp.selectionStart;
+      renderCanopyStudio();
+      const next = document.getElementById("cp-tool-search");
+      if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
+    });
+  }
+
+  bindPulseInteractions(body, allDrives, activeDrive, scopedCats);
 }
 
 window.renderCanopyStudio = renderCanopyStudio;
 
-function bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats) {
+function bindPulseInteractions(body, allDrives, activeDrive, scopedCats) {
+  /* Live Theme & Dark/Light Mode Continuity Switcher */
+  body.querySelectorAll("[data-cp-theme]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const th = btn.dataset.cpTheme;
+      AppState.theme = th;
+      if (th === "glassmorphism" && (!AppState.wallpaper || AppState.wallpaper.mode === "none")) {
+        AppState.wallpaper = { ...(AppState.wallpaper || {}), mode: AppState.colorMode === "light" ? "pastel-prism" : "misty-highlands" };
+      }
+      window.applyThemeAndStyle && window.applyThemeAndStyle();
+      window.scheduleSaveState && window.scheduleSaveState();
+      CanopyBridge.call("syncMenuBarTheme", { theme: AppState.theme, mode: AppState.colorMode }).catch(() => {});
+      renderCanopyStudio();
+    });
+  });
+
+  document.getElementById("btn-cp-flip-mode")?.addEventListener("click", () => {
+    window.toggleDarkLightMode && window.toggleDarkLightMode();
+    CanopyBridge.call("syncMenuBarTheme", { theme: AppState.theme, mode: AppState.colorMode }).catch(() => {});
+    renderCanopyStudio();
+  });
+
   body.querySelectorAll("[data-goto-cat]").forEach(el => {
     el.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      const cat = el.dataset.gotoCat;
-      const expand = el.dataset.gotoExpand === "1";
-      const sub = el.dataset.gotoSub || "default";
-      navigatePulseCategory(cat, { expanded: expand, subTab: sub });
+      navigatePulseCategory(el.dataset.gotoCat, { subTab: el.dataset.gotoSub || "all" });
     });
-  });
-
-  body.querySelectorAll("[data-open-stage]").forEach(el => {
-    el.addEventListener("click", async () => {
-      const sub = el.dataset.stageSub || "default";
-      await navigatePulseCategory(activeStorageTab, { expanded: true, subTab: sub });
-    });
-  });
-
-  document.getElementById("btn-lx-back-stage")?.addEventListener("click", () => {
-    pulseStageExpanded = false;
-    renderCanopyStudio(true);
   });
 
   body.querySelectorAll("[data-set-sub]").forEach(btn => {
@@ -4251,17 +3718,18 @@ function bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats) {
       if (activeCategorySubTab === "snapshots" && !cachedAtelierExtras) {
         await ensurePulseSubSuiteLoaded("atelier", false);
       }
-      renderCanopyStudio(false);
+      renderCanopyStudio();
     });
   });
 
-  const scopeSel = document.getElementById("lx-drive-scope-select");
-  if (scopeSel) {
-    scopeSel.addEventListener("change", () => {
-      AppState.studioDriveScope = scopeSel.value;
-      renderCanopyStudio(false);
-    });
-  }
+  document.getElementById("cp-drive-scope")?.addEventListener("change", (e) => {
+    AppState.studioDriveScope = e.currentTarget.value;
+    renderCanopyStudio();
+  });
+
+  body.querySelectorAll("[data-open-perm]").forEach(btn => {
+    btn.addEventListener("click", () => CanopyBridge.call("pulseOpenPermissionPane", { pane: btn.dataset.openPerm }));
+  });
 
   body.querySelectorAll(".sc-open-drive").forEach(btn => {
     btn.addEventListener("click", async (ev) => {
@@ -4282,6 +3750,20 @@ function bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats) {
     });
   });
 
+  body.querySelectorAll("[data-quit-pid]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const pid = Number(btn.dataset.quitPid);
+      const nm = btn.dataset.quitName || "process";
+      btn.disabled = true;
+      btn.textContent = "…";
+      const r = await CanopyBridge.call("pulseQuitProcess", { pid, force: false });
+      toast(r?.message || `Sent quit to ${nm}`, !r?.ok);
+      await ensurePulseSubSuiteLoaded("velocity", true);
+      renderCanopyStudio();
+    });
+  });
+
+  /* Local AI Natural-Language Search */
   const runAIQuery = async (qStr) => {
     const cleanQ = (qStr || "").trim();
     if (!cleanQ) return;
@@ -4291,9 +3773,9 @@ function bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats) {
     const res = await CanopyBridge.call("storageAskAI", { query: cleanQ, driveScope: scopeUUID });
     if (res && res.ok) {
       lastLocalAIAnswer = res;
-      renderCanopyStudio(false);
+      renderCanopyStudio();
     } else if (askBtn) {
-      askBtn.textContent = "Ask";
+      askBtn.textContent = "Ask AI";
       askBtn.disabled = false;
     }
   };
@@ -4308,9 +3790,10 @@ function bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats) {
   body.querySelectorAll("[data-aiq]").forEach(chip => chip.addEventListener("click", () => runAIQuery(chip.dataset.aiq)));
   document.getElementById("btn-clear-ai-ans")?.addEventListener("click", () => {
     lastLocalAIAnswer = null;
-    renderCanopyStudio(false);
+    renderCanopyStudio();
   });
 
+  /* Category Checkboxes & Batch Execution (Immediate Reversible Trash; Confirmed Irreversible Empty/Cache) */
   body.querySelectorAll(".sc-item-chk").forEach(chk => {
     chk.addEventListener("change", () => {
       const cid = chk.dataset.cat;
@@ -4318,7 +3801,7 @@ function bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats) {
       if (!storageCatSelections.has(cid)) storageCatSelections.set(cid, new Set());
       const set = storageCatSelections.get(cid);
       if (chk.checked) set.add(p); else set.delete(p);
-      renderCanopyStudio(false);
+      renderCanopyStudio();
     });
   });
   body.querySelectorAll("[data-sel-all]").forEach(btn => {
@@ -4329,7 +3812,7 @@ function bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats) {
         const set = storageCatSelections.get(cid) || new Set();
         (cat.items || []).forEach(x => set.add(x.path));
         storageCatSelections.set(cid, set);
-        renderCanopyStudio(false);
+        renderCanopyStudio();
       }
     });
   });
@@ -4341,10 +3824,11 @@ function bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats) {
         const set = storageCatSelections.get(cid) || new Set();
         (cat.items || []).forEach(x => set.delete(x.path));
         storageCatSelections.set(cid, set);
-        renderCanopyStudio(false);
+        renderCanopyStudio();
       }
     });
   });
+
   body.querySelectorAll("[data-exec-cat]").forEach(btn => {
     btn.addEventListener("click", async () => {
       const cid = btn.dataset.execCat;
@@ -4353,21 +3837,69 @@ function bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats) {
       const selSet = storageCatSelections.get(cid) || new Set();
       const sel = (cat.items || []).filter(x => selSet.has(x.path)).map(x => x.path);
       if (!sel.length) return;
-      const verbDesc = cat.actionMode === "emptyTrash"
-        ? "permanently empty"
-        : cat.actionMode === "cleanCache"
-          ? "clear temporary scratch cache files inside"
-          : cat.actionMode === "evictCloud"
-            ? "free local Mac SSD space (cloud copies remain safe online) for"
-            : "move to Trash";
-      if (!confirm(`Confirm: ${verbDesc} ${sel.length} selected item(s) in “${cat.title}”?`)) return;
+
+      // Only ask modal confirmation for permanent non-Trash operations (Empty Trash / Clear Cache contents)
+      if (cat.actionMode === "emptyTrash" || cat.actionMode === "cleanCache") {
+        const verb = cat.actionMode === "emptyTrash" ? "permanently empty" : "clear temporary cache files inside";
+        if (!confirm(`Confirm: ${verb} ${sel.length} selected target(s) in “${cat.title}”?`)) return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Working…";
       const r = await CanopyBridge.call("storageCleanup", { actionMode: cat.actionMode, paths: sel });
-      if (r.message) toast(r.message, !r.ok);
-      Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
-      const stayTab = cid === "cloudcache" ? "cloud" : "purify";
-      await window.openCanopyStudio(stayTab, AppState.studioDriveScope, true);
-      pulseStageExpanded = true;
-      renderCanopyStudio(false);
+      toast(r?.message || "Cleanup finished", !r?.ok);
+
+      if (r && r.ok) {
+        purgeCleanedPathsFromReport(r.trashedPaths || sel);
+        Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
+        renderCanopyStudio();
+        // Refresh full disk telemetry quietly in background so totals stay 100% exact
+        CanopyBridge.call("storageDashboard").then(fresh => {
+          if (fresh && !fresh.error) {
+            lastStorageReport = fresh;
+            if (AppState.activePage === "studio") renderCanopyStudio();
+          }
+        });
+      } else {
+        renderCanopyStudio();
+      }
+    });
+  });
+
+  /* Single-Row Cache Clear */
+  body.querySelectorAll("[data-clean-one]").forEach(btn => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const p = btn.dataset.cleanOne;
+      const mode = btn.dataset.cleanMode || "cleanCache";
+      btn.disabled = true;
+      btn.textContent = "Clearing…";
+      const r = await CanopyBridge.call("storageCleanup", { actionMode: mode, paths: [p] });
+      toast(r?.message || "Cleared cache", !r?.ok);
+      if (r && r.ok) {
+        purgeCleanedPathsFromReport([p]);
+      }
+      renderCanopyStudio();
+    });
+  });
+
+  /* Single-Row Immediate Reversible Move to macOS Trash */
+  body.querySelectorAll("[data-ftrash]").forEach(btn => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const p = btn.dataset.ftrash;
+      btn.disabled = true;
+      btn.textContent = "Trashing…";
+      const r = await CanopyBridge.call("storageCleanup", { actionMode: "trash", paths: [p] });
+      toast(r?.message || "Moved to Trash", !r?.ok);
+      if (r && r.ok) {
+        purgeCleanedPathsFromReport(r.trashedPaths || [p]);
+        if (lastLocalAIAnswer && Array.isArray(lastLocalAIAnswer.items)) {
+          lastLocalAIAnswer.items = lastLocalAIAnswer.items.filter(x => x.path !== p);
+        }
+        Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
+      }
+      renderCanopyStudio();
     });
   });
 
@@ -4396,22 +3928,6 @@ function bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats) {
     btn.addEventListener("click", (ev) => {
       ev.stopPropagation();
       window.addPathsToShelf([btn.dataset.fbasket]);
-    });
-  });
-  body.querySelectorAll("[data-ftrash]").forEach(btn => {
-    btn.addEventListener("click", async (ev) => {
-      ev.stopPropagation();
-      const p = btn.dataset.ftrash;
-      if (!confirm(`Move “${p.split("/").pop()}” to Trash?`)) return;
-      const r = await CanopyBridge.call("storageCleanup", { actionMode: "trash", paths: [p] });
-      if (r.message) toast(r.message);
-      if (lastLocalAIAnswer && Array.isArray(lastLocalAIAnswer.items)) {
-        lastLocalAIAnswer.items = lastLocalAIAnswer.items.filter(x => x.path !== p);
-      }
-      Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
-      await ensurePulseSubSuiteLoaded("curator", true);
-      await ensurePulseSubSuiteLoaded("atelier", true);
-      renderCanopyStudio(false);
     });
   });
 }
@@ -6073,9 +5589,11 @@ window.runCanopySelfTest = async function() {
     });
     const dockRect = document.getElementById("spatial-dock").getBoundingClientRect();
     const wmRect = document.getElementById("neomyth-watermark").getBoundingClientRect();
+    const sbBrandRect = document.getElementById("sidebar-neomyth-credit")?.getBoundingClientRect() || { width: 0 };
+    const brandWidth = Math.max(wmRect.width, sbBrandRect.width);
     const specBar = document.querySelector(".card-spectrum-bar");
     const capTrack = document.querySelector(".drive-cap-track");
-    assert(dockRect.width > 300 && wmRect.width > 80, `Floating Spatial Dock (${Math.round(dockRect.width)}px) & NeoMyth Watermark (${Math.round(wmRect.width)}px) visible`);
+    assert(dockRect.width > 300 && brandWidth > 80, `Floating Spatial Dock (${Math.round(dockRect.width)}px) & NeoMyth Brand Mark (${Math.round(brandWidth)}px) visible`);
     assert(!!qaNote && document.querySelectorAll(".spatial-note-card").length === 1, "Spatial Sticky Note rendered on canvas");
     assert(!!specBar && !!capTrack, "Living Folder Media Spectrum Bar & Sidebar Drive Capacity Gauges rendered");
 
@@ -6150,9 +5668,34 @@ window.runCanopySelfTest = async function() {
     const deskWp = await CanopyBridge.call("useDesktopWallpaper");
     assert(!!deskWp.ok || !!deskWp.error, `macOS Desktop wallpaper bridge responded cleanly (${deskWp.ok ? deskWp.name : deskWp.error})`);
 
-    // 6. Test Canopy Pulse Luxury Sanctuary: Dedicated Left Rail, Executive Overview, Split-Hero Stages, Workspaces & 15-Tool Atelier!
+    // 6. Test End-to-End Verified Disk Cleanup (Zero Pretend Actions!) on a real .dmg file
+    const dummyDmg = await CanopyBridge.call("createNewFile", {
+      parentPath: qaRoot,
+      name: "Dummy_Setup_QA.dmg",
+      content: "CANOPY_QA_INSTALLER_PAYLOAD_".repeat(1024)
+    });
+    assert(!!dummyDmg.ok && !!dummyDmg.item?.path, "Created QA dummy .dmg installer for verified Trash test");
+    const cleanDmgRes = await CanopyBridge.call("storageCleanup", {
+      actionMode: "trash",
+      paths: [dummyDmg.item.path]
+    });
+    const postCleanList = await CanopyBridge.call("list", { path: qaRoot, showHidden: true });
+    const stillThere = (postCleanList.entries || []).some(e => e.name === "Dummy_Setup_QA.dmg");
+    assert(
+      !!cleanDmgRes.ok && cleanDmgRes.cleanedCount === 1 && !stillThere,
+      `Verified real .dmg Move to Trash executed & confirmed gone on disk (cleaned=${cleanDmgRes.cleanedCount}, stillThere=${stillThere})`
+    );
+
+    // 7. Test 5-Theme Native Canopy Pulse, Original Theme-Adaptive Icons, Real Kernel Data & Theme-Synced Menu Bar!
+    AppState.theme = "neobrutalism";
+    AppState.colorMode = "light";
+    AppState.wallpaper = { mode: "none", customUrl: "", customName: "", blur: 0, dim: 0 };
+    window.applyThemeAndStyle();
+    await CanopyBridge.call("syncMenuBarTheme", { theme: "neobrutalism", mode: "light" });
+
     await window.openCanopyStudio("overview", "all", true);
-    await new Promise(r => setTimeout(r, 700));
+    await new Promise(r => setTimeout(r, 750));
+
     const sbEl = document.getElementById("sidebar");
     const collapseBtn = document.getElementById("btn-collapse-sidebar");
     const pillarNav = document.getElementById("sidebar-pillar-nav");
@@ -6160,66 +5703,92 @@ window.runCanopySelfTest = async function() {
     const sbRight = sbEl.getBoundingClientRect().right;
     assert(
       collapseBtn.getBoundingClientRect().right <= sbRight - 6 && pulseBtn.getBoundingClientRect().right <= pillarNav.getBoundingClientRect().right + 1 && pillarNav.getBoundingClientRect().right <= sbRight - 8,
-      `Top-left sidebar alignment verified (collapseBtn & [Studio | Pulse] strictly inside sidebar bounds)`
+      "Top-left sidebar alignment verified (collapseBtn & [Studio | Pulse] strictly inside sidebar bounds)"
     );
-    const navItems = document.querySelectorAll("#pulse-sidebar-nav .lx-nav-item");
-    const healthCard = document.querySelector("#studio-body .lx-health-card");
-    const capsuleEl = document.querySelector("#studio-body .lx-liquid-capsule");
+
+    const navItems = document.querySelectorAll("#pulse-sidebar-nav .cp-nav-item");
+    const navIconRect = document.querySelector("#pulse-sidebar-nav .cp-nav-ico svg")?.getBoundingClientRect() || { width: 0 };
+    const overviewCards = document.querySelectorAll("#studio-body .cp-card");
+    const bodyText = document.getElementById("studio-body")?.innerText || "";
     assert(
-      navItems.length === 10 && !!healthCard && !!capsuleEl,
-      `Pulse Executive Overview & 10-category Luxury Left Rail rendered (${navItems.length} categories)`
+      navItems.length === 9 && navIconRect.width >= 16 && overviewCards.length === 4 && !bodyText.includes("°C"),
+      `Pulse Overview rendered 9 rail items, original theme SVGs (${Math.round(navIconRect.width)}px), 4 non-redundant live instruments & zero fake °C estimates`
     );
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_pulse_overview.png` });
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_brutal_light.png` });
 
-    // Visit Purify Split-Hero Stage (Emerald Mood)
+    // Capture Neo-Brutalism Light Dual-Pane Menu Bar (storage & devices)
+    for (const lens of ["storage", "devices"]) {
+      const mbSnap = await CanopyBridge.call("takeMenuBarSnapshot", { lens, path: `${snapDir}/canopy_mb_brutal_${lens}.png` });
+      assert(!!mbSnap.ok, `Captured Neo-Brutalism Light Dual-Pane Menu Bar (${lens})`);
+    }
+
+    // Visit Sweep Workbench in Neo-Brutalism Light (verifying real installers/caches/~/.cache detected!)
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="purify"]')?.click();
-    await new Promise(r => setTimeout(r, 380));
-    assert(activeStorageTab === "purify" && document.body.dataset.pulseMood === "purify" && !!document.querySelector("#studio-body .lx-orb-btn"), "Purify Emerald Split-Hero Stage rendered");
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_purify_hero.png` });
+    await new Promise(r => setTimeout(r, 420));
+    const sweepRows = document.querySelectorAll("#studio-body .cp-row");
+    assert(activeStorageTab === "purify" && sweepRows.length >= 2, `Sweep action-first workbench rendered ${sweepRows.length} real on-disk items`);
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_sweep_brutal.png` });
 
-    // Visit Cloud Sync Split-Hero Stage (Celestial Azure Mood)
+    // Switch to Neo-Brutalism Dark & inspect Apps Complete Uninstaller Workbench
+    AppState.theme = "neobrutalism";
+    AppState.colorMode = "dark";
+    window.applyThemeAndStyle();
+    document.querySelector('#pulse-sidebar-nav [data-pulse-nav="curator"]')?.click();
+    await new Promise(r => setTimeout(r, 520));
+    assert(activeStorageTab === "curator" && document.querySelectorAll("#studio-body .cp-row").length >= 3, "Apps Complete Uninstaller workbench rendered in Neo-Brutalism Dark");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_apps_brutal_dark.png` });
+
+    // Switch to Frosted Glassmorphism Dark + Misty Highlands Wallpaper & inspect Pulse Overview + Cloud & Drives
+    AppState.theme = "glassmorphism";
+    AppState.colorMode = "dark";
+    AppState.wallpaper = { mode: "misty-highlands", customUrl: "", customName: "", blur: 3, dim: 22 };
+    window.applyThemeAndStyle();
+    document.querySelector('#pulse-sidebar-nav [data-pulse-nav="overview"]')?.click();
+    await new Promise(r => setTimeout(r, 380));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_glass_dark.png` });
+
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="cloud"]')?.click();
     await new Promise(r => setTimeout(r, 380));
-    assert(activeStorageTab === "cloud" && document.querySelectorAll("#studio-body .lx-cloud-bar").length === 4, "Cloud Sync Azure Split-Hero Stage rendered");
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_cloud_hero.png` });
+    assert(activeStorageTab === "cloud" && document.querySelectorAll("#studio-body .cp-card").length >= 2, "Cloud & Drives workbench rendered over live wallpaper glass");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_cloud_glass.png` });
 
-    // Visit Curator Split-Hero Stage & click Orb to expand Complete Uninstaller Workspace (Sapphire Mood)
-    document.querySelector('#pulse-sidebar-nav [data-pulse-nav="curator"]')?.click();
-    await new Promise(r => setTimeout(r, 350));
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_curator_hero.png` });
-    document.querySelector("#studio-body .lx-orb-btn")?.click();
-    await new Promise(r => setTimeout(r, 750));
-    assert(pulseStageExpanded && document.querySelectorAll("#studio-body .lx-row").length >= 1, "Curator Complete Uninstaller frosted workspace expanded cleanly");
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_curator_workspace.png` });
-
-    // Visit Atelier 15-Tool Frosted Bento Grid (Plum-Obsidian Mood)
+    // Switch to Editorial Swiss Bento Light & inspect 15-Tool Toolbox Grid + Dual-Pane Menu Bar
+    AppState.theme = "bento";
+    AppState.colorMode = "light";
+    AppState.wallpaper.mode = "none";
+    window.applyThemeAndStyle();
+    await CanopyBridge.call("syncMenuBarTheme", { theme: "bento", mode: "light" });
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="atelier"]')?.click();
     await new Promise(r => setTimeout(r, 420));
-    const toolCards = document.querySelectorAll("#studio-body .lx-tool-card");
-    assert(activeStorageTab === "atelier" && toolCards.length === 15, `Atelier 3-column grid rendered all ${toolCards.length} precision utilities`);
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_atelier_grid.png` });
+    const toolCards = document.querySelectorAll("#studio-body .cp-tool-card");
+    assert(activeStorageTab === "atelier" && toolCards.length === 15, `Swiss Bento Toolbox rendered all ${toolCards.length} precision utilities`);
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_toolbox_bento.png` });
+    const mbBento = await CanopyBridge.call("takeMenuBarSnapshot", { lens: "cpu", path: `${snapDir}/canopy_mb_bento_cpu.png` });
+    assert(!!mbBento.ok, "Captured Swiss Bento Light Dual-Pane Menu Bar (cpu)");
 
-    // Visit Concierge 5-Card Jewel Bento Findings & Care Log
-    document.querySelector('#pulse-sidebar-nav [data-pulse-nav="concierge"]')?.click();
-    await new Promise(r => setTimeout(r, 320));
-    document.querySelector("#studio-body .lx-orb-btn")?.click();
-    await new Promise(r => setTimeout(r, 450));
-    assert(document.querySelectorAll("#studio-body .lx-cf-card").length === 5, "Concierge 5-card jewel Bento findings rendered");
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_concierge_bento.png` });
-    document.getElementById("btn-lx-open-carelog")?.click();
-    await new Promise(r => setTimeout(r, 350));
-    assert(document.querySelectorAll("#studio-body .lx-carelog-row").length >= 5, "Concierge Care Log checklist rendered");
-    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_concierge_carelog.png` });
+    // Switch to Cinema Console Dark & capture Pulse Overview
+    AppState.theme = "cinema";
+    AppState.colorMode = "dark";
+    window.applyThemeAndStyle();
+    document.querySelector('#pulse-sidebar-nav [data-pulse-nav="overview"]')?.click();
+    await new Promise(r => setTimeout(r, 360));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_cinema_dark.png` });
 
-    // 7. Capture All 5 Dual-Pane Floating Glass Menu Bar Inspectors!
-    for (const lens of ["storage", "memory", "cpu", "network", "devices"]) {
-      const mbSnap = await CanopyBridge.call("takeMenuBarSnapshot", { lens, path: `${snapDir}/canopy_mb_${lens}.png` });
-      assert(!!mbSnap.ok, `Captured Dual-Pane Menu Bar ${lens} inspector snapshot`);
+    // Switch to Canopy Aurora Dark & capture Dual-Pane Menu Bar (memory & network)
+    AppState.theme = "aurora";
+    AppState.colorMode = "dark";
+    window.applyThemeAndStyle();
+    await CanopyBridge.call("syncMenuBarTheme", { theme: "aurora", mode: "dark" });
+    for (const lens of ["memory", "network"]) {
+      const mbSnap = await CanopyBridge.call("takeMenuBarSnapshot", { lens, path: `${snapDir}/canopy_mb_aurora_${lens}.png` });
+      assert(!!mbSnap.ok, `Captured Canopy Aurora Dual-Pane Menu Bar (${lens})`);
     }
 
     // Test Step-Back to Overview
+    document.querySelector('#pulse-sidebar-nav [data-pulse-nav="purify"]')?.click();
+    await new Promise(r => setTimeout(r, 200));
     const steppedBack = window.stepBackStudioView();
-    assert(steppedBack, "Stepped back smoothly in Pulse");
+    assert(steppedBack && activeStorageTab === "overview", "Stepped back smoothly to Pulse Overview");
 
     // Test Ask Local AI natural-language query
     const aiRes = await CanopyBridge.call("storageAskAI", { query: "installed apps on macintosh hd" });

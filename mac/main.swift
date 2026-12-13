@@ -1146,14 +1146,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         case "updateStatus":
             reply(["ok": true, "status": updater.statusDict()])
 
-        case "setAppearance":
+        case "setAppearance", "syncMenuBarTheme":
             let mode = (args["mode"] as? String ?? "dark").lowercased()
+            let theme = (args["theme"] as? String ?? "aurora").lowercased()
             window.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
             if mode == "light" {
                 window.backgroundColor = NSColor(red: 0.94, green: 0.95, blue: 0.97, alpha: 1.0)
             } else {
                 window.backgroundColor = NSColor(red: 0.06, green: 0.08, blue: 0.11, alpha: 1.0)
             }
+            menuBarController?.setTheme(theme: theme, mode: mode)
             reply(["ok": true])
 
         case "chooseWallpaper":

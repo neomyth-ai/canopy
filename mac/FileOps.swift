@@ -257,17 +257,17 @@ enum FileOps {
 
     static func trashItems(paths: [String], indexDB: IndexDB) throws -> [String] {
         let fm = FileManager.default
-        var trashed: [String] = []
-        for p in paths {
-            let u = URL(fileURLWithPath: p)
-            guard fm.fileExists(atPath: u.path) else { continue }
-            try fm.trashItem(at: u, resultingItemURL: nil)
-            trashed.append(p)
+        let existingURLs = paths.map { URL(fileURLWithPath: $0) }.filter { fm.fileExists(atPath: $0.path) }
+        guard !existingURLs.isEmpty else { return [] }
+
+        let res = PulseSystemCare.recycleURLsToTrash(existingURLs)
+        if !res.recycled.isEmpty {
+            indexDB.removePaths(res.recycled)
         }
-        if !trashed.isEmpty {
-            indexDB.removePaths(trashed)
+        if res.recycled.isEmpty, let firstErr = res.errors.first {
+            throw NSError(domain: "CanopyTrash", code: 513, userInfo: [NSLocalizedDescriptionKey: firstErr])
         }
-        return trashed
+        return res.recycled
     }
 
     /// Fast pre-scan of byte totals across sources so Copy & Cross-Volume Move display smooth 0% -> 100% progress & MB/s speed.

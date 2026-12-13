@@ -599,7 +599,9 @@ window.applyThemeAndStyle = function() {
 
   const collapsed = document.getElementById("sidebar").classList.contains("collapsed");
   const hasWp = AppState.wallpaper && AppState.wallpaper.mode && AppState.wallpaper.mode !== "none";
-  document.body.className = `design-${AppState.cardDesign || "glass"}${collapsed ? " sidebar-hidden" : ""}${hasWp ? " has-wallpaper" : ""}`;
+  const inStudio = AppState.activePage === "studio" || document.body.classList.contains("in-canopy-studio");
+  const isInactive = document.body.classList.contains("app-inactive");
+  document.body.className = `design-${AppState.cardDesign || "glass"}${collapsed ? " sidebar-hidden" : ""}${hasWp ? " has-wallpaper" : ""}${inStudio ? " in-canopy-studio" : ""}${isInactive ? " app-inactive" : ""}`;
 
   const modeBtn = document.getElementById("btn-mode-toggle");
   if (modeBtn) {
@@ -613,7 +615,7 @@ window.applyThemeAndStyle = function() {
     pill.textContent = `${tName} · ${mode === "light" ? "Light" : "Dark"}`;
   }
 
-  CanopyBridge.call("setAppearance", { mode });
+  CanopyBridge.call("setAppearance", { mode, theme: AppState.theme || "aurora" });
   window.applyWallpaperLayer();
   window.syncSurfaceAndWireLabels && window.syncSurfaceAndWireLabels();
 
@@ -626,8 +628,9 @@ window.applyThemeAndStyle = function() {
   (AppState.notes || []).forEach(n => window.renderNoteDOM(n));
   renderSidebar();
   scheduleWiresRedraw();
-  if (AppState.activePage === "studio" && window.renderCanopyStudio) {
-    window.renderCanopyStudio(false);
+  if (AppState.activePage === "studio") {
+    window.renderPulseSidebarRail && window.renderPulseSidebarRail();
+    window.renderCanopyStudio && window.renderCanopyStudio(false);
   }
 };
 

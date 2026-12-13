@@ -20,6 +20,8 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
     private var isWebLoaded = false
     private var pendingLoadCallbacks: [() -> Void] = []
     private var isExpanded = false
+    private var activeTheme: String = "aurora"
+    private var activeMode: String = "dark"
     private var anchorMaxX: CGFloat = 1200
     private var anchorTopY: CGFloat = 860
 
@@ -205,6 +207,17 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
         }
     }
 
+    func setTheme(theme: String, mode: String) {
+        activeTheme = theme
+        activeMode = mode
+        panel?.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+        if isWebLoaded {
+            let safeT = theme.replacingOccurrences(of: "'", with: "")
+            let safeM = mode.replacingOccurrences(of: "'", with: "")
+            webView?.evaluateJavaScript("window.__setMenuBarTheme && window.__setMenuBarTheme('\(safeT)', '\(safeM)');", completionHandler: nil)
+        }
+    }
+
     func closePopover() {
         stopLivePolling()
         removeDismissMonitors()
@@ -335,6 +348,8 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
 
         return [
             "isTestBuild": isTestBuild,
+            "theme": activeTheme,
+            "mode": activeMode,
             "vitals": vitals,
             "companion": companion,
             "drives": Array(allDrives.prefix(10)),
