@@ -635,7 +635,10 @@ html[data-theme="neobrutalism"] .sb-item.on-canvas {
 }
 
 .sb-item:hover .drive-led { animation: ledBreathe 1.4s ease-in-out infinite alternate; }
-body.app-inactive * { animation-play-state: paused !important; }
+body.app-inactive .aurora-ambient,
+body.app-inactive .drive-led,
+body.app-inactive .lx-hero-jewel,
+body.app-inactive .st-live-dot.busy { animation-play-state: paused !important; }
 @keyframes ledBreathe { from { opacity: 0.45; } to { opacity: 1; } }
 
 .sb-item.active-ws {
@@ -2937,9 +2940,8 @@ body.in-canopy-studio .lx-scroll-list::-webkit-scrollbar-thumb {
     radial-gradient(640px 420px at 84% 88%, rgba(0, 0, 0, 0.24), transparent 78%);
 }
 
-body.app-inactive #studio-page *,
-body.app-inactive #studio-page *::before,
-body.app-inactive #studio-page *::after {
+body.app-inactive .lx-hero-jewel,
+body.app-inactive .st-live-dot.busy {
   animation-play-state: paused !important;
 }
 
@@ -4102,6 +4104,203 @@ body.app-inactive #studio-page *::after {
   font-weight: 600;
   color: rgba(255, 255, 255, 0.90);
   font-variant-numeric: tabular-nums;
+}
+
+/* ==================== CONCIERGE 5-CARD JEWEL BENTO FINDINGS & CARE LOG ==================== */
+.lx-concierge-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 1060px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 4px 4px 10px;
+}
+.lx-cf-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lx-cf-headline {
+  text-align: center;
+  font-family: var(--lx-font-display);
+  font-size: 27px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  margin: 2px 0 4px;
+}
+.lx-cf-row3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+}
+.lx-cf-row2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+.lx-cf-card {
+  position: relative;
+  min-height: 184px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+.lx-cf-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+.lx-cf-card.tint-emerald {
+  background: radial-gradient(180px 160px at 90% 85%, rgba(52, 211, 153, 0.36), rgba(255, 255, 255, 0.08) 72%);
+}
+.lx-cf-card.tint-ruby {
+  background: radial-gradient(180px 160px at 90% 85%, rgba(236, 72, 153, 0.36), rgba(255, 255, 255, 0.08) 72%);
+}
+.lx-cf-card.tint-amber {
+  background: radial-gradient(180px 160px at 90% 85%, rgba(249, 115, 22, 0.34), rgba(255, 255, 255, 0.08) 72%);
+}
+.lx-cf-card.tint-sapphire {
+  background: radial-gradient(220px 170px at 88% 85%, rgba(59, 130, 246, 0.38), rgba(255, 255, 255, 0.08) 74%);
+}
+.lx-cf-card.tint-teal {
+  background: radial-gradient(220px 170px at 88% 85%, rgba(20, 184, 166, 0.38), rgba(255, 255, 255, 0.08) 74%);
+}
+.lx-cf-top {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
+}
+.lx-cf-chk {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #ffffff;
+}
+.lx-cf-corner-jewel {
+  position: absolute;
+  top: -22px;
+  right: -22px;
+  width: 132px;
+  height: 132px;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.34));
+}
+.lx-cf-corner-jewel svg { width: 100%; height: 100%; display: block; }
+.lx-cf-bot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 38px;
+}
+.lx-cf-stat {
+  font-family: var(--lx-font-display);
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  line-height: 1.15;
+}
+.lx-cf-sub {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.72);
+  margin-top: 3px;
+}
+.lx-cf-review-btn {
+  padding: 6px 15px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+  font-family: var(--lx-font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+.lx-cf-review-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+/* Concierge Care Log (Split-Hero Execution Checklist) */
+.lx-carelog-wrap {
+  flex: 1;
+  min-height: calc(100vh - 156px);
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 12px 10px;
+}
+.lx-carelog-split {
+  margin: auto 0;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 490px);
+  gap: 54px;
+  align-items: center;
+  justify-content: center;
+}
+.lx-carelog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin-top: 18px;
+}
+.lx-carelog-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+.lx-carelog-ico {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+.lx-carelog-ico svg { width: 34px; height: 34px; display: block; }
+.lx-carelog-name {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+.lx-carelog-val {
+  font-family: var(--lx-font-num);
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.78);
+  font-variant-numeric: tabular-nums;
+}
+.lx-carelog-check {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
 }
 
 /* ==================== ARCHETYPE 3: ATELIER 15-UTILITY FROSTED BENTO GRID ==================== */

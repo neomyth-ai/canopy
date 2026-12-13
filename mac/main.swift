@@ -1236,6 +1236,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 reply(["ok": true, "path": outPath])
             }
 
+        case "takeMenuBarSnapshot":
+            let lens = args["lens"] as? String ?? "storage"
+            let outPath = args["path"] as? String ?? (NSTemporaryDirectory() + "canopy-menubar.png")
+            if let mb = self.menuBarController {
+                mb.captureSelftestSnapshot(lens: lens, outPath: outPath) { res in
+                    reply(res)
+                }
+            } else {
+                reply(["ok": false, "error": "Menu Bar controller not active"])
+            }
+
         case "selftestDone":
             let logLines = (args["log"] as? [String] ?? []).joined(separator: "\n")
             let logPath = NSTemporaryDirectory() + "canopy-selftest.log"

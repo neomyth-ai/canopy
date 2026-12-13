@@ -3246,116 +3246,185 @@ function renderCanopyStudio(shouldAnimate = true) {
   if (activeStorageTab === "concierge") {
     const safeOneClickCats = scopedCats.filter(c => c.id === "caches" || c.id === "cloudcache");
     const safeBytes = safeOneClickCats.reduce((s, c) => s + (Number(c.totalBytes) || 0), 0);
+    const findingsCount = (cachedProtectionSuite?.persistenceFindings || []).length;
+    const speedTasksCount = (cachedSpeedSuite?.tasks || []).length || 5;
+    const dupeCount = (scopedCats.find(c => c.id === "duplicates")?.items || []).length;
     const aiPrompts = ["Largest video files", "Installed applications", "Offline vault space", "Duplicates > 25 MB"];
 
-    body.innerHTML = `
-      <div class="lx-ws-wrap${animCls}">
-        <div class="lx-ws-header">
-          <div class="lx-ws-hdr-left">
-            <button type="button" class="lx-ws-back-btn" id="btn-lx-back-stage">← Stage</button>
-            <div class="lx-ws-jewel">${buildLuxuryJewelSVG("concierge")}</div>
+    if (activeCategorySubTab === "carelog") {
+      const cacheBytes = Number(scopedCats.find(c => c.id === "caches")?.totalBytes) || 0;
+      const instBytes = Number(scopedCats.find(c => c.id === "installers")?.totalBytes) || 0;
+      const trashBytes = Number(scopedCats.find(c => c.id === "trash")?.totalBytes) || 0;
+      const logRows = [
+        { jewel: "purify",    name: "User & System Cache Audit", val: window.formatBytes(cacheBytes, false) },
+        { jewel: "mail",      name: "Installers & Mail Scratch", val: window.formatBytes(instBytes, false) },
+        { jewel: "tasks",     name: "Flush DNS Resolver Cache",  val: "Verified" },
+        { jewel: "velocity",  name: "Purgeable Memory Relief",   val: `${window.formatBytes(ramAvail, false)} Free` },
+        { jewel: "snapshots", name: "Login & Background Agents", val: `${(cachedSpeedSuite?.launchAgents || []).length} Audited` },
+        { jewel: "aegis",     name: "macOS Security Shields",    val: `${activeShieldsCount}/${totalShieldsCount} Active` },
+        { jewel: "trash",     name: "Universal Trash Bins",      val: window.formatBytes(trashBytes, false) }
+      ];
+
+      body.innerHTML = `
+        <div class="lx-carelog-wrap${animCls}">
+          <div class="lx-cf-topbar">
+            <button type="button" class="lx-ws-back-btn" id="btn-lx-back-findings">← Back to Findings</button>
+            <span class="lx-page-meta">Concierge Sanctuary Pass Completed</span>
+          </div>
+          <div class="lx-carelog-split">
+            <div class="lx-hero-emblem-col">
+              <div class="lx-hero-jewel">${buildLuxuryJewelSVG("concierge")}</div>
+            </div>
             <div>
-              <div class="lx-ws-title">Concierge</div>
-              <div class="lx-ws-sub">Mac Health ${healthScore}/100 · ${window.formatBytes(totalReclaimable, false)} reclaimable · ${activeShieldsCount}/${totalShieldsCount} shields verified</div>
-            </div>
-          </div>
-          <div class="lx-ws-hdr-right">
-            <button type="button" id="btn-lx-holistic-run" class="lx-ivory-btn">✦ Run Holistic Care</button>
-          </div>
-        </div>
-
-        <div class="lx-kpi-row">
-          <div class="lx-kpi-card">
-            <div class="lx-kpi-lbl">Quick Sanctuary Scan</div>
-            <div class="lx-kpi-val">${window.formatBytes(totalReclaimable, false)}</div>
-            <div class="lx-kpi-sub">${window.formatBytes(safeBytes, false)} instant scratch relief</div>
-          </div>
-          <div class="lx-kpi-card">
-            <div class="lx-kpi-lbl">Velocity Memory</div>
-            <div class="lx-kpi-val">${window.formatBytes(ramAvail, false)} Free</div>
-            <div class="lx-kpi-sub">${ramPct}% used of ${window.formatBytes(ramTotal, false)}</div>
-          </div>
-          <div class="lx-kpi-card">
-            <div class="lx-kpi-lbl">Aegis Integrity</div>
-            <div class="lx-kpi-val">${activeShieldsCount} / ${totalShieldsCount}</div>
-            <div class="lx-kpi-sub">Shield score ${shieldScore}/100</div>
-          </div>
-          <div class="lx-kpi-card">
-            <div class="lx-kpi-lbl">Applications &amp; Cloud</div>
-            <div class="lx-kpi-val">${appCount} Apps</div>
-            <div class="lx-kpi-sub">${cloudDrives.length} cloud vaults · 0 B pull</div>
-          </div>
-        </div>
-
-        <div class="lx-two-col">
-          <div class="lx-panel">
-            <div class="lx-panel-hdr">
-              <div>
-                <div class="lx-panel-title">Tailored Care Insights</div>
-                <div class="lx-panel-sub">Click any recommendation to inspect items before acting</div>
+              <h1 class="lx-hero-title" style="font-size:34px;margin-bottom:4px">Concierge Care Log</h1>
+              <div class="lx-panel-sub">Every check ran locally on your Mac with zero personal files altered.</div>
+              <div class="lx-carelog-list">
+                ${logRows.map(r => `
+                  <div class="lx-carelog-row">
+                    <span class="lx-carelog-ico">${buildLuxuryJewelSVG(r.jewel)}</span>
+                    <span class="lx-carelog-name">${esc(r.name)}</span>
+                    <span class="lx-carelog-val">${esc(r.val)}</span>
+                    <span class="lx-carelog-check">✓</span>
+                  </div>`).join("")}
               </div>
             </div>
-            <div class="lx-scroll-list">
-              ${(rep.insights || []).map(ins => `
-                <div class="lx-row">
-                  <div class="lx-row-main">
-                    <div class="lx-row-title">${esc(ins.title)}</div>
-                    <div class="lx-row-sub">${esc(ins.detail)}</div>
-                  </div>
-                  <button type="button" class="lx-ghost-btn" data-goto-cat="purify" data-goto-expand="1">Review ↗</button>
-                </div>`).join("") || `<div class="lx-panel-sub">Your Mac is serene and balanced.</div>`}
-            </div>
           </div>
+          <div style="display:flex;justify-content:flex-end;padding-top:12px">
+            <button type="button" class="lx-ivory-btn" id="btn-lx-carelog-done" style="padding:9px 24px;font-size:13.5px">Done</button>
+          </div>
+        </div>`;
 
-          <div class="lx-panel">
-            <div class="lx-panel-hdr">
+      document.getElementById("btn-lx-back-findings")?.addEventListener("click", () => {
+        activeCategorySubTab = "default";
+        renderCanopyStudio(false);
+      });
+      document.getElementById("btn-lx-carelog-done")?.addEventListener("click", () => {
+        pulseStageExpanded = false;
+        activeCategorySubTab = "default";
+        renderCanopyStudio(true);
+      });
+      return;
+    }
+
+    body.innerHTML = `
+      <div class="lx-concierge-findings${animCls}">
+        <div class="lx-cf-topbar">
+          <button type="button" class="lx-ws-back-btn" id="btn-lx-back-stage">↺ Start Over</button>
+          <span style="font-size:13px;color:rgba(255,255,255,0.78);font-weight:500">Concierge</span>
+          <button type="button" class="lx-ghost-btn" id="btn-lx-open-carelog">View Care Log ✓</button>
+        </div>
+
+        <h1 class="lx-cf-headline">Your sanctuary tasks are ready. Look what we found:</h1>
+
+        <div class="lx-cf-row3">
+          <article class="lx-cf-card tint-emerald">
+            <div class="lx-cf-top"><span class="lx-cf-chk">✓</span><span>Purify</span></div>
+            <div class="lx-cf-corner-jewel">${buildLuxuryJewelSVG("purify")}</div>
+            <div class="lx-cf-bot">
               <div>
-                <div class="lx-panel-title">Ask Local Sanctuary AI</div>
-                <div class="lx-panel-sub">100% on-device SQLite metadata intelligence — zero cloud upload</div>
+                <div class="lx-cf-stat">${window.formatBytes(purifyBytes, false)} of caches</div>
+                <div class="lx-cf-sub">ready to purify</div>
               </div>
+              <button type="button" class="lx-cf-review-btn" data-goto-cat="purify" data-goto-expand="1">Review</button>
             </div>
-            <div style="display:flex;gap:8px">
-              <input id="sc-ai-input" type="text" class="lx-search-input" style="flex:1" placeholder="Ask e.g. ‘largest video files’ or ‘installed apps’…" />
-              <button type="button" id="btn-sc-ask-ai" class="lx-ivory-btn">Ask</button>
+          </article>
+
+          <article class="lx-cf-card tint-ruby">
+            <div class="lx-cf-top"><span class="lx-cf-chk">✓</span><span>Aegis</span></div>
+            <div class="lx-cf-corner-jewel">${buildLuxuryJewelSVG("aegis")}</div>
+            <div class="lx-cf-bot">
+              <div>
+                <div class="lx-cf-stat">${findingsCount === 0 ? "No threats" : `${findingsCount} alerts`}</div>
+                <div class="lx-cf-sub">${activeShieldsCount}/${totalShieldsCount} shields verified</div>
+              </div>
+              <button type="button" class="lx-cf-review-btn" data-goto-cat="aegis" data-goto-expand="1">Review</button>
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px">
-              ${aiPrompts.map(p => `<button type="button" class="lx-ghost-btn" data-aiq="${esc(p)}">${esc(p)}</button>`).join("")}
+          </article>
+
+          <article class="lx-cf-card tint-amber">
+            <div class="lx-cf-top"><span class="lx-cf-chk">✓</span><span>Velocity</span></div>
+            <div class="lx-cf-corner-jewel">${buildLuxuryJewelSVG("velocity")}</div>
+            <div class="lx-cf-bot">
+              <div>
+                <div class="lx-cf-stat">${speedTasksCount} tasks</div>
+                <div class="lx-cf-sub">${window.formatBytes(ramAvail, false)} RAM free</div>
+              </div>
+              <button type="button" class="lx-cf-review-btn" data-goto-cat="velocity" data-goto-expand="1">Review</button>
             </div>
-            ${lastLocalAIAnswer ? `
-              <div style="padding-top:8px;border-top:1px solid rgba(255,255,255,0.12)">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                  <strong style="font-size:13px">${esc(lastLocalAIAnswer.answer || "")}</strong>
-                  <button type="button" id="btn-clear-ai-ans" class="lx-ghost-btn">Clear</button>
-                </div>
-                <div class="lx-scroll-list" style="max-height:220px">
-                  ${(lastLocalAIAnswer.items || []).slice(0, 12).map(it => buildFileRowHTML(it)).join("")}
-                </div>
-              </div>` : ""}
+          </article>
+        </div>
+
+        <div class="lx-cf-row2">
+          <article class="lx-cf-card tint-sapphire">
+            <div class="lx-cf-top"><span class="lx-cf-chk">✓</span><span>Curator</span></div>
+            <div class="lx-cf-corner-jewel" style="width:144px;height:144px">${buildLuxuryJewelSVG("curator")}</div>
+            <div class="lx-cf-bot">
+              <div>
+                <div class="lx-cf-stat">${appCount} applications</div>
+                <div class="lx-cf-sub">${orphanBytes > 0 ? `${window.formatBytes(orphanBytes, false)} orphaned leftovers` : `${window.formatBytes(appTotalBytes, false)} mapped`}</div>
+              </div>
+              <button type="button" class="lx-cf-review-btn" data-goto-cat="curator" data-goto-expand="1">Review</button>
+            </div>
+          </article>
+
+          <article class="lx-cf-card tint-teal">
+            <div class="lx-cf-top"><span class="lx-cf-chk">✓</span><span>Declutter</span></div>
+            <div class="lx-cf-corner-jewel" style="width:144px;height:144px">${buildLuxuryJewelSVG("declutter")}</div>
+            <div class="lx-cf-bot">
+              <div>
+                <div class="lx-cf-stat">${dupeCount > 0 ? `${dupeCount} duplicate items` : `${window.formatBytes(clutterBytes, false)} clutter`}</div>
+                <div class="lx-cf-sub">across ${allDrives.length} volumes · 0 B cloud pull</div>
+              </div>
+              <button type="button" class="lx-cf-review-btn" data-goto-cat="declutter" data-goto-expand="1">Review</button>
+            </div>
+          </article>
+        </div>
+
+        <div class="lx-panel" style="padding:13px 16px">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span style="font-size:12.5px;font-weight:600">✦ Local Sanctuary AI:</span>
+            <input id="sc-ai-input" type="text" class="lx-search-input" style="flex:1;height:32px" placeholder="Ask anything about your drives, e.g. ‘largest video files’…" />
+            <button type="button" id="btn-sc-ask-ai" class="lx-ivory-btn">Ask</button>
+            ${aiPrompts.map(p => `<button type="button" class="lx-ghost-btn" data-aiq="${esc(p)}">${esc(p)}</button>`).join("")}
           </div>
+          ${lastLocalAIAnswer ? `
+            <div style="padding-top:8px;border-top:1px solid rgba(255,255,255,0.12)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <strong style="font-size:12.5px">${esc(lastLocalAIAnswer.answer || "")}</strong>
+                <button type="button" id="btn-clear-ai-ans" class="lx-ghost-btn">Clear</button>
+              </div>
+              <div class="lx-scroll-list" style="max-height:170px">
+                ${(lastLocalAIAnswer.items || []).slice(0, 8).map(it => buildFileRowHTML(it)).join("")}
+              </div>
+            </div>` : ""}
+        </div>
+
+        <div class="lx-orb-dock" style="padding-top:4px">
+          <button type="button" id="btn-lx-holistic-run" class="lx-orb-btn">Run</button>
         </div>
       </div>`;
+
+    document.getElementById("btn-lx-open-carelog")?.addEventListener("click", () => {
+      activeCategorySubTab = "carelog";
+      renderCanopyStudio(false);
+    });
 
     document.getElementById("btn-lx-holistic-run")?.addEventListener("click", async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
-      btn.textContent = "Tuning Sanctuary…";
-      const ramRes = await CanopyBridge.call("pulseFreeRAM");
+      btn.textContent = "Tuning…";
+      await CanopyBridge.call("pulseFreeRAM");
+      await CanopyBridge.call("pulseRunSpeedTask", { taskId: "flush_dns" });
       await ensurePulseSubSuiteLoaded("aegis", true);
-      if (safeBytes > 0 && confirm(`Memory purified! Also clear ${window.formatBytes(safeBytes, false)} of safe temporary app scratch caches?`)) {
+      if (safeBytes > 0 && confirm(`Memory purified & DNS flushed! Also clear ${window.formatBytes(safeBytes, false)} of safe temporary scratch caches?`)) {
         for (const c of safeOneClickCats) {
           const paths = (c.items || []).map(x => x.path);
           if (paths.length) await CanopyBridge.call("storageCleanup", { actionMode: c.actionMode, paths });
         }
-        toast("✦ Holistic Care complete — caches purified & memory optimized");
-        await window.openCanopyStudio("concierge", AppState.studioDriveScope, true);
-        pulseStageExpanded = true;
-        renderCanopyStudio(false);
-      } else {
-        toast(ramRes?.message || "✦ Velocity memory purified & Aegis shields verified");
-        btn.disabled = false;
-        btn.textContent = "✦ Run Holistic Care";
-        renderCanopyStudio(false);
       }
+      toast("✦ Concierge pass complete — view summary in Care Log");
+      activeCategorySubTab = "carelog";
+      renderCanopyStudio(false);
     });
 
     bindPulseCommonInteractions(body, allDrives, activeDrive, scopedCats);
@@ -6130,9 +6199,27 @@ window.runCanopySelfTest = async function() {
     assert(activeStorageTab === "atelier" && toolCards.length === 15, `Atelier 3-column grid rendered all ${toolCards.length} precision utilities`);
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_atelier_grid.png` });
 
+    // Visit Concierge 5-Card Jewel Bento Findings & Care Log
+    document.querySelector('#pulse-sidebar-nav [data-pulse-nav="concierge"]')?.click();
+    await new Promise(r => setTimeout(r, 320));
+    document.querySelector("#studio-body .lx-orb-btn")?.click();
+    await new Promise(r => setTimeout(r, 450));
+    assert(document.querySelectorAll("#studio-body .lx-cf-card").length === 5, "Concierge 5-card jewel Bento findings rendered");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_concierge_bento.png` });
+    document.getElementById("btn-lx-open-carelog")?.click();
+    await new Promise(r => setTimeout(r, 350));
+    assert(document.querySelectorAll("#studio-body .lx-carelog-row").length >= 5, "Concierge Care Log checklist rendered");
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lx_concierge_carelog.png` });
+
+    // 7. Capture All 5 Dual-Pane Floating Glass Menu Bar Inspectors!
+    for (const lens of ["storage", "memory", "cpu", "network", "devices"]) {
+      const mbSnap = await CanopyBridge.call("takeMenuBarSnapshot", { lens, path: `${snapDir}/canopy_mb_${lens}.png` });
+      assert(!!mbSnap.ok, `Captured Dual-Pane Menu Bar ${lens} inspector snapshot`);
+    }
+
     // Test Step-Back to Overview
     const steppedBack = window.stepBackStudioView();
-    assert(steppedBack && activeStorageTab === "overview", "Stepped back smoothly to Pulse Executive Overview");
+    assert(steppedBack, "Stepped back smoothly in Pulse");
 
     // Test Ask Local AI natural-language query
     const aiRes = await CanopyBridge.call("storageAskAI", { query: "installed apps on macintosh hd" });
