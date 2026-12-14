@@ -46,16 +46,6 @@
           <button id="btn-new-workspace" class="sb-action-btn">+ New Canvas</button>
         </section>
 
-        <!-- Pinned Lenses (formerly Folder Views) -->
-        <section class="sb-section" data-section="views">
-          <div class="sb-header">
-            <span>Pinned Lenses</span>
-            <span class="sb-chev">▾</span>
-          </div>
-          <div class="sb-body" id="sb-folder-views"></div>
-          <button id="btn-save-folder-view" class="sb-action-btn">+ Pin Folder Lens</button>
-        </section>
-
         <!-- Quick Access -->
         <section class="sb-section" data-section="favorites">
           <div class="sb-header">
@@ -526,45 +516,7 @@
       </div>
     </div>
 
-    <!-- 3. PINNED FOLDER LENS MODAL -->
-    <div id="folder-view-modal" class="modal-card sm-modal hidden">
-      <div class="modal-header">
-        <h3>Pin Folder Lens</h3>
-        <button class="icon-btn subtle modal-close">×</button>
-      </div>
-      <div class="modal-body">
-        <div class="form-field">
-          <label>Target Folder</label>
-          <div class="compare-picker-row">
-            <select id="fv-folder-select" class="full-select"></select>
-            <button id="btn-fv-browse" class="secondary-btn sm">Browse…</button>
-          </div>
-        </div>
-        <div class="form-field">
-          <label>Lens Label & Icon</label>
-          <div class="ws-name-row">
-            <input id="fv-emoji-input" type="text" class="emoji-box-input" maxlength="4" value="📌" />
-            <input id="fv-name-input" type="text" class="text-input" placeholder="e.g. Today's Renders, Client Assets" />
-          </div>
-        </div>
-        <div class="form-field">
-          <label>Lens Sort & Categorization Preset</label>
-          <select id="fv-preset-select" class="full-select">
-            <option value="name:asc:none">Standard — Sorted by Name</option>
-            <option value="mtime:desc:mtime">Recent Work — Grouped by Date Modified</option>
-            <option value="ctime:desc:ctime">Fresh Intake — Grouped by Date Created</option>
-            <option value="name:asc:kind">Asset Breakdown — Grouped by File Kind</option>
-            <option value="size:desc:size">Storage Audit — Largest First, Grouped by Size</option>
-          </select>
-        </div>
-        <div class="modal-footer-btns">
-          <button class="secondary-btn modal-close">Cancel</button>
-          <button id="btn-fv-save" class="primary-btn">Pin Lens</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 4. GENERIC STUDIO MODAL (THEME STUDIO, BATCH RENAME) -->
+    <!-- 3. GENERIC STUDIO MODAL (THEME STUDIO, PLAYBOOK, BATCH RENAME) -->
     <div id="info-modal" class="modal-card hidden">
       <div class="modal-header">
         <h3 id="info-modal-title">Canopy Studio</h3>

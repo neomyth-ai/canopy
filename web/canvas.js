@@ -146,7 +146,6 @@ window.AppState = {
   customFavorites: [],    // User-pinned Finder Favorites!
   workspaces: [],
   activeWorkspaceId: null,
-  folderViews: [],
   shelf: [],
   history: [],
   showHidden: false,
@@ -568,7 +567,6 @@ window.scheduleSaveState = function() {
       scratchZoom: AppState.zoom,
       wireStyle: AppState.wireStyle || "metro",
       canvasSurface: AppState.canvasSurface || "crosshairs",
-      folderViews: AppState.folderViews,
       customFavorites: AppState.customFavorites,
       shelf: AppState.shelf,
       showHidden: AppState.showHidden,
@@ -1068,50 +1066,7 @@ window.renderSidebar = function() {
     wsBox.appendChild(row);
   });
 
-  // 2. Folder Views
-  const fvBox = document.getElementById("sb-folder-views");
-  fvBox.innerHTML = "";
-  AppState.folderViews.forEach(fv => {
-    const activeC = openByPath.get(fv.path);
-    const row = document.createElement("div");
-    row.className = "sb-item" + (activeC ? " on-canvas" : "");
-    if (activeC) {
-      const col = resolveCardColor(activeC, byId);
-      row.style.setProperty("--sb-accent", col);
-      row.style.setProperty("--sb-tint", hexToRgba(col, 0.16));
-    }
-    const iconHTML = fv.icon
-      ? `<span class="sb-emoji">${escapeHTML(fv.icon)}</span>`
-      : `<span class="sb-icon" style="color:${fv.color || "#38bdf8"}">${CanopyIcons.folderFill}</span>`;
-    row.innerHTML = `
-      ${iconHTML}
-      <span class="sb-label" title="${escapeHTML(fv.path)}">${escapeHTML(fv.name)}</span>
-      <button class="sb-mini-btn fv-del" title="Remove Saved Folder View">×</button>
-    `;
-    row.addEventListener("click", async (e) => {
-      if (e.target.closest(".fv-del")) {
-        e.stopPropagation();
-        AppState.folderViews = AppState.folderViews.filter(x => x.id !== fv.id);
-        renderSidebar();
-        scheduleSaveState();
-        return;
-      }
-      triggerSidebarClickBounce(row);
-      const card = await window.openOrFocusRootCard(fv.path, fv.name, fv.color);
-      if (card && fv.preset) {
-        const [sb, dir, gb] = fv.preset.split(":");
-        card.sortBy = sb || "name";
-        card.sortAsc = dir !== "desc";
-        card.groupBy = gb || "none";
-        card.entries = sortEntries(card.entries || [], card.sortBy, card.sortAsc);
-        renderCardDOM(card);
-        scheduleSaveState();
-      }
-    });
-    fvBox.appendChild(row);
-  });
-
-  // 3. Favorites (Built-in + User-Pinned Custom Finder Favorites!) & 4. Locations
+  // 2. Quick Access Favorites (Built-in + User-Pinned Custom Finder Favorites!) & 3. Locations
   const buildLocationRows = (items, containerId, allowUnpinCustom = false) => {
     const box = document.getElementById(containerId);
     box.innerHTML = "";
@@ -2752,14 +2707,6 @@ window.bootstrapCanopy = async function() {
       AppState.panY = snapPx(saved.scratchPanY ?? 28);
       AppState.zoom = saved.scratchZoom || 1.0;
     }
-
-    const seenFV = new Set();
-    AppState.folderViews = (saved.folderViews || []).filter(fv => {
-      const key = `${fv.path}::${fv.preset || ""}`;
-      if (seenFV.has(key)) return false;
-      seenFV.add(key);
-      return true;
-    });
 
     AppState.customFavorites = saved.customFavorites || [];
     AppState.shelf = saved.shelf || [];

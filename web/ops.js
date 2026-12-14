@@ -1456,7 +1456,6 @@ window.showCardContextMenu = async function(x, y, card) {
     <div class="ctx-item" data-act="enclosing"><span>Open Enclosing Parent Folder</span><span class="ctx-kbd">⌘↑</span></div>
     <div class="ctx-item" data-act="lockcanvas"><span>${AppState.canvasLocked ? "Unlock Canvas Movement" : "Lock Canvas Movement"}</span><span class="ctx-kbd">⌘L</span></div>
     <div class="ctx-item" data-act="groupopt"><span>Sort & Categorize (Group By)…</span></div>
-    <div class="ctx-item" data-act="pinview"><span>Save as Pinned Lens…</span></div>
     <div class="ctx-item" data-act="pinfav"><span>Add Folder to Quick Access</span></div>
     <div class="ctx-item" data-act="compare"><span>Compare with Another Folder…</span><span class="ctx-kbd">⇧⌘K</span></div>
     <div class="ctx-sep"></div>
@@ -1500,7 +1499,6 @@ window.showCardContextMenu = async function(x, y, card) {
         else if (act === "enclosing") await window.navigateEnclosingFolder();
         else if (act === "lockcanvas") window.toggleCanvasLock();
         else if (act === "groupopt") window.showCardViewOptionsMenu(x, y, card);
-        else if (act === "pinview") openFolderViewModal(card.path, card.name);
         else if (act === "pinfav") pinToCustomFavorites(card.path);
         else if (act === "compare") openCompareModal(card.path);
         else if (act === "info") {
@@ -1561,7 +1559,7 @@ window.showWorkspaceContextMenu = function(x, y, ws) {
 
 /* ==================== WORKSPACE CREATOR / EDITOR MODAL (ITEM #7) ==================== */
 function hideAllModalCards() {
-  ["compare-modal", "workspace-modal", "folder-view-modal", "info-modal"].forEach(id => {
+  ["compare-modal", "workspace-modal", "info-modal"].forEach(id => {
     document.getElementById(id)?.classList.add("hidden");
   });
 }
@@ -1597,42 +1595,6 @@ window.openWorkspaceModal = function(existingWs = null) {
   renderChoices();
   emojiInput.oninput = renderChoices;
   setTimeout(() => nameInput.focus(), 40);
-};
-
-/* ==================== FIXED FOLDER VIEW PIN MODAL (ITEM #10) ==================== */
-let customBrowsedFolderViewPath = null;
-window.openFolderViewModal = function(prefPath, prefName) {
-  hideAllModalCards();
-  document.getElementById("modal-backdrop").classList.remove("hidden");
-  document.getElementById("folder-view-modal").classList.remove("hidden");
-  customBrowsedFolderViewPath = null;
-
-  const sel = document.getElementById("fv-folder-select");
-  const nameInp = document.getElementById("fv-name-input");
-  const realCards = AppState.cards.filter(c => !c.isVirtual);
-  const seen = new Set();
-  const options = [];
-  realCards.forEach(c => {
-    if (!seen.has(c.path)) {
-      seen.add(c.path);
-      options.push({ path: c.path, name: c.name });
-    }
-  });
-  if (options.length === 0 && AppState.sidebar.homePath) {
-    options.push({ path: AppState.sidebar.homePath, name: AppState.sidebar.homePath.split("/").pop() || "Home" });
-  }
-
-  sel.innerHTML = options.map(o => `<option value="${esc(o.path)}">${esc(o.name)} (${esc(o.path)})</option>`).join("");
-  if (prefPath && seen.has(prefPath)) sel.value = prefPath;
-  else if (getActiveCard() && seen.has(getActiveCard().path)) sel.value = getActiveCard().path;
-
-  const syncLabel = () => {
-    const chosen = sel.value || "";
-    nameInp.value = prefName || chosen.split("/").pop() || "Pinned Folder";
-    prefName = null;
-  };
-  sel.onchange = syncLabel;
-  syncLabel();
 };
 
 /* ==================== FIXED COMPARE FOLDERS MODAL (ITEM #11) ==================== */
@@ -6367,43 +6329,6 @@ document.addEventListener("DOMContentLoaded", () => {
     await window.switchWorkspace(ws.id);
   });
 
-  // Fixed Folder Views Modal Save
-  document.getElementById("btn-save-folder-view").addEventListener("click", () => openFolderViewModal(null, null));
-  document.getElementById("btn-fv-browse").addEventListener("click", async () => {
-    const res = await CanopyBridge.call("chooseFolder", { multiple: false, prompt: "Select Folder" });
-    const picked = (res.paths || [])[0];
-    if (picked) {
-      const sel = document.getElementById("fv-folder-select");
-      const opt = document.createElement("option");
-      opt.value = picked;
-      opt.textContent = `${picked.split("/").pop()} (${picked})`;
-      sel.appendChild(opt);
-      sel.value = picked;
-      document.getElementById("fv-name-input").value = picked.split("/").pop() || "Folder View";
-    }
-  });
-  document.getElementById("btn-fv-save").addEventListener("click", () => {
-    const path = document.getElementById("fv-folder-select").value;
-    if (!path) { closeModals(); return; }
-    const icon = document.getElementById("fv-emoji-input").value.trim() || "📌";
-    const name = document.getElementById("fv-name-input").value.trim() || path.split("/").pop() || "View";
-    const preset = document.getElementById("fv-preset-select").value;
-
-    // Prevent duplicates: update existing view if same path + preset
-    const dup = AppState.folderViews.find(v => v.path === path && (v.preset || "") === preset);
-    if (dup) {
-      dup.name = name;
-      dup.icon = icon;
-      toast(`Updated Folder View '${name}'`);
-    } else {
-      AppState.folderViews.push({ id: window.uid("fv"), name, icon, path, preset, color: "#2dd4bf" });
-      toast(`Pinned '${name}' to Folder Views`);
-    }
-    closeModals();
-    window.renderSidebar();
-    window.scheduleSaveState();
-  });
-
   // View, Columns & Group By buttons
   document.getElementById("btn-view-list").addEventListener("click", () => {
     AppState.viewMode = "list";
@@ -7802,10 +7727,6 @@ window.runCanopyShowcaseCapture = async function(outDir) {
   };
 
   AppState.customFavorites = [];
-  AppState.folderViews = [
-    { id: "fv1", name: "Today's Color Renders", icon: "🔥", path: "/Volumes/Samsung_T9/Horizon_Film/02_VFX_Plates", preset: "mtime:desc:mtime" },
-    { id: "fv2", name: "Client Master Exports", icon: "📦", path: "/Volumes/Samsung_T9/Horizon_Film/04_Deliverables", preset: "size:desc:kind" }
-  ];
 
   const nowTs = Math.floor(Date.now() / 1000);
   const demoCards = [
