@@ -462,8 +462,8 @@ body.has-wallpaper #canvas-viewport {
 
 /* ==================== LEFT SIDEBAR ==================== */
 #sidebar {
-  width: 242px;
-  min-width: 242px;
+  width: 262px;
+  min-width: 262px;
   height: 100%;
   background: var(--bg-sidebar);
   backdrop-filter: blur(18px) saturate(165%);
@@ -481,7 +481,7 @@ html[data-theme="neobrutalism"] #sidebar {
   border-right: 2.5px solid var(--border-strong);
 }
 
-#sidebar.collapsed { margin-left: -242px; }
+#sidebar.collapsed { margin-left: -262px; }
 
 .sidebar-traffic-spacer {
   height: 46px;
@@ -491,7 +491,7 @@ html[data-theme="neobrutalism"] #sidebar {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 0 10px 0 74px;
+  padding: 0 10px 0 76px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -499,10 +499,32 @@ html[data-theme="neobrutalism"] .sidebar-traffic-spacer {
   border-bottom: 2.5px solid var(--border-strong);
 }
 
-.brand-lockup { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 7.5px;
+  min-width: 0;
+  flex: 1;
+  overflow: visible;
+}
 #btn-collapse-sidebar { flex-shrink: 0; }
-.brand-logo { width: 20px; height: 20px; display: inline-flex; flex-shrink: 0; }
-.brand-title { font-size: 13.5px; font-weight: 760; letter-spacing: -0.015em; color: var(--text-primary); }
+.brand-logo {
+  width: 26px;
+  height: 21px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transform: translateY(-0.5px);
+}
+.brand-title {
+  font-size: 15.2px;
+  font-weight: 780;
+  letter-spacing: -0.022em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
 
 /* NeoMyth Brand Logo Dark/Light Auto-Switching */
 .nm-logo-light { display: none; }
@@ -4569,8 +4591,21 @@ html[data-theme="neobrutalism"][data-mode="light"] .cp-tool-ico {
 }
 @media (max-width: 1020px) {
   #sidebar {
-    width: 214px;
-    min-width: 214px;
+    width: 224px;
+    min-width: 224px;
+  }
+  #sidebar.collapsed {
+    margin-left: -224px;
+  }
+  .sidebar-traffic-spacer {
+    padding: 0 9px 0 78px;
+  }
+  .brand-logo {
+    width: 24px;
+    height: 20px;
+  }
+  .brand-title {
+    font-size: 14.5px;
   }
   .brand-test-badge,
   body.in-canopy-studio #studio-topbar-nav,
