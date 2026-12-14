@@ -76,8 +76,8 @@ struct FileEntryInfo {
 }
 
 enum FSInspector {
-    static let resourceKeys: Set<URLResourceKey> = [
-        .nameKey,
+    /// Minimal 9-key APFS `getattrlistbulk` vnode set for local folders — avoids LaunchServices UTType, DiskArbitration volume queries, and `fileproviderd` IPC on every file!
+    static let localResourceKeys: Set<URLResourceKey> = [
         .isDirectoryKey,
         .isPackageKey,
         .isSymbolicLinkKey,
@@ -86,22 +86,21 @@ enum FSInspector {
         .totalFileAllocatedSizeKey,
         .contentModificationDateKey,
         .creationDateKey,
-        .contentAccessDateKey,
-        .contentTypeKey,
-        .tagNamesKey,
+        .tagNamesKey
+    ]
+
+    /// Extended key set used ONLY for cloud-mounted directories (`~/Library/CloudStorage` & `iCloud Drive`).
+    static let cloudResourceKeys: Set<URLResourceKey> = localResourceKeys.union([
         .isUbiquitousItemKey,
         .ubiquitousItemIsUploadedKey,
         .ubiquitousItemIsUploadingKey,
         .ubiquitousItemIsDownloadingKey,
-        .ubiquitousItemDownloadingStatusKey,
-        .volumeUUIDStringKey,
-        .volumeNameKey,
-        .volumeIsRemovableKey,
-        .volumeIsEjectableKey,
-        .volumeIsInternalKey,
-        .volumeTotalCapacityKey,
-        .volumeAvailableCapacityKey
-    ]
+        .ubiquitousItemDownloadingStatusKey
+    ])
+
+    static func directoryResourceKeys(forPath path: String) -> [URLResourceKey] {
+        return Array(isCloudPath(path) ? cloudResourceKeys : localResourceKeys)
+    }
 
     static let crawlResourceKeys: Set<URLResourceKey> = [
         .isDirectoryKey,
@@ -235,10 +234,12 @@ enum FSInspector {
         return true
     }
 
-    /// Inspects metadata ONLY (zero file stream opens, zero cloud hydration).
+    /// Inspects metadata ONLY (zero file stream opens, zero cloud hydration, zero per-file LaunchServices UTType lookup).
     static func inspect(_ url: URL, cachedSize: Int64 = -1, cachedChildren: Int = -1) -> FileEntryInfo? {
-        guard let rv = try? url.resourceValues(forKeys: resourceKeys) else { return nil }
         let path = url.path
+        let cloudPath = isCloudPath(path)
+        let keys = cloudPath ? cloudResourceKeys : localResourceKeys
+        guard let rv = try? url.resourceValues(forKeys: keys) else { return nil }
         let name = url.lastPathComponent.isEmpty ? path : url.lastPathComponent
         let isPackage = rv.isPackage ?? false
         let isSymlink = (rv.isSymbolicLink ?? false) || (rv.isAliasFile ?? false)
@@ -249,17 +250,16 @@ enum FSInspector {
         let alloc = Int64(rv.totalFileAllocatedSize ?? 0)
         let mtime = rv.contentModificationDate?.timeIntervalSince1970 ?? 0
         let ctime = rv.creationDate?.timeIntervalSince1970 ?? mtime
-        let atime = rv.contentAccessDate?.timeIntervalSince1970 ?? mtime
         let kind = classifyKind(isDir: isDir, isPackage: isPackage, ext: ext)
-        let kindLabel = rv.contentType?.localizedDescription ?? (isDir ? "Folder" : (ext.isEmpty ? "Document" : "\(ext.uppercased()) File"))
+        let kindLabel = isDir ? "Folder" : (isPackage ? (ext == "app" ? "Application" : "Package") : (ext.isEmpty ? "Document" : "\(ext.uppercased()) File"))
 
         let rawTags = rv.tagNames ?? []
-        let cleanTags = rawTags.map { t -> String in
+        let cleanTags = rawTags.isEmpty ? [] : rawTags.map { t -> String in
             return t.components(separatedBy: "\n").first ?? t
         }
 
         var cloudState = "local"
-        if isCloudPath(path) || (rv.isUbiquitousItem ?? false) {
+        if cloudPath || (rv.isUbiquitousItem ?? false) {
             if rv.ubiquitousItemIsDownloading == true {
                 cloudState = "cloud_downloading"
             } else if rv.ubiquitousItemIsUploading == true || ((rv.isUbiquitousItem ?? false) && rv.ubiquitousItemIsUploaded == false && !isDir) {
@@ -284,7 +284,7 @@ enum FSInspector {
             allocatedSize: alloc,
             mtime: mtime,
             ctime: ctime,
-            atime: atime,
+            atime: mtime,
             ext: ext,
             kind: kind,
             kindLabel: kindLabel,
@@ -354,8 +354,10 @@ enum FSInspector {
         )
     }
 
+    private static let volUUIDLock = NSLock()
+    private static var volUUIDCache: [String: (ts: CFAbsoluteTime, uuid: String)] = [:]
+
     static func volumeUUID(for path: String) -> String {
-        let u = URL(fileURLWithPath: path)
         if path.contains("/Library/CloudStorage/") {
             let parts = path.components(separatedBy: "/Library/CloudStorage/")
             if parts.count > 1 {
@@ -366,10 +368,32 @@ enum FSInspector {
         if path.contains("/Library/Mobile Documents/") {
             return "cloud:icloud"
         }
-        if let uuid = (try? u.resourceValues(forKeys: [.volumeUUIDStringKey]))?.volumeUUIDString, !uuid.isEmpty {
-            return uuid
+        let comps = (path as NSString).pathComponents
+        let mountKey: String
+        if path.hasPrefix("/Volumes/"), comps.count >= 3 {
+            mountKey = "/Volumes/" + comps[2]
+        } else {
+            mountKey = "/"
         }
-        return "vol:\(u.pathComponents.prefix(3).joined(separator: "/"))"
+        let now = CFAbsoluteTimeGetCurrent()
+        volUUIDLock.lock()
+        if let hit = volUUIDCache[mountKey], (now - hit.ts) < 30.0 {
+            volUUIDLock.unlock()
+            return hit.uuid
+        }
+        volUUIDLock.unlock()
+
+        let u = URL(fileURLWithPath: path)
+        let resolved: String
+        if let uuid = (try? u.resourceValues(forKeys: [.volumeUUIDStringKey]))?.volumeUUIDString, !uuid.isEmpty {
+            resolved = uuid
+        } else {
+            resolved = "vol:\(u.pathComponents.prefix(3).joined(separator: "/"))"
+        }
+        volUUIDLock.lock()
+        volUUIDCache[mountKey] = (now, resolved)
+        volUUIDLock.unlock()
+        return resolved
     }
 
     private static func cloudProviderIcon(for folderName: String) -> String {

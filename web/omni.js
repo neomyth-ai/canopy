@@ -753,6 +753,8 @@
       { id: "cp_cloud",      cat: "Canopy Pulse",     icon: "cloud",    title: "Open Cloud & Drives Manager", sub: "Inspect Google Drive, iCloud, OneDrive & external SSDs (0 B pull)", keywords: "gdrive onedrive icloud external ssd", run: () => runInMainOrLocal("openPulse", { tab: "cloud" }, () => window.openCanopyStudio?.("cloud", null, false)) },
       { id: "cp_toolbox",    cat: "Canopy Pulse",     icon: "toolbox",  title: "Open 16-Tool Precision Toolbox", sub: "Drive Speed Benchmark, Duplicates, Large Archives, LaunchAgents & Shield", keywords: "tools utilities duplicates snapshots benchmark speed", run: () => runInMainOrLocal("openPulse", { tab: "atelier" }, () => window.openCanopyStudio?.("atelier", null, false)) },
       { id: "cp_bench",      cat: "Canopy Pulse",     icon: "vitals",   title: "Run Drive & I/O Speed Benchmark", sub: "Uncached sequential Read/Write MB/s, small-file burst & 10k listing latency", keywords: "speed test disk ssd nvme benchmark mb/s", run: () => runInMainOrLocal("openBench", {}, () => window.openDriveSpeedBenchmarkModal?.()) },
+      { id: "cp_tour",       cat: "Canopy Studio",    icon: "spacemap", title: "Interactive App Tour — Replace Finder 10× Faster", sub: "Guided spotlight walkthrough of Studio, Pulse, Omni & 10× file superpowers", keywords: "tour onboarding welcome guide tutorial finder", run: () => runInMainOrLocal("openTour", {}, () => window.startCanopyInteractiveTour?.(0)) },
+      { id: "cp_playbook",   cat: "Canopy Studio",    icon: "documents",title: "Finder → Canopy 10× Playbook, Pro Tips & Hacks", sub: "Complete transition cheatsheet, hidden power hacks & keyboard shortcuts · ⌘/", keywords: "tips hacks shortcuts help playbook cheatsheet finder", run: () => runInMainOrLocal("openPlaybook", {}, () => window.openCanopyPlaybookModal?.("vsfinder")) },
       { id: "cp_studio",     cat: "Canopy Studio",    icon: "spacemap", title: "Switch to Canopy Studio — 2D Spatial Canvas", sub: "Interactive node-connected folder graph", keywords: "canvas folders workspace", run: () => runInMainOrLocal("openCanvas", {}, () => window.switchToCanvasPage?.()) },
       { id: "cp_organize",   cat: "Canopy Studio",    icon: "sweep",    title: "Smart Organize Active Folder — Rules & Dry-Run", sub: "Sort by Kind, Year-Month, or custom rules with 1-click Undo · ⌃⌘O", keywords: "organize tidy rules auto sort downloads", run: () => runInMainOrLocal("openOrganizer", {}, () => window.openSmartOrganizerModal?.()) },
       { id: "cp_quickcmd",   cat: "Canopy Studio",    icon: "dev",      title: "Run Command or Jump Path in Active Folder", sub: "Execute code ., git status, zsh commands or path jump · ⌘G", keywords: "address bar command shell git code path", run: () => runInMainOrLocal("openQuickCmd", {}, () => window.openQuickFolderCommandModal?.()) },
@@ -1284,7 +1286,7 @@
       });
     }
 
-    /* --- I. QUICK WEB SEARCH, URL LAUNCH & LOCAL AI FALLBACK --- */
+    /* --- I. QUICK WEB SEARCH & URL LAUNCH FALLBACK --- */
     if (effectiveCat === "all" && q && !isShellPrefix) {
       // Direct URL or domain (e.g., "https://neomyth.ai" or "github.com/neomyth-ai")
       const isDirectURL = /^https?:\/\/\S+$/i.test(q) || (/^[a-z0-9-]+(\.[a-z]{2,})+(\/\S*)?$/i.test(q) && !q.endsWith(".dmg") && !q.endsWith(".pkg") && !q.endsWith(".mov") && !q.endsWith(".mp4") && !q.endsWith(".png") && !q.endsWith(".jpg") && !q.endsWith(".pdf") && !q.endsWith(".zip"));
@@ -1330,34 +1332,10 @@
         }
       }
 
-      // Canopy Local AI Index Query + Quick Web Fallbacks at bottom
-      builtItems.push({
-        type: "ai",
-        section: "Local AI & Web Quicklinks",
-        title: `Ask Canopy Local AI: “${q}”`,
-        sub: "100% On-Device natural-language search across your drives & apps",
-        badge: "Local AI",
-        aiQuery: q,
-        primaryVerb: "Ask Local AI",
-        secondaryVerb: "Open in Pulse",
-        primary: async () => {
-          OmniState.lastAIAnswer = { query: q, answer: "Analyzing local SQLite index…" };
-          renderPreviewPane();
-          const ans = await bridgeCall("storageAskAI", { query: q });
-          OmniState.lastAIAnswer = { query: q, ...(ans || {}) };
-          renderPreviewPane();
-        },
-        secondary: () => {
-          hideOmniPanel();
-          if (IS_STANDALONE) bridgeCall("omniOpenInMainApp", { targetAction: "openPulse", tab: "overview" });
-          else window.openCanopyStudio?.("overview", null, false);
-        }
-      });
-
       const gUrl = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
       builtItems.push({
         type: "web",
-        section: "Local AI & Web Quicklinks",
+        section: "Web Quicklinks",
         title: `Search Google for “${q}”`,
         sub: "Open web search in default browser (Tip: prefix g, gh, yt, or ddg)",
         badge: "Web ↗",
@@ -1418,14 +1396,12 @@
       }
       return `<span class="omni-vec-ico">${it.file.isDir ? (window.CanopyIcons?.folderFill || "📁") : (window.CanopyIcons?.documents || "📄")}</span>`;
     }
-    if (it.type === "ai") {
-      return `<span class="omni-vec-ico">${omniGlyph("pulse")}</span>`;
-    }
     return `<span class="omni-vec-ico">${window.CanopyIcons?.search || "↗"}</span>`;
   }
 
   let pointerMovedSinceRender = false;
   window.addEventListener("mousemove", (ev) => {
+    if (!OmniState.isOpen && !IS_SPOTLIGHT_PANEL) return;
     if (Math.abs(ev.movementX || 0) + Math.abs(ev.movementY || 0) > 1) {
       pointerMovedSinceRender = true;
     }
@@ -1665,37 +1641,6 @@
           </div>
         </div>`;
       bindPreviewButtons(pane, it);
-      return;
-    }
-
-    // 6. Local AI Natural-Language Answer Card
-    if (it.type === "ai") {
-      const ans = OmniState.lastAIAnswer && OmniState.lastAIAnswer.query === it.aiQuery ? OmniState.lastAIAnswer : null;
-      pane.innerHTML = `
-        <div class="omni-pv-card">
-          <div class="omni-pv-kicker">100% ON-DEVICE CANOPY LOCAL AI</div>
-          <div class="omni-pv-title">${esc(ans?.answer || `Ask about “${it.aiQuery}”`)}</div>
-          ${ans && Array.isArray(ans.items) && ans.items.length
-            ? `<div class="omni-pv-table">
-                ${ans.items.slice(0, 6).map(f => `
-                  <div class="omni-pv-kv" style="cursor:pointer" data-ai-path="${esc(f.path)}">
-                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px">${esc(f.name)}</span>
-                    <strong>${fmtBytes(f.size || 0)}</strong>
-                  </div>`).join("")}
-               </div>`
-            : `<div class="omni-pv-sub">Queries your local SQLite FTS5 catalog across drives, apps, duplicates & media with zero cloud calls.</div>`}
-          <div class="omni-pv-actions">
-            <button type="button" class="omni-act-btn primary" id="pv-btn-primary">↵ Run Local AI Query</button>
-            <button type="button" class="omni-act-btn" id="pv-btn-secondary">⌘↵ Open Canopy Pulse</button>
-          </div>
-        </div>`;
-      bindPreviewButtons(pane, it);
-      pane.querySelectorAll("[data-ai-path]").forEach(el => {
-        el.addEventListener("click", () => {
-          const p = el.dataset.aiPath;
-          openPathInStudio(p, p.split("/").pop(), false, p.split("/").slice(0, -1).join("/"));
-        });
-      });
       return;
     }
 
@@ -1941,6 +1886,10 @@
         window.undoLastOperation?.();
       } else if (act === "redoFileOp") {
         window.redoLastOperation?.();
+      } else if (act === "openTour") {
+        window.startCanopyInteractiveTour?.(0);
+      } else if (act === "openPlaybook") {
+        window.openCanopyPlaybookModal?.("vsfinder");
       } else if (act === "setTheme") {
         if (window.applyCanopyThemeChoice) {
           window.applyCanopyThemeChoice(payload.theme || "aurora", {

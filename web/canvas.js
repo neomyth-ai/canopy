@@ -452,24 +452,33 @@ window.formatBytes = function(bytes, isDir, calcSize) {
   return `${n >= 100 || u === 0 ? Math.round(n) : n.toFixed(1).replace(/\.0$/, "")} ${units[u]}`;
 };
 
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+let __cachedNowDayKey = 0;
+let __cachedNowYear = 2026;
+let __cachedNowExpires = 0;
+
 window.formatShortDate = function(ts) {
   if (!ts || ts <= 0) return "--";
-  const d = new Date(ts * 1000);
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) {
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const nowMs = Date.now();
+  if (nowMs > __cachedNowExpires) {
+    const now = new Date(nowMs);
+    __cachedNowYear = now.getFullYear();
+    __cachedNowDayKey = __cachedNowYear * 10000 + now.getMonth() * 100 + now.getDate();
+    __cachedNowExpires = nowMs + 15000;
   }
-  return d.toLocaleDateString([], { day: "2-digit", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "2-digit" });
+  const d = new Date(ts * 1000);
+  const yr = d.getFullYear();
+  const mo = d.getMonth();
+  const day = d.getDate();
+  if ((yr * 10000 + mo * 100 + day) === __cachedNowDayKey) {
+    const h = d.getHours();
+    const m = d.getMinutes();
+    return `${h < 10 ? "0" : ""}${h}:${m < 10 ? "0" : ""}${m}`;
+  }
+  const dayStr = day < 10 ? `0${day}` : `${day}`;
+  const monStr = SHORT_MONTHS[mo] || "";
+  return yr === __cachedNowYear ? `${dayStr} ${monStr}` : `${dayStr} ${monStr} ${String(yr).slice(-2)}`;
 };
-
-function formatIndianCount(num) {
-  const s = String(Math.max(0, Number(num) || 0));
-  if (s.length <= 3) return s;
-  const last3 = s.slice(-3);
-  const rest = s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",");
-  return `${rest},${last3}`;
-}
 
 window.uid = function(prefix = "c") {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-4)}`;
@@ -577,7 +586,8 @@ window.scheduleSaveState = function() {
       autoChain: AppState.autoChain,
       canvasLocked: !!AppState.canvasLocked,
       showMinimap: AppState.showMinimap,
-      showInspector: AppState.showInspector
+      showInspector: AppState.showInspector,
+      onboardingSeenVersion: AppState.onboardingSeenVersion || 0
     };
     CanopyBridge.call("saveState", { state: payload });
   }, 320);
@@ -2786,12 +2796,14 @@ window.bootstrapCanopy = async function() {
     AppState.canvasLocked = !!saved.canvasLocked;
     AppState.showMinimap = saved.showMinimap !== false;
     AppState.showInspector = !!saved.showInspector;
+    AppState.onboardingSeenVersion = Number(saved.onboardingSeenVersion) || 0;
   } else {
     // Brand-new installation on any Mac: start 100% fresh with zero pre-created personal workspaces!
     AppState.workspaces = [];
     AppState.activeWorkspaceId = null;
     AppState.scratchCards = [];
     AppState.fontFamily = THEME_DEFAULT_FONTS[AppState.theme] || "avenir";
+    AppState.onboardingSeenVersion = 0;
   }
 
   document.getElementById("btn-view-list").classList.toggle("active", AppState.viewMode === "list");
@@ -2812,5 +2824,11 @@ window.bootstrapCanopy = async function() {
     setTimeout(() => window.runCanopyShowcaseCapture && window.runCanopyShowcaseCapture(outDir), 550);
   } else if (window.location.hash === "#selftest") {
     setTimeout(() => window.runCanopySelfTest && window.runCanopySelfTest(), 650);
+  } else if ((AppState.onboardingSeenVersion || 0) < 1) {
+    setTimeout(() => {
+      if (typeof window.startCanopyInteractiveTour === "function") {
+        window.startCanopyInteractiveTour(0);
+      }
+    }, 520);
   }
 };

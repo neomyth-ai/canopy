@@ -963,6 +963,8 @@ enum PowerHashEngine {
 
 enum PowerGitEngine {
     private static let cacheLock = NSLock()
+    private static let gitQueue = DispatchQueue(label: "app.canopy.browser.git", qos: .utility)
+    private static var inFlightRoots: Set<String> = []
     private static var repoCache: [String: (ts: CFAbsoluteTime, branch: String, ahead: Int, behind: Int, modified: Int, staged: Int, untracked: Int, statusByPath: [String: String])] = [:]
 
     /// Fast `stat`-only upward walk: returns `nil` in <0.02ms for non-Git folders without spawning any subprocess!
@@ -990,7 +992,7 @@ enum PowerGitEngine {
         cacheLock.unlock()
 
         let snap: (branch: String, ahead: Int, behind: Int, modified: Int, staged: Int, untracked: Int, statusByPath: [String: String])
-        if !force, let c = cached, (now - c.ts) < 2.5 {
+        if !force, let c = cached, (now - c.ts) < 8.0 {
             snap = (c.branch, c.ahead, c.behind, c.modified, c.staged, c.untracked, c.statusByPath)
         } else {
             let proc = Process()
@@ -1105,6 +1107,68 @@ enum PowerGitEngine {
         ]
     }
 
+    /// Time-budgeted Git lookup for `FileOps.listDirectory`:
+    /// - Non-Git folders return in <0.02 ms.
+    /// - Warm cached repos return in <0.02 ms.
+    /// - Cold small/normal repos finish within `maxInlineWaitMs` (35 ms) and return inline.
+    /// - Huge monorepos never stall directory listing: `listDirectory` returns immediately at 35 ms and pushes `onDeferred` once `/usr/bin/git` completes!
+    static func fastOrDeferredGitStatus(
+        forDirectory dirPath: String,
+        maxInlineWaitMs: Int = 35,
+        onDeferred: ((String, [String: Any]) -> Void)?
+    ) -> [String: Any] {
+        guard let repoRoot = findGitRoot(for: dirPath) else {
+            return ["ok": true, "isRepo": false]
+        }
+        let now = CFAbsoluteTimeGetCurrent()
+        cacheLock.lock()
+        let warm = repoCache[repoRoot]
+        cacheLock.unlock()
+        if let w = warm, (now - w.ts) < 8.0 {
+            return gitStatus(forDirectory: dirPath, force: false)
+        }
+
+        final class GitWaitBox: @unchecked Sendable {
+            let lock = NSLock()
+            var inlineResult: [String: Any]? = nil
+            var timedOut = false
+        }
+        let sem = DispatchSemaphore(value: 0)
+        let box = GitWaitBox()
+
+        gitQueue.async {
+            let computed = gitStatus(forDirectory: dirPath, force: false)
+            var fireDeferred = false
+            box.lock.lock()
+            if box.timedOut {
+                fireDeferred = true
+            } else {
+                box.inlineResult = computed
+            }
+            box.lock.unlock()
+            sem.signal()
+            if fireDeferred {
+                onDeferred?(dirPath, computed)
+            }
+        }
+
+        if sem.wait(timeout: .now() + .milliseconds(maxInlineWaitMs)) == .success {
+            box.lock.lock()
+            let r = box.inlineResult ?? ["ok": true, "isRepo": false]
+            box.lock.unlock()
+            return r
+        } else {
+            box.lock.lock()
+            if let r = box.inlineResult {
+                box.lock.unlock()
+                return r
+            }
+            box.timedOut = true
+            box.lock.unlock()
+            return ["ok": true, "isRepo": false, "pending": true]
+        }
+    }
+
     static func invalidateCache() {
         cacheLock.lock()
         repoCache.removeAll()
@@ -1203,6 +1267,9 @@ enum PowerGitEngine {
         }
 
         PowerGitEngine.invalidateCache()
+        if findGitRoot(for: baseDir) != nil {
+            _ = PowerGitEngine.gitStatus(forDirectory: baseDir, force: true)
+        }
         let stdoutStr = String(data: outData, encoding: .utf8) ?? ""
         let stderrStr = String(data: errData, encoding: .utf8) ?? ""
         let combined = [stdoutStr, stderrStr]
@@ -1983,7 +2050,7 @@ enum PowerOrganizer {
         }
 
         guard !activeRules.isEmpty else { return [] }
-        guard let urls = try? fm.contentsOfDirectory(at: URL(fileURLWithPath: normFolder, isDirectory: true), includingPropertiesForKeys: Array(FSInspector.resourceKeys), options: [.skipsHiddenFiles]) else {
+        guard let urls = try? fm.contentsOfDirectory(at: URL(fileURLWithPath: normFolder, isDirectory: true), includingPropertiesForKeys: FSInspector.directoryResourceKeys(forPath: normFolder), options: [.skipsHiddenFiles]) else {
             return []
         }
 

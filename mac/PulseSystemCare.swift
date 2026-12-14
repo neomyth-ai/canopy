@@ -17,6 +17,7 @@ enum PulseSystemCare {
     private static var cachedAccessories: (ts: CFAbsoluteTime, list: [[String: Any]]) = (0, [])
     private static var cachedNetDetails: (ts: CFAbsoluteTime, info: [String: Any]) = (0, [:])
     private static var cachedPrimaryDisk: (ts: CFAbsoluteTime, info: [String: Any]) = (0, [:])
+    private static var cachedHeavyProcs: (ts: CFAbsoluteTime, list: [[String: Any]]) = (0, [])
 
     private static let macModelCached: String = {
         let svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
@@ -209,6 +210,15 @@ enum PulseSystemCare {
     }
 
     static func topHeavyProcesses(limit: Int = 10) -> [[String: Any]] {
+        let now = CFAbsoluteTimeGetCurrent()
+        telemetryLock.lock()
+        if (now - cachedHeavyProcs.ts) < 2.2 && cachedHeavyProcs.list.count >= min(limit, 3) {
+            let hit = Array(cachedHeavyProcs.list.prefix(limit))
+            telemetryLock.unlock()
+            return hit
+        }
+        telemetryLock.unlock()
+
         let myUID = getuid()
         let myPID = getpid()
         let runningApps: [pid_t: NSRunningApplication] = Thread.isMainThread
@@ -290,7 +300,7 @@ enum PulseSystemCare {
         }
 
         rows.sort { $0.score > $1.score }
-        return rows.prefix(limit).map { r in
+        let fullMapped: [[String: Any]] = rows.prefix(max(limit, 24)).map { r in
             [
                 "pid": Int(r.pid),
                 "name": r.name,
@@ -301,6 +311,10 @@ enum PulseSystemCare {
                 "isApp": r.isApp
             ]
         }
+        telemetryLock.lock()
+        cachedHeavyProcs = (CFAbsoluteTimeGetCurrent(), fullMapped)
+        telemetryLock.unlock()
+        return Array(fullMapped.prefix(limit))
     }
 
     static func liveVitals(includeProcesses: Bool = true) -> [String: Any] {
@@ -1033,25 +1047,17 @@ enum PulseSystemCare {
         if let app = app {
             let name = app.localizedName ?? "App"
             let ok = force ? app.forceTerminate() : app.terminate()
+            telemetryLock.lock()
+            cachedHeavyProcs.ts = 0
+            telemetryLock.unlock()
             return ["ok": ok, "message": ok ? "Sent \(force ? "Force Quit" : "Quit") to \(name)." : "Could not quit \(name)."]
         }
         let sig = force ? SIGKILL : SIGTERM
         let rc = Darwin.kill(pid, sig)
+        telemetryLock.lock()
+        cachedHeavyProcs.ts = 0
+        telemetryLock.unlock()
         return ["ok": rc == 0, "message": rc == 0 ? "Terminated process #\(pid)." : "Permission denied for process #\(pid)."]
-    }
-
-    static func removeUserLaunchAgent(path: String) -> [String: Any] {
-        let fm = FileManager.default
-        let allowedPrefix = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents").path
-        guard path.hasPrefix(allowedPrefix + "/"), path.hasSuffix(".plist"), fm.fileExists(atPath: path) else {
-            return ["ok": false, "message": "Only user LaunchAgents in ~/Library/LaunchAgents can be moved to Trash directly."]
-        }
-        _ = runSimpleCLI("/bin/launchctl", ["unload", path])
-        let res = recycleURLsToTrash([URL(fileURLWithPath: path)])
-        if !res.recycled.isEmpty {
-            return ["ok": true, "message": "Unloaded & moved \((path as NSString).lastPathComponent) to Trash."]
-        }
-        return ["ok": false, "message": res.errors.first ?? "Could not move LaunchAgent to Trash."]
     }
 
     // MARK: - 5. Protection Shield & Privacy Trace Cleaner

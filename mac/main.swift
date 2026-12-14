@@ -159,7 +159,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             )
             sp.onDispatchToMainApp = { [weak self] targetAction, payload in
                 guard let self = self else { return }
-                NSApp.activate(ignoringOtherApps: true)
+                if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil {
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            window.orderBack(nil)
+        }
                 self.window.makeKeyAndOrderFront(nil)
                 var msg = payload
                 msg["targetAction"] = targetAction
@@ -199,7 +203,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                     }
                     return
                 }
-                NSApp.activate(ignoringOtherApps: true)
+                if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil {
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            window.orderBack(nil)
+        }
                 self.window.makeKeyAndOrderFront(nil)
                 var payload: [String: Any] = ["page": page]
                 if let t = subTab { payload["tab"] = t }
@@ -215,7 +223,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 self?.updater.checkForUpdates(silent: true)
             }
         }
-        NSApp.activate(ignoringOtherApps: true)
+        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil {
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            window.orderBack(nil)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -704,10 +716,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 reply(["ok": true])
                 return
             }
-            if let state = args["state"],
-               JSONSerialization.isValidJSONObject(state),
-               let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted]) {
-                try? data.write(to: stateFileURL, options: .atomic)
+            if let state = args["state"], JSONSerialization.isValidJSONObject(state) {
+                let dstURL = stateFileURL
+                DispatchQueue.global(qos: .utility).async {
+                    if let data = try? JSONSerialization.data(withJSONObject: state, options: []) {
+                        try? data.write(to: dstURL, options: .atomic)
+                    }
+                }
             }
             reply(["ok": true])
 
@@ -722,9 +737,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let calcSizes = args["calculateSizes"] as? Bool ?? false
             DispatchQueue.global(qos: .userInteractive).async { [weak self] in
                 guard let self = self else { return }
-                let res = FileOps.listDirectory(path: path, showHidden: showHidden, calculateSizes: calcSizes, indexDB: self.indexDB) { parentPath, updates in
-                    self.emitToJS("folderSizesUpdated", payload: ["parentPath": parentPath, "updates": updates])
-                }
+                let res = FileOps.listDirectory(
+                    path: path,
+                    showHidden: showHidden,
+                    calculateSizes: calcSizes,
+                    indexDB: self.indexDB,
+                    onAsyncGitStatus: { [weak self] dirPath, gs in
+                        self?.emitToJS("gitStatusUpdated", payload: ["path": dirPath, "gitStatus": gs])
+                    },
+                    onAsyncFolderSizes: { [weak self] parentPath, updates in
+                        self?.emitToJS("folderSizesUpdated", payload: ["parentPath": parentPath, "updates": updates])
+                    }
+                )
                 self.recordDeliveredSignature(for: path)
                 reply(res)
             }
@@ -806,17 +830,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
             reply(["ok": true])
 
-        case "omniSetGlobalHotKey":
-            let enabled = args["enabled"] as? Bool ?? true
-            spotlightController?.setGlobalHotKeyEnabled(enabled)
-            reply(["ok": true, "enabled": spotlightController?.hotKeyEnabled ?? false])
-
         case "reindex":
             startCrawl(force: true)
             reply(["ok": true, "indexStatus": indexDB.statusDict()])
-
-        case "refreshSidebar":
-            reply(["ok": true, "sidebar": FSInspector.discoverSidebar(indexDB: indexDB)])
 
         case "createFolder":
             let parent = args["parentPath"] as? String ?? ""
@@ -1156,16 +1172,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 reply(["error": error.localizedDescription])
             }
 
-        case "setPosixWritable":
-            let path = args["path"] as? String ?? ""
-            let writable = args["writable"] as? Bool ?? true
-            do {
-                try FileOps.setPosixWritable(path: path, writable: writable)
-                reply(["ok": true])
-            } catch {
-                reply(["error": error.localizedDescription])
-            }
-
         case "setFinderComment":
             let path = args["path"] as? String ?? ""
             let comment = args["comment"] as? String ?? ""
@@ -1228,19 +1234,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 reply(StorageAI.executeCleanup(actionMode: actionMode, paths: paths, indexDB: self.indexDB))
             }
 
-        case "storageAskAI":
-            let query = args["query"] as? String ?? ""
-            let driveScope = args["driveScope"] as? String
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else { return }
-                reply(StorageAI.askLocalAI(query: query, driveScope: driveScope, indexDB: self.indexDB))
-            }
-
-        case "pulseLiveVitals":
-            DispatchQueue.global(qos: .userInitiated).async {
-                reply(PulseSystemCare.liveVitals(includeProcesses: true))
-            }
-
         case "pulseFreeRAM":
             DispatchQueue.global(qos: .userInitiated).async {
                 reply(PulseSystemCare.optimizeMemory())
@@ -1281,12 +1274,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let force = args["force"] as? Bool ?? false
             DispatchQueue.global(qos: .userInitiated).async {
                 reply(PulseSystemCare.quitUserProcess(pid: pid, force: force))
-            }
-
-        case "pulseRemoveAgent":
-            let path = args["path"] as? String ?? ""
-            DispatchQueue.global(qos: .userInitiated).async {
-                reply(PulseSystemCare.removeUserLaunchAgent(path: path))
             }
 
         case "pulseProtectionSuite":
@@ -1331,9 +1318,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         case "installUpdate":
             updater.downloadAndInstallLatest()
             reply(["ok": true])
-
-        case "updateStatus":
-            reply(["ok": true, "status": updater.statusDict()])
 
         case "setAppearance", "syncMenuBarTheme":
             let mode = (args["mode"] as? String ?? "dark").lowercased()
@@ -1534,13 +1518,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let id = args["id"] as? String ?? ""
             let folderPath = args["folderPath"] as? String ?? ""
             reply(PowerOrganizer.deleteRule(id: id, folderPath: folderPath))
-
-        case "gitStatus":
-            let path = args["path"] as? String ?? ""
-            let force = args["force"] as? Bool ?? false
-            DispatchQueue.global(qos: .utility).async {
-                reply(PowerGitEngine.gitStatus(forDirectory: path, force: force))
-            }
 
         case "runFolderQuickCommand":
             let cwd = args["cwd"] as? String ?? ""
@@ -1866,7 +1843,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         // 9. Help
         let helpItem = NSMenuItem(); main.addItem(helpItem)
         let helpMenu = NSMenu(title: "Help")
-        helpMenu.addItem(makeJSItem("Keyboard Shortcuts & Canvas Guide", cmd: "openHelp", key: "/"))
+        helpMenu.addItem(makeJSItem("Interactive Tour — Beyond Finder (10× Guide)…", cmd: "openTour"))
+        helpMenu.addItem(makeJSItem("Finder → Canopy Playbook, Pro Tips & Shortcuts…", cmd: "openHelp", key: "/"))
         helpItem.submenu = helpMenu
 
         NSApp.mainMenu = main

@@ -2833,7 +2833,6 @@ let activeAppsMode = "all";
 let appsSearchQuery = "";
 let atelierSearchQuery = "";
 let storageCatSelections = new Map();
-let lastLocalAIAnswer = null;
 let cachedAppsSuite = null;
 let cachedSpeedSuite = null;
 let cachedProtectionSuite = null;
@@ -2869,7 +2868,7 @@ function normalizeStudioView(v) {
     prism: "prism", spacemap: "prism", hogs: "prism", media: "prism", timeline: "prism",
     cloud: "cloud", drives: "cloud", explorer: "cloud",
     aegis: "aegis", shield: "aegis", protection: "aegis",
-    atelier: "atelier", toolbox: "atelier", tools: "atelier", ai: "overview"
+    atelier: "atelier", toolbox: "atelier", tools: "atelier"
   };
   return map[String(v).toLowerCase()] || "overview";
 }
@@ -3310,18 +3309,18 @@ window.renderPulseSidebarRail = renderPulseSidebarRail;
 
 async function ensurePulseSubSuiteLoaded(viewName, force = false) {
   const norm = normalizeStudioView(viewName);
-  if ((norm === "curator" || norm === "overview") && (force || !cachedAppsSuite)) {
+  if (norm === "curator" && (force || !cachedAppsSuite)) {
     const res = await CanopyBridge.call("pulseAppsSuite");
     if (res && res.ok) cachedAppsSuite = res;
   }
-  if ((norm === "velocity" || norm === "overview") && (force || !cachedSpeedSuite)) {
+  if (norm === "velocity" && (force || !cachedSpeedSuite)) {
     const res = await CanopyBridge.call("pulseSpeedSuite");
     if (res && res.ok) {
       cachedSpeedSuite = res;
       if (lastStorageReport && res.vitals) lastStorageReport.vitals = res.vitals;
     }
   }
-  if ((norm === "aegis" || norm === "overview") && (force || !cachedProtectionSuite)) {
+  if (norm === "aegis" && (force || !cachedProtectionSuite)) {
     const res = await CanopyBridge.call("pulseProtectionSuite");
     if (res && res.ok) cachedProtectionSuite = res;
   }
@@ -3528,19 +3527,9 @@ window.openCanopyStudio = async function(initialTab = null, driveScope = null, f
         (cat.items || []).forEach(it => { if (it.preselected) sel.add(it.path); });
         storageCatSelections.set(cat.id, sel);
       });
-
-      setTimeout(async () => {
-        await Promise.all([
-          ensurePulseSubSuiteLoaded("velocity", false),
-          ensurePulseSubSuiteLoaded("curator", false),
-          ensurePulseSubSuiteLoaded("aegis", false),
-          ensurePulseSubSuiteLoaded("atelier", false)
-        ]);
-        if (AppState.activePage === "studio") {
-          renderPulseSidebarRail();
-          renderCanopyStudio(false);
-        }
-      }, 90);
+      if (activeStorageTab !== "overview") {
+        await ensurePulseSubSuiteLoaded(activeStorageTab, false);
+      }
     } else {
       await ensurePulseSubSuiteLoaded(activeStorageTab, false);
     }
@@ -3551,10 +3540,6 @@ window.openCanopyStudio = async function(initialTab = null, driveScope = null, f
     body.innerHTML = `<div class="sc-loading"><div>Pulse Error: ${esc(err?.message || String(err))}</div><div style="margin-top:14px"><button type="button" id="btn-sc-retry" class="cp-btn primary">↻ Retry</button></div></div>`;
     document.getElementById("btn-sc-retry")?.addEventListener("click", () => window.openCanopyStudio(activeStorageTab, AppState.studioDriveScope, true));
   }
-};
-
-window.openStorageCommandCenter = async function(initialTab = null, forceRefresh = true) {
-  await window.openCanopyStudio(initialTab || "overview", null, forceRefresh);
 };
 
 window.toggleCanopyStudio = async function() {
@@ -3718,7 +3703,7 @@ function renderCanopyStudio() {
   const cacheCat = scopedCats.find(c => c.id === "caches");
   const devCat = scopedCats.find(c => c.id === "devtools");
   const trashCat = scopedCats.find(c => c.id === "trash");
-  const largeCat = scopedCats.find(c => c.id === "large_old");
+  const largeCat = scopedCats.find(c => c.id === "large" || c.id === "large_old");
   const dupeCat = scopedCats.find(c => c.id === "duplicates");
   const cloudCacheCat = allCats.find(c => c.id === "cloudcache");
 
@@ -3764,11 +3749,9 @@ function renderCanopyStudio() {
     const sweepRows = [
       { id: "installers", label: "Installers & Duplicate .app Downloads", count: instCat?.itemCount || 0, bytes: instBytes, tab: "purify", sub: "installers" },
       { id: "caches",     label: "App Scratch Caches & Diagnostic Logs", count: cacheCat?.itemCount || 0, bytes: cacheBytes, tab: "purify", sub: "caches" },
-      { id: "devtools",   label: "Developer & AI Model Caches (~/.cache)", count: devCat?.itemCount || 0, bytes: devBytes, tab: "purify", sub: "devtools" },
+      { id: "devtools",   label: "Developer & Package Caches (~/.cache)", count: devCat?.itemCount || 0, bytes: devBytes, tab: "purify", sub: "devtools" },
       { id: "clutter",    label: "Large Dormant & SHA-256 Duplicate Files", count: (largeCat?.itemCount || 0) + (dupeCat?.itemCount || 0), bytes: clutterBytes, tab: "declutter", sub: "large" }
     ];
-
-    const aiPrompts = ["Largest video files", "Installed applications", "Duplicates > 25 MB", "Offline vault space"];
 
     body.innerHTML = `
       ${buildPageHeaderHTML(
@@ -3901,17 +3884,17 @@ function renderCanopyStudio() {
           </div>
         </section>
 
-        <!-- INSTRUMENT 04: SPATIAL FOLDER FOOTPRINT & LOCAL AI -->
+        <!-- INSTRUMENT 04: PROPORTIONAL SPATIAL FOLDER FOOTPRINT -->
         <section class="cp-card" data-pop="coral">
           <div class="cp-card-hdr">
             <div class="cp-card-title-wrap">
               <span class="cp-card-ico">${buildCanopyThemeIcon("spacemap")}</span>
-              <span class="cp-card-title">Heaviest Folder Hubs &amp; Local AI</span>
+              <span class="cp-card-title">Heaviest Folder Hubs</span>
             </div>
             <span class="cp-card-index">04 · SPACE MAP</span>
           </div>
           <div class="cp-card-body">
-            <div class="cp-treemap" style="height:184px">
+            <div class="cp-treemap" style="height:234px">
               ${rects.map(r => `
                 <div class="cp-tree-cell${r.h < 33 ? " slim" : ""} sc-open-drive"
                      data-dpath="${esc(r.path)}" data-dname="${esc(r.name)}"
@@ -3922,24 +3905,10 @@ function renderCanopyStudio() {
                 </div>`).join("") || `<div style="padding:20px;color:var(--text-muted)">Indexing folder hubs…</div>`}
             </div>
 
-            <div style="display:flex;gap:8px;align-items:center">
-              <input id="sc-ai-input" type="text" class="cp-input" style="flex:1" placeholder="Ask Local AI (e.g. ‘largest video files’ or ‘installed apps’)…" />
-              <button type="button" id="btn-sc-ask-ai" class="cp-btn primary">Ask AI</button>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:2px">
+              <span class="cp-stamp ok">${activeShields}/${shields.length || 4} Shields Active · ${appCount} Apps (${window.formatBytes(appTotalBytes, false)})</span>
+              <button type="button" class="cp-btn" data-goto-cat="prism" data-goto-sub="all">Open Space Map →</button>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              ${aiPrompts.map(p => `<button type="button" class="cp-btn" style="padding:4px 9px;font-size:11px" data-aiq="${esc(p)}">${esc(p)}</button>`).join("")}
-              <span class="cp-stamp ok" style="margin-left:auto">${activeShields}/${shields.length || 4} Shields Active · ${appCount} Apps</span>
-            </div>
-            ${lastLocalAIAnswer ? `
-              <div style="padding-top:8px;border-top:1px solid var(--border-subtle)">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-                  <strong style="font-size:12.5px">${esc(lastLocalAIAnswer.answer || "")}</strong>
-                  <button type="button" id="btn-clear-ai-ans" class="cp-btn" style="padding:3px 8px">Clear</button>
-                </div>
-                <div class="cp-list scrollable" style="max-height:160px">
-                  ${(lastLocalAIAnswer.items || []).slice(0, 8).map(it => buildActionFileRowHTML(it)).join("")}
-                </div>
-              </div>` : ""}
           </div>
         </section>
       </div>`;
@@ -4675,7 +4644,7 @@ function renderCanopyStudio() {
   const tools = [
     { cat: "purify",    sub: "installers", icon: "sweep",    pop: "yellow", title: "Installer & .dmg Sweep",     desc: "Move leftover setup .dmg/.pkg files and duplicate .app bundles in Downloads to Trash.", meta: window.formatBytes(instBytes, false) },
     { cat: "purify",    sub: "caches",     icon: "sweep",    pop: "mint",   title: "App Scratch & Log Cleaner",  desc: "Clear ~/Library/Caches, App Support Code/GPU caches, and ~/Library/Logs safely.", meta: window.formatBytes(cacheBytes, false) },
-    { cat: "purify",    sub: "devtools",   icon: "dev",      pop: "cobalt", title: "Developer & ~/.cache Vault", desc: "Inspect opt-in HuggingFace, uv, codex, DerivedData, and node_modules caches.", meta: window.formatBytes(devBytes, false) },
+    { cat: "purify",    sub: "devtools",   icon: "dev",      pop: "cobalt", title: "Developer & ~/.cache Vault", desc: "Inspect opt-in ~/.cache packages, uv, pip, Xcode DerivedData, and node_modules.", meta: window.formatBytes(devBytes, false) },
     { cat: "curator",   sub: "all",        icon: "apps",     pop: "cobalt", title: "Complete App Uninstaller",   desc: "Remove applications together with every linked ~/Library support folder.", meta: `${appCount} Apps` },
     { cat: "curator",   sub: "orphans",    icon: "apps",     pop: "coral",  title: "Orphaned Library Leftovers", desc: "Sweep leftover ~/Library folders from applications deleted in the past.", meta: window.formatBytes(orphanBytes, false) },
     { cat: "curator",   sub: "unused",     icon: "clock",    pop: "yellow", title: "Dormant Apps & App Reset",   desc: "Audit apps unopened for 60+ days or reset misbehaving app preferences.", meta: `${cachedAppsSuite?.unusedAppsCount || 0} Idle` },
@@ -4848,36 +4817,6 @@ function bindPulseInteractions(body, allDrives, activeDrive, scopedCats) {
     });
   });
 
-  /* Local AI Natural-Language Search */
-  const runAIQuery = async (qStr) => {
-    const cleanQ = (qStr || "").trim();
-    if (!cleanQ) return;
-    const askBtn = document.getElementById("btn-sc-ask-ai");
-    if (askBtn) { askBtn.textContent = "…"; askBtn.disabled = true; }
-    const scopeUUID = activeDrive ? activeDrive.volumeUUID : "all";
-    const res = await CanopyBridge.call("storageAskAI", { query: cleanQ, driveScope: scopeUUID });
-    if (res && res.ok) {
-      lastLocalAIAnswer = res;
-      renderCanopyStudio();
-    } else if (askBtn) {
-      askBtn.textContent = "Ask AI";
-      askBtn.disabled = false;
-    }
-  };
-  const aiInp = document.getElementById("sc-ai-input");
-  if (aiInp) {
-    aiInp.addEventListener("keydown", (ev) => {
-      ev.stopPropagation();
-      if (ev.key === "Enter") { ev.preventDefault(); runAIQuery(aiInp.value); }
-    });
-  }
-  document.getElementById("btn-sc-ask-ai")?.addEventListener("click", () => runAIQuery(aiInp ? aiInp.value : ""));
-  body.querySelectorAll("[data-aiq]").forEach(chip => chip.addEventListener("click", () => runAIQuery(chip.dataset.aiq)));
-  document.getElementById("btn-clear-ai-ans")?.addEventListener("click", () => {
-    lastLocalAIAnswer = null;
-    renderCanopyStudio();
-  });
-
   /* Category Checkboxes & Batch Execution (Immediate Reversible Trash; Confirmed Irreversible Empty/Cache) */
   body.querySelectorAll(".sc-item-chk").forEach(chk => {
     chk.addEventListener("change", () => {
@@ -4979,9 +4918,6 @@ function bindPulseInteractions(body, allDrives, activeDrive, scopedCats) {
       toast(r?.message || "Moved to Trash", !r?.ok);
       if (r && r.ok) {
         purgeCleanedPathsFromReport(r.trashedPaths || [p]);
-        if (lastLocalAIAnswer && Array.isArray(lastLocalAIAnswer.items)) {
-          lastLocalAIAnswer.items = lastLocalAIAnswer.items.filter(x => x.path !== p);
-        }
         Promise.all(AppState.cards.map(c => window.loadCardDirectory(c)));
       }
       renderCanopyStudio();
@@ -5564,6 +5500,14 @@ window.__canopyEvent = function(event, payload) {
       });
       if (touched) window.renderCardDOM(card);
     }
+  } else if (event === "gitStatusUpdated") {
+    if (payload && payload.path) {
+      const card = AppState.cards.find(c => c.path === payload.path);
+      if (card) {
+        card.gitStatus = (payload.gitStatus && payload.gitStatus.isRepo) ? payload.gitStatus : null;
+        window.renderCardDOM(card);
+      }
+    }
   } else if (event === "transferProgress") {
     window.handleTransferProgressEvent(payload);
   } else if (event === "hashProgress") {
@@ -5767,11 +5711,564 @@ async function handleMenuCommand(cmd) {
     case "openDrivesModal":
       window.toggleCanopyStudio();
       break;
-    case "openHelp": openThemeStudioModal(); break;
+    case "openTour":
+      window.startCanopyInteractiveTour(0);
+      break;
+    case "openHelp":
+      window.openCanopyPlaybookModal("vsfinder");
+      break;
+    case "openThemeStudio":
+      openThemeStudioModal();
+      break;
     case "reindex": CanopyBridge.call("reindex"); toast("Rebuilding SQLite drive index…"); break;
     case "privacySettings": CanopyBridge.call("openPrivacySettings"); break;
   }
 }
+
+/* ==================== INTERACTIVE FIRST-RUN GUIDED SPOTLIGHT TOUR & 10× FINDER PLAYBOOK ==================== */
+let __activeTourIndex = -1;
+let __tourKeyHandler = null;
+let __tourResizeHandler = null;
+
+window.loadStarterCanvasIfEmpty = async function() {
+  if (AppState.activePage !== "canvas") window.switchToCanvasPage();
+  const home = AppState.sidebar?.homePath || "/";
+  const homeCard = await window.openOrFocusRootCard(home, "Home");
+  const dlPath = `${home}/Downloads`;
+  if (!AppState.cards.some(c => c.path === dlPath)) {
+    if (homeCard) await window.openChildFolderCard(homeCard, dlPath);
+    else await window.openOrFocusRootCard(dlPath, "Downloads", "#a855f7");
+  }
+  if (window.fitAllCards) window.fitAllCards();
+};
+
+const CANOPY_TOUR_STEPS = [
+  {
+    id: "welcome",
+    kicker: "STEP 1 OF 7 · WELCOME TO CANOPY",
+    title: "Your New Default Finder — 10× Faster & Spatial",
+    target: null,
+    placement: "center",
+    beforeEnter: () => { if (AppState.activePage !== "canvas") window.switchToCanvasPage(); },
+    bodyHTML: () => `
+      <p class="tour-lead">Canopy replaces overlapping macOS Finder windows with <strong>one connected spatial canvas</strong>, an instant global launcher, and a native disk &amp; memory command deck — all running locally in <strong>&lt;100 MB RAM</strong> and <strong>0.0% idle CPU</strong>.</p>
+      <div class="tour-chip-grid">
+        <div class="tour-mini-pill"><strong>100% Finder Reflexes</strong><span>Space, Return, ⌘C/X/V, ⌘Z, ⌘I &amp; Drag-Out</span></div>
+        <div class="tour-mini-pill"><strong>Archives = Folders</strong><span>Double-click .zip / .7z / .rar with 0 extraction</span></div>
+        <div class="tour-mini-pill"><strong>Offline Drive Vault</strong><span>Browse &amp; search external SSDs even unplugged</span></div>
+        <div class="tour-mini-pill"><strong>0 B Cloud Pull</strong><span>Indexes Google Drive, iCloud &amp; OneDrive safely</span></div>
+      </div>
+      <div class="tour-inline-cta">
+        <button type="button" class="secondary-btn sm" id="tour-btn-load-starter">⚡ Load Starter Canvas (Home + Downloads)</button>
+      </div>`
+  },
+  {
+    id: "finder_muscle",
+    kicker: "STEP 2 OF 7 · SPATIAL STUDIO & FINDER PARITY",
+    title: "Zero Re-Learning — Every Finder Shortcut Works",
+    target: "#sidebar",
+    placement: "right",
+    beforeEnter: () => {
+      if (AppState.activePage !== "canvas") window.switchToCanvasPage();
+      const sb = document.getElementById("sidebar");
+      if (sb && sb.classList.contains("collapsed")) toggleSidebar();
+    },
+    bodyHTML: () => `
+      <p class="tour-lead">Click any Favorite, Physical SSD, or Cloud Drive in the sidebar to spawn a root card. Click subfolders to branch live-wired child cards instead of losing track of stacked windows.</p>
+      <ul class="tour-hack-list">
+        <li><kbd>Space</kbd> <strong>Quick Look + <kbd>↑</kbd>/<kbd>↓</kbd> Scrub:</strong> Preview video, audio, PDFs &amp; RAW stills while arrowing up/down the list.</li>
+        <li><kbd>Return</kbd> <strong>Inline &amp; Batch Rename:</strong> Select 1 file to rename, or 20 files for numbered/regex batch rename.</li>
+        <li><strong>Native App Drag &amp; Drop:</strong> Drag files straight out into Premiere Pro, DaVinci Resolve, Final Cut, Slack, or Desktop (<kbd>⌥</kbd>-drag copies).</li>
+      </ul>`
+  },
+  {
+    id: "canvas_lock",
+    kicker: "STEP 3 OF 7 · DAILY PRO HACK #1",
+    title: "Lock Canvas (⌘L) for Effortless Zero-Drift Scrolling",
+    target: "#spatial-dock",
+    placement: "top",
+    beforeEnter: () => { if (AppState.activePage !== "canvas") window.switchToCanvasPage(); },
+    bodyHTML: () => `
+      <p class="tour-lead">Once your project folders are arranged, press <kbd>⌘L</kbd> (or click the Lock on the bottom dock):</p>
+      <ul class="tour-hack-list">
+        <li><kbd>⌘L</kbd> <strong>Hover-Scroll Mode:</strong> Freezes camera panning so two-finger trackpad scrolling glides cleanly inside whichever folder card you hover or select.</li>
+        <li><kbd>⌘1</kbd>–<kbd>⌘4</kbd> &amp; <kbd>⌘9</kbd> <strong>1-Key Layouts:</strong> Snap branches Right, Down, Radial, or Grid, and press <kbd>⌘9</kbd> to frame everything in view.</li>
+        <li><kbd>⌥⌘N</kbd> <strong>Click-Safe Sticky Notes:</strong> Pin shot checklists or zone headers right beside folders — locked until clicked so <kbd>⌘X</kbd>/<kbd>⌘V</kbd> never edits notes accidentally.</li>
+      </ul>`
+  },
+  {
+    id: "power_engine",
+    kicker: "STEP 4 OF 7 · 10× FILE SUPERPOWERS",
+    title: "9 Built-In Power Tools Finder Simply Doesn't Have",
+    target: "#btn-toggle-shelf",
+    placement: "bottom",
+    beforeEnter: () => { if (AppState.activePage !== "canvas") window.switchToCanvasPage(); },
+    bodyHTML: () => `
+      <ul class="tour-hack-list">
+        <li><strong>📦 Archives Open Like Folders:</strong> Double-click any <code>.zip</code>, <code>.7z</code>, <code>.rar</code>, <code>.tar.gz</code>, or <code>.iso</code> to Quick Look or drag out 1 file without extracting the rest.</li>
+        <li><kbd>⇧⌘B</kbd> <strong>Drop Basket:</strong> Collect files across 4 different drives, then batch Move, Copy, or <strong>⇪ Drag All</strong> into another app at once.</li>
+        <li><kbd>⌃⌘O</kbd> <strong>Smart Organizer + True <kbd>⌘Z</kbd> Undo:</strong> Preview auto-tidying rules with zero risk, undo folder flattening, and even <strong>Put Back</strong> files from macOS Trash with <kbd>⌘Z</kbd>.</li>
+        <li><strong>Offline Converter, Smart <kbd>⌘V</kbd> &amp; Drive Unlocker:</strong> Right-click to convert images/audio/video/CSV↔JSON offline, press <kbd>⌘V</kbd> to paste a screenshot or JSON snippet directly as a file, or auto-see which app blocks Drive Eject.</li>
+      </ul>`
+  },
+  {
+    id: "pulse_deck",
+    kicker: "STEP 5 OF 7 · CANOPY PULSE & MENU BAR (⇧⌘I)",
+    title: "Full Mac Disk, App & Memory Command Deck",
+    target: "#pulse-sidebar-nav",
+    placement: "right",
+    beforeEnter: async () => {
+      await window.openCanopyStudio("overview", null, false);
+    },
+    bodyHTML: () => `
+      <p class="tour-lead">Switch to <strong>Pulse</strong> (<kbd>⇧⌘I</kbd> or the sidebar switch) — or click the <strong>Canopy Leaf</strong> in your macOS Menu Bar anytime — for 100% verified, zero-placeholder system care:</p>
+      <ul class="tour-hack-list">
+        <li><strong>Sweep &amp; Complete App Uninstaller:</strong> Reclaim leftover <code>.dmg</code> installers, scratch caches, and orphaned <code>~/Library</code> leftovers in 1 click.</li>
+        <li><strong>Cloud &amp; Space Map:</strong> See exact local SSD cache vs. <code>0 B</code> online-only cloud volume per account, and jump any heavy folder straight onto Studio.</li>
+        <li><strong>16-Tool Toolbox:</strong> Includes a non-destructive 3-second uncached Drive Read/Write Speed Benchmark, RAM Purifier, DNS Flush &amp; Permission Repair.</li>
+      </ul>`
+  },
+  {
+    id: "omni_launcher",
+    kicker: "STEP 6 OF 7 · OMNI LAUNCHER (⌘K & GLOBAL ⌥SPACE)",
+    title: "Apps, Offline Vault Search, Timecode Math & Shell",
+    target: "#omni-search-shell",
+    placement: "bottom",
+    beforeEnter: () => { if (AppState.activePage !== "canvas") window.switchToCanvasPage(); },
+    bodyHTML: () => `
+      <p class="tour-lead">Press <kbd>⌘K</kbd> inside Canopy — or <kbd>⌥Space</kbd> from <strong>anywhere in macOS</strong> — for a split-pane command launcher:</p>
+      <ul class="tour-hack-list">
+        <li><strong>Launch &amp; Quit Apps + System Settings:</strong> Type acronyms like <code>sfx</code> or <code>pr</code> to launch apps in milliseconds.</li>
+        <li><strong>Search Unplugged Drives + Clipboard Vault:</strong> Instant FTS5 search across mounted drives AND unplugged external vaults, plus pinned clipboard history.</li>
+        <li><strong>24fps Timecode, Unit Math &amp; <kbd>⌘G</kbd> Folder Shell:</strong> Type <code>360 frames at 24fps</code>, <code>245 gb to tb</code>, or click <code>&gt;_</code> (<kbd>⌘G</kbd>) on any folder card to run <code>code .</code> or <code>git status</code>.</li>
+      </ul>`
+  },
+  {
+    id: "themes_finish",
+    kicker: "STEP 7 OF 7 · 5 DESIGN LANGUAGES × 5 FONTS",
+    title: "Make It Yours — & Open the 10× Playbook Anytime",
+    target: "#btn-theme-studio",
+    placement: "bottom",
+    beforeEnter: () => { if (AppState.activePage !== "canvas") window.switchToCanvasPage(); },
+    bodyHTML: () => {
+      const curT = AppState.theme || "aurora";
+      const curM = AppState.colorMode || "dark";
+      const pills = [
+        { id: "aurora", label: "Aurora" },
+        { id: "glassmorphism", label: "Liquid Glass" },
+        { id: "neobrutalism", label: "Neo-Brutal" },
+        { id: "bento", label: "Swiss Bento" },
+        { id: "cinema", label: "Cinema" }
+      ];
+      return `
+        <p class="tour-lead">Every theme pairs a crafted design language with its own signature typeface across Studio, Pulse, Omni, and the Menu Bar. Try switching live right now:</p>
+        <div class="tour-theme-try-row">
+          ${pills.map(p => `<button type="button" class="tour-theme-pill${curT === p.id ? " active" : ""}" data-tour-theme="${p.id}">${p.label}</button>`).join("")}
+          <button type="button" class="tour-theme-pill" id="tour-flip-mode">${curM === "light" ? "☾ Dark" : "☀ Light"}</button>
+        </div>
+        <p class="tour-subnote">Click the <strong>?</strong> button in the top-right bar (or press <kbd>⌘/</kbd>) anytime to open the full <strong>Finder → Canopy 10× Playbook &amp; 12 Pro Hacks</strong>.</p>`;
+    }
+  }
+];
+
+function positionCanopyTourElements(step) {
+  const ring = document.getElementById("tour-spotlight-ring");
+  const card = document.getElementById("tour-popover-card");
+  if (!ring || !card) return;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const margin = 14;
+  let targetEl = step.target ? document.querySelector(step.target) : null;
+  let tr = targetEl ? targetEl.getBoundingClientRect() : null;
+  if (tr && (tr.width < 8 || tr.height < 8 || tr.right < 0 || tr.bottom < 0 || tr.left > vw || tr.top > vh)) {
+    tr = null;
+  }
+
+  if (!tr || step.placement === "center") {
+    ring.classList.add("hidden");
+    card.classList.add("is-centered");
+    const cw = Math.min(520, vw - margin * 2);
+    card.style.width = `${cw}px`;
+    const ch = card.offsetHeight || 340;
+    card.style.left = `${Math.max(margin, Math.round((vw - cw) * 0.5))}px`;
+    card.style.top = `${Math.max(margin, Math.round((vh - ch) * 0.5))}px`;
+    return;
+  }
+
+  card.classList.remove("is-centered");
+  const pad = 6;
+  const rx = Math.max(4, Math.round(tr.left - pad));
+  const ry = Math.max(4, Math.round(tr.top - pad));
+  const rw = Math.min(vw - rx - 4, Math.round(tr.width + pad * 2));
+  const rh = Math.min(vh - ry - 4, Math.round(tr.height + pad * 2));
+
+  ring.classList.remove("hidden");
+  ring.style.left = `${rx}px`;
+  ring.style.top = `${ry}px`;
+  ring.style.width = `${rw}px`;
+  ring.style.height = `${rh}px`;
+
+  const cw = Math.min(440, vw - margin * 2);
+  card.style.width = `${cw}px`;
+  const ch = card.offsetHeight || 310;
+  const gap = 14;
+
+  let left = Math.round(rx + rw * 0.5 - cw * 0.5);
+  let top = Math.round(ry + rh + gap);
+
+  if (step.placement === "right") {
+    if (rx + rw + gap + cw <= vw - margin) {
+      left = rx + rw + gap;
+      top = Math.round(ry + Math.min(24, rh * 0.12));
+    }
+  } else if (step.placement === "top") {
+    if (ry - gap - ch >= margin) {
+      top = ry - gap - ch;
+    }
+  } else if (step.placement === "bottom") {
+    if (ry + rh + gap + ch > vh - margin && ry - gap - ch >= margin) {
+      top = ry - gap - ch;
+    }
+  }
+
+  left = Math.max(margin, Math.min(vw - cw - margin, left));
+  top = Math.max(margin, Math.min(vh - ch - margin, top));
+  card.style.left = `${left}px`;
+  card.style.top = `${top}px`;
+}
+
+window.goToCanopyTourStep = async function(idx) {
+  const overlay = document.getElementById("canopy-tour-overlay");
+  const card = document.getElementById("tour-popover-card");
+  if (!overlay || !card) return;
+  const clamped = Math.max(0, Math.min(CANOPY_TOUR_STEPS.length - 1, idx));
+  __activeTourIndex = clamped;
+  const step = CANOPY_TOUR_STEPS[clamped];
+
+  if (typeof step.beforeEnter === "function") {
+    await step.beforeEnter();
+  }
+
+  const isFirst = clamped === 0;
+  const isLast = clamped === CANOPY_TOUR_STEPS.length - 1;
+  const dotsHTML = CANOPY_TOUR_STEPS.map((s, i) =>
+    `<button type="button" class="tour-dot${i === clamped ? " active" : ""}" data-tour-goto="${i}" aria-label="Go to step ${i + 1}"></button>`
+  ).join("");
+
+  card.innerHTML = `
+    <div class="tour-card-top">
+      <span class="tour-kicker">${esc(step.kicker)}</span>
+      <button type="button" class="tour-skip-btn" id="tour-btn-skip" title="Close tour (Esc)">Skip ✕</button>
+    </div>
+    <h3 class="tour-title">${esc(step.title)}</h3>
+    <div class="tour-body">${step.bodyHTML()}</div>
+    <div class="tour-footer">
+      <div class="tour-step-dots">${dotsHTML}</div>
+      <div class="tour-nav-btns">
+        ${!isFirst ? `<button type="button" class="secondary-btn sm" id="tour-btn-prev">← Back</button>` : ""}
+        ${isLast ? `<button type="button" class="secondary-btn sm" id="tour-btn-open-playbook">10× Playbook</button>` : ""}
+        <button type="button" class="primary-btn sm" id="tour-btn-next">${isLast ? "Finish Tour ✓" : "Next →"}</button>
+      </div>
+    </div>`;
+
+  overlay.classList.remove("hidden");
+  positionCanopyTourElements(step);
+  requestAnimationFrame(() => positionCanopyTourElements(step));
+
+  document.getElementById("tour-btn-skip")?.addEventListener("click", () => window.endCanopyInteractiveTour(true));
+  document.getElementById("tour-btn-prev")?.addEventListener("click", () => window.goToCanopyTourStep(clamped - 1));
+  document.getElementById("tour-btn-next")?.addEventListener("click", () => {
+    if (isLast) window.endCanopyInteractiveTour(true);
+    else window.goToCanopyTourStep(clamped + 1);
+  });
+  document.getElementById("tour-btn-open-playbook")?.addEventListener("click", () => {
+    window.endCanopyInteractiveTour(true);
+    window.openCanopyPlaybookModal("hacks");
+  });
+  document.getElementById("tour-btn-load-starter")?.addEventListener("click", async () => {
+    await window.loadStarterCanvasIfEmpty();
+    toast("Opened Home + Downloads connected on your Spatial Canvas");
+  });
+  card.querySelectorAll("[data-tour-goto]").forEach(dot => {
+    dot.addEventListener("click", () => window.goToCanopyTourStep(Number(dot.dataset.tourGoto)));
+  });
+  card.querySelectorAll("[data-tour-theme]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      window.applyCanopyThemeChoice(btn.dataset.tourTheme);
+      window.goToCanopyTourStep(clamped);
+    });
+  });
+  document.getElementById("tour-flip-mode")?.addEventListener("click", () => {
+    window.toggleDarkLightMode();
+    window.goToCanopyTourStep(clamped);
+  });
+};
+
+window.startCanopyInteractiveTour = async function(startIndex = 0) {
+  closeModals();
+  document.getElementById("search-results-panel")?.classList.add("hidden");
+  if ((AppState.onboardingSeenVersion || 0) < 1) {
+    AppState.onboardingSeenVersion = 1;
+    window.scheduleSaveState();
+  }
+  if (!__tourKeyHandler) {
+    __tourKeyHandler = (ev) => {
+      if (__activeTourIndex < 0) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        window.endCanopyInteractiveTour(true);
+      } else if (ev.key === "ArrowRight") {
+        ev.preventDefault();
+        if (__activeTourIndex < CANOPY_TOUR_STEPS.length - 1) window.goToCanopyTourStep(__activeTourIndex + 1);
+        else window.endCanopyInteractiveTour(true);
+      } else if (ev.key === "ArrowLeft" && __activeTourIndex > 0) {
+        ev.preventDefault();
+        window.goToCanopyTourStep(__activeTourIndex - 1);
+      }
+    };
+    window.addEventListener("keydown", __tourKeyHandler, true);
+  }
+  if (!__tourResizeHandler) {
+    __tourResizeHandler = () => {
+      if (__activeTourIndex >= 0 && CANOPY_TOUR_STEPS[__activeTourIndex]) {
+        positionCanopyTourElements(CANOPY_TOUR_STEPS[__activeTourIndex]);
+      }
+    };
+    window.addEventListener("resize", __tourResizeHandler, { passive: true });
+  }
+  const scrim = document.getElementById("tour-backdrop-scrim");
+  if (scrim && !scrim._boundClose) {
+    scrim._boundClose = true;
+    scrim.addEventListener("click", () => window.endCanopyInteractiveTour(true));
+  }
+  await window.goToCanopyTourStep(startIndex);
+};
+
+window.endCanopyInteractiveTour = function(markSeen = true) {
+  __activeTourIndex = -1;
+  document.getElementById("canopy-tour-overlay")?.classList.add("hidden");
+  document.getElementById("tour-spotlight-ring")?.classList.add("hidden");
+  if (__tourKeyHandler) {
+    window.removeEventListener("keydown", __tourKeyHandler, true);
+    __tourKeyHandler = null;
+  }
+  if (__tourResizeHandler) {
+    window.removeEventListener("resize", __tourResizeHandler);
+    __tourResizeHandler = null;
+  }
+  if (markSeen && (AppState.onboardingSeenVersion || 0) < 1) {
+    AppState.onboardingSeenVersion = 1;
+    window.scheduleSaveState();
+  }
+  if (AppState.activePage !== "canvas") {
+    window.switchToCanvasPage();
+  }
+};
+
+window.openCanopyPlaybookModal = function(initialTab = "vsfinder") {
+  let activeTab = initialTab || "vsfinder";
+
+  const vsRows = [
+    ["Folder Navigation", "Single path or overlapping windows", "Connected 2D folder tree with live wires & named Workspaces"],
+    ["ZIP / 7z / RAR / ISO", "Extracts entire archive to disk first", "Double-click opens archives as virtual folders — drag out 1 file"],
+    ["Unplugged External Drives", "Invisible once unplugged", "Offline SQLite Vault stays browseable & searchable via ⌘K"],
+    ["Undo & Trash Recovery", "Single basic undo; manual Put Back", "Multi-step ⌘Z / ⇧⌘Z stack — undoes Flatten, Organizer & Trash"],
+    ["Multi-Drive File Staging", "Open 3 Finder windows side-by-side", "⇧⌘B Drop Basket collects across drives + ⇪ Drag All into any app"],
+    ["Format Conversion", "Limited image Quick Actions only", "Offline Images, 48kHz Audio/Video, CSV ↔ JSON ↔ TSV & MD → HTML"],
+    ["Clipboard → File", "Requires opening Preview or TextEdit", "Press ⌘V on any folder card to save Screenshots or JSON/Text directly"],
+    ["“Disk In Use” Failed Eject", "Generic error — won't name culprit", "Auto-scans kernel lsof handles & offers 1-click Quit & Safe Eject"],
+    ["Cloud Drive Indexing", "Risk of background local hydration", "Strict 0 B metadata-only scan + 1-click local SSD cache eviction"],
+    ["Disk Care & Launcher", "Requires 3 separate paid utilities", "Built-in Pulse Sweep, App Uninstaller, ⌥Space Omni & Menu Bar (<100 MB)"]
+  ];
+
+  const hacks = [
+    { badge: "HACK 01 · ⌘L", title: "Lock Canvas for Zero-Drift Hover Scrolling", desc: "Press ⌘L once your cards are placed. The canvas camera locks completely and your trackpad scrolls whichever folder card your cursor hovers over.", act: "lock", actLbl: "Toggle Lock" },
+    { badge: "HACK 02 · ARCHIVES", title: "Peek & Pull 1 File Out of a 20 GB .zip / .7z / .rar", desc: "Double-click any archive to open it as a child card. Press Space to Quick Look or drag a single file straight to Desktop without extracting the archive.", act: "", actLbl: "" },
+    { badge: "HACK 03 · ⌘V", title: "Paste Screenshots or JSON Straight Into a Folder", desc: "Copy any screenshot, image, or JSON/Markdown/code snippet to your clipboard, click a folder card, and press ⌘V — Canopy creates a clean timestamped file automatically.", act: "", actLbl: "" },
+    { badge: "HACK 04 · ⌃⌘O", title: "Auto-Tidy Messy Downloads with Zero-Risk Dry-Run", desc: "Press ⌃⌘O on Downloads or any shoot folder to preview sorting by Kind, YYYY-MM, or Camera Intake before a single file moves — 100% reversible with ⌘Z.", act: "organizer", actLbl: "Try Organizer" },
+    { badge: "HACK 05 · ⇧⌘B", title: "Cross-Drive Drop Basket + ⇪ Drag All to Premiere", desc: "Collect selects from internal SSD, external RAID, and Google Drive into the Drop Basket (⇧⌘B), then drag the ⇪ Drag All handle straight into Premiere, DaVinci, or Slack.", act: "basket", actLbl: "Open Basket" },
+    { badge: "HACK 06 · ⌘Z", title: "Put Back from Trash & Undo Flatten Folder", desc: "Flattened a nested folder tree or trashed a file by mistake? Press ⌘Z (or click Undo in the bottom status bar) to restore the exact nested folder hierarchy.", act: "", actLbl: "" },
+    { badge: "HACK 07 · ⌘G", title: "Run code ., git status, or Path Jumps on Any Card", desc: "Click the >_ button on any folder card header (or press ⌘G) to jump to ~/Desktop, open VS Code / Cursor here, or run any quick zsh / Git command.", act: "quickcmd", actLbl: "Open >_ Runner" },
+    { badge: "HACK 08 · ⌘I", title: "Single-Pass SHA-256 Checksum Paste-Verifier", desc: "Open Inspector (⌘I) on any file, click Compute Hashes (CRC32/MD5/SHA-256/SHA-512), and paste a vendor checksum to get an instant green ✓ MATCH badge.", act: "inspector", actLbl: "Toggle ⌘I" },
+    { badge: "HACK 09 · ⌥SPACE", title: "24fps Timecode, Storage Math & Offline Drive Search", desc: "Press ⌘K or global ⌥Space and type '360 frames at 24fps', '245 gb to tb', '#fde047', an app acronym ('sfx'), or a filename on an unplugged hard drive.", act: "omni", actLbl: "Try ⌘K Math" },
+    { badge: "HACK 10 · EJECT", title: "Instant 'What's Blocking Drive Eject?' Unlocker", desc: "When macOS refuses to eject an external drive, Canopy automatically lists every process holding open files on that volume with 1-click Quit & Eject.", act: "", actLbl: "" },
+    { badge: "HACK 11 · ⇧⌘K", title: "SHA-256 Verified 2-Way Folder Backup & Sync", desc: "Compare two shoot or backup folders (with 2s exFAT timestamp tolerance) and mirror missing/newer files with optional post-copy SHA-256 verification.", act: "compare", actLbl: "Open Sync" },
+    { badge: "HACK 12 · BENCH", title: "3-Second Uncached SSD / RAID Speed Benchmark", desc: "Test real F_NOCACHE sequential Write/Read MB/s and small-file burst speed on any internal or external drive before starting a big transfer.", act: "bench", actLbl: "Run Benchmark" }
+  ];
+
+  const renderPlaybook = () => {
+    let tabBody = "";
+    if (activeTab === "vsfinder") {
+      tabBody = `
+        <div class="playbook-banner">
+          <div>
+            <strong>100% of Apple Finder's Muscle Memory — 10× the Speed &amp; Capability.</strong>
+            <div style="font-size:11.6px;color:var(--text-secondary);margin-top:2px">Keep using <kbd>Space</kbd>, <kbd>Return</kbd>, <kbd>⌘C/X/V</kbd>, <kbd>⌘Z</kbd>, <kbd>⌘I</kbd>, <kbd>⌘[</kbd>/<kbd>⌘]</kbd>, Tags &amp; Drag-Out exactly like Finder — with zero window clutter.</div>
+          </div>
+        </div>
+        <div class="playbook-vs-table">
+          <div class="playbook-vs-hdr">
+            <span>Workflow</span>
+            <span>Default macOS Finder</span>
+            <span>Canopy 10× Spatial Engine</span>
+          </div>
+          ${vsRows.map(([wf, fnd, cnp]) => `
+            <div class="playbook-vs-row">
+              <div class="pb-wf">${esc(wf)}</div>
+              <div class="pb-fnd">${esc(fnd)}</div>
+              <div class="pb-cnp">✓ ${esc(cnp)}</div>
+            </div>`).join("")}
+        </div>`;
+    } else if (activeTab === "hacks") {
+      tabBody = `
+        <div class="playbook-hack-grid">
+          ${hacks.map(h => `
+            <div class="playbook-hack-card">
+              <div class="pb-hack-top">
+                <span class="pb-hack-badge">${esc(h.badge)}</span>
+                ${h.act ? `<button type="button" class="secondary-btn sm" data-pb-act="${esc(h.act)}">${esc(h.actLbl)} →</button>` : ""}
+              </div>
+              <div class="pb-hack-title">${esc(h.title)}</div>
+              <div class="pb-hack-desc">${esc(h.desc)}</div>
+            </div>`).join("")}
+        </div>`;
+    } else if (activeTab === "shortcuts") {
+      const groups = [
+        {
+          title: "1. Familiar Finder Essentials",
+          items: [
+            ["Space (then ↑ / ↓)", "Native Quick Look + live arrow scrub"],
+            ["Return", "Inline Rename (or Batch Rename on multi-select)"],
+            ["⌘C / ⌘X / ⌘V", "Copy, Cut-Move, or Smart Paste Screenshot/Text as File"],
+            ["⌥⌘C", "Copy full POSIX file/folder path(s)"],
+            ["⌘Z / ⇧⌘Z", "Multi-Step Undo & Redo (incl. Trash Put Back & Flatten)"],
+            ["⌘Delete / ⌥⌘Delete", "Move to Trash / Delete Immediately"],
+            ["⌘I", "Dynamic Aspect-Ratio Inspector + Checksums"],
+            ["⇧⌘N / ⌃⌘N", "New Folder / New Folder with Selection"],
+            ["⌘[ / ⌘] / ⌘↑", "Back, Forward & Enclosing Parent Folder"],
+            ["⇧⌘.", "Toggle Hidden Dotfiles"]
+          ]
+        },
+        {
+          title: "2. Spatial Studio & Power Engine",
+          items: [
+            ["⌘L", "Lock / Unlock Canvas for Zero-Drift Hover Scrolling"],
+            ["⌘1 / ⌘2 / ⌘3 / ⌘4", "Auto-Arrange Tree Right, Down, Radial, or Grid"],
+            ["⌘9", "Fit All Open Cards in Viewport"],
+            ["⌥⌘N", "Add Click-Safe Spatial Sticky Note"],
+            ["⇧⌘B", "Toggle Multi-Drive Drop Basket / Shelf"],
+            ["⌃⌘O", "Smart Folder Organizer (with Dry-Run Preview)"],
+            ["⇧⌘K", "Compare & 2-Way Verified Folder Sync"],
+            ["⌘G", "Folder Path Jump or Quick zsh / Git Command (>_ )"],
+            ["⌘K / Global ⌥Space", "Canopy Omni App Launcher, Math, Vault & Search"],
+            ["⇧⌘I / ⌘/", "Toggle Canopy Pulse / Open 10× Playbook"]
+          ]
+        }
+      ];
+      tabBody = `
+        <div class="playbook-kbd-cols">
+          ${groups.map(g => `
+            <div class="playbook-kbd-box">
+              <div class="pb-kbd-hdr">${esc(g.title)}</div>
+              ${g.items.map(([k, d]) => `
+                <div class="pb-kbd-row">
+                  <kbd>${esc(k)}</kbd>
+                  <span>${esc(d)}</span>
+                </div>`).join("")}
+            </div>`).join("")}
+        </div>`;
+    } else {
+      tabBody = `
+        <div class="playbook-hack-grid">
+          <div class="playbook-hack-card">
+            <span class="pb-hack-badge">GUIDED SPOTLIGHT</span>
+            <div class="pb-hack-title">60-Second Interactive App Tour</div>
+            <div class="pb-hack-desc">Step-by-step live spotlight tour across Studio, Canvas Lock, Power Engine, Pulse, and Omni.</div>
+            <div style="margin-top:8px"><button type="button" class="primary-btn sm" data-pb-act="tour">▶ Start Guided Tour</button></div>
+          </div>
+          <div class="playbook-hack-card">
+            <span class="pb-hack-badge">STARTER WORKSPACE</span>
+            <div class="pb-hack-title">Populate Home + Downloads Tree</div>
+            <div class="pb-hack-desc">Spawn your Home folder connected to Downloads with live spatial wires in one click.</div>
+            <div style="margin-top:8px"><button type="button" class="secondary-btn sm" data-pb-act="starter">⚡ Open Starter Canvas</button></div>
+          </div>
+          <div class="playbook-hack-card">
+            <span class="pb-hack-badge">5 THEMES × 5 FONTS</span>
+            <div class="pb-hack-title">Theme, Typography &amp; Wallpaper Studio</div>
+            <div class="pb-hack-desc">Switch between Aurora, Liquid Glass, Neo-Brutalism, Swiss Bento &amp; Cinema Console with custom fonts.</div>
+            <div style="margin-top:8px"><button type="button" class="secondary-btn sm" data-pb-act="themes">Open Theme Studio</button></div>
+          </div>
+          <div class="playbook-hack-card">
+            <span class="pb-hack-badge">PULSE COMMAND DECK</span>
+            <div class="pb-hack-title">Sweep Disk, Uninstall Apps &amp; Free RAM</div>
+            <div class="pb-hack-desc">Jump into Canopy Pulse to clean installers/caches, inspect cloud drives, or run the 16-tool Toolbox.</div>
+            <div style="margin-top:8px"><button type="button" class="secondary-btn sm" data-pb-act="pulse">⚡ Open Canopy Pulse</button></div>
+          </div>
+          <div class="playbook-hack-card">
+            <span class="pb-hack-badge">AUTO-TIDY RULES</span>
+            <div class="pb-hack-title">Smart Folder Organizer (⌃⌘O)</div>
+            <div class="pb-hack-desc">Dry-run auto-categorization by Kind, Year-Month, or Shoot Intake on your active folder or Downloads.</div>
+            <div style="margin-top:8px"><button type="button" class="secondary-btn sm" data-pb-act="organizer">Open Smart Organizer</button></div>
+          </div>
+          <div class="playbook-hack-card">
+            <span class="pb-hack-badge">HARDWARE I/O</span>
+            <div class="pb-hack-title">3-Second Drive Speed Benchmark</div>
+            <div class="pb-hack-desc">Measure real uncached Write/Read MB/s and small-file metadata speed across internal or external drives.</div>
+            <div style="margin-top:8px"><button type="button" class="secondary-btn sm" data-pb-act="bench">▶ Run Speed Benchmark</button></div>
+          </div>
+        </div>`;
+    }
+
+    showInfoModal("Finder → Canopy 10× Mastery Playbook", `
+      <div class="playbook-shell">
+        <div class="playbook-topbar">
+          <div class="playbook-tabs" role="tablist">
+            <button type="button" class="playbook-tab${activeTab === "vsfinder" ? " active" : ""}" data-pb-tab="vsfinder">Finder → Canopy (10×)</button>
+            <button type="button" class="playbook-tab${activeTab === "hacks" ? " active" : ""}" data-pb-tab="hacks">12 Pro Tips &amp; Hacks</button>
+            <button type="button" class="playbook-tab${activeTab === "shortcuts" ? " active" : ""}" data-pb-tab="shortcuts">Shortcuts</button>
+            <button type="button" class="playbook-tab${activeTab === "launchers" ? " active" : ""}" data-pb-tab="launchers">Quick Launchers</button>
+          </div>
+          <button type="button" class="primary-btn sm" id="btn-pb-launch-tour">▶ 60s Guided Tour</button>
+        </div>
+        <div class="playbook-content">${tabBody}</div>
+      </div>
+    `);
+
+    const bodyEl = document.getElementById("info-modal-body");
+    bodyEl?.querySelectorAll("[data-pb-tab]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeTab = btn.dataset.pbTab;
+        renderPlaybook();
+      });
+    });
+    document.getElementById("btn-pb-launch-tour")?.addEventListener("click", () => {
+      closeModals();
+      window.startCanopyInteractiveTour(0);
+    });
+    bodyEl?.querySelectorAll("[data-pb-act]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const a = btn.dataset.pbAct;
+        closeModals();
+        if (a === "tour") window.startCanopyInteractiveTour(0);
+        else if (a === "starter") await window.loadStarterCanvasIfEmpty();
+        else if (a === "themes") openThemeStudioModal();
+        else if (a === "pulse") window.openCanopyStudio("overview", null, false);
+        else if (a === "lock") { if (AppState.activePage !== "canvas") window.switchToCanvasPage(); window.toggleCanvasLock(); }
+        else if (a === "organizer") window.openSmartOrganizerModal();
+        else if (a === "basket") { if (AppState.activePage !== "canvas") window.switchToCanvasPage(); document.getElementById("btn-toggle-shelf")?.click(); }
+        else if (a === "quickcmd") window.openQuickFolderCommandModal();
+        else if (a === "inspector") { if (AppState.activePage !== "canvas") window.switchToCanvasPage(); document.getElementById("btn-toggle-inspector")?.click(); }
+        else if (a === "omni") window.openOmniPalette("360 frames at 24fps", "all");
+        else if (a === "compare") openCompareModal();
+        else if (a === "bench") window.openDriveSpeedBenchmarkModal();
+      });
+    });
+  };
+
+  renderPlaybook();
+};
 
 function toggleSidebar() {
   const sb = document.getElementById("sidebar");
@@ -6165,7 +6662,10 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-banner-dismiss-update")?.addEventListener("click", dismissUpdateBanner);
   document.getElementById("btn-banner-close-x")?.addEventListener("click", dismissUpdateBanner);
 
-  document.getElementById("btn-empty-open-home").addEventListener("click", () => window.openOrFocusRootCard(AppState.sidebar.homePath, "Home"));
+  document.getElementById("btn-open-tour-help")?.addEventListener("click", () => window.openCanopyPlaybookModal("vsfinder"));
+  document.getElementById("btn-empty-start-tour")?.addEventListener("click", () => window.startCanopyInteractiveTour(0));
+  document.getElementById("btn-empty-open-playbook")?.addEventListener("click", () => window.openCanopyPlaybookModal("hacks"));
+  document.getElementById("btn-empty-open-home").addEventListener("click", () => window.loadStarterCanvasIfEmpty());
   document.getElementById("btn-empty-choose").addEventListener("click", async () => {
     const res = await CanopyBridge.call("chooseFolder", { multiple: true });
     for (const p of (res.paths || [])) await window.openOrFocusRootCard(p);
@@ -6420,6 +6920,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       window.openOmniPalette();
+      return;
+    }
+    if (e.metaKey && !e.altKey && (e.key === "/" || e.key === "?")) {
+      e.preventDefault();
+      window.openCanopyPlaybookModal("vsfinder");
       return;
     }
     if (e.metaKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
@@ -6985,15 +7490,53 @@ window.runCanopySelfTest = async function() {
       assert(!!mbSnap.ok, `Captured Canopy Aurora Dual-Pane Menu Bar (${lens})`);
     }
 
-    // Test Step-Back to Overview
+    // Test Step-Back to Overview & Fast Directory Listing Speed
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="purify"]')?.click();
     await new Promise(r => setTimeout(r, 200));
     const steppedBack = window.stepBackStudioView();
-    assert(steppedBack && activeStorageTab === "overview", "Stepped back smoothly to Pulse Overview");
+    await new Promise(r => setTimeout(r, 340));
+    assert(
+      steppedBack && activeStorageTab === "overview" && document.querySelectorAll("#studio-body .cp-card").length === 4,
+      "Stepped back smoothly to clean 4-instrument Pulse Overview"
+    );
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_clean_overview.png` });
 
-    // Test Ask Local AI natural-language query
-    const aiRes = await CanopyBridge.call("storageAskAI", { query: "installed apps on macintosh hd" });
-    assert(!!aiRes.ok && typeof aiRes.answer === "string", `Local AI query succeeded: ${aiRes.answer}`);
+    // Benchmark hot directory listing latency (verifying 9-key APFS getattrlistbulk speedup)
+    const tList0 = performance.now();
+    const fastHomeList = await CanopyBridge.call("listDir", { path: AppState.sidebar.homePath, showHidden: false });
+    const listElapsedMs = Math.round((performance.now() - tList0) * 10) / 10;
+    assert(Array.isArray(fastHomeList.entries) && listElapsedMs < 180, `Lightning-fast directory listing verified (${listElapsedMs} ms for ${fastHomeList.entries?.length || 0} items)`);
+
+    // Verify Interactive Guided Spotlight Tour + Finder -> Canopy 10x Mastery Playbook
+    await window.startCanopyInteractiveTour(0);
+    await new Promise(r => setTimeout(r, 220));
+    const tourOverlay = document.getElementById("canopy-tour-overlay");
+    const heroRect = document.getElementById("tour-popover-card").getBoundingClientRect();
+    assert(
+      !tourOverlay.classList.contains("hidden") && heroRect.width >= 360 && heroRect.bottom <= window.innerHeight,
+      `Interactive Tour Stage 1 Hero rendered cleanly (${Math.round(heroRect.width)}x${Math.round(heroRect.height)}px)`
+    );
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_tour_hero.png` });
+
+    await window.goToCanopyTourStep(2);
+    await new Promise(r => setTimeout(r, 220));
+    const ringEl = document.getElementById("tour-spotlight-ring");
+    const step3Rect = document.getElementById("tour-popover-card").getBoundingClientRect();
+    assert(
+      !ringEl.classList.contains("hidden") && step3Rect.top >= 10 && step3Rect.bottom <= window.innerHeight - 10,
+      "Interactive Tour Stage 3 spotlighted Spatial Dock & clamped popover cleanly inside viewport"
+    );
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_tour_spotlight.png` });
+
+    window.endCanopyInteractiveTour(true);
+    assert(tourOverlay.classList.contains("hidden") && AppState.onboardingSeenVersion >= 1, "Tour dismissed cleanly & recorded onboardingSeenVersion = 1");
+
+    window.openCanopyPlaybookModal("hacks");
+    await new Promise(r => setTimeout(r, 200));
+    const hackCards = document.querySelectorAll("#info-modal-body .playbook-hack-card");
+    assert(hackCards.length === 12, `Finder → Canopy 10× Mastery Playbook rendered all ${hackCards.length} Pro Tips & Hacks`);
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_playbook_hacks.png` });
+    closeModals();
 
     // 8. Test Spotlight + Raycast Omni Launcher (⌘K In-App across Pulse & Studio + ⌥Space Floating Global Panel)
     const omniBoot = await CanopyBridge.call("omniBootstrap", { force: true });

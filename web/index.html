@@ -163,6 +163,7 @@
             <button id="btn-compare" class="pill-btn" title="Compare Two Folders & Find Duplicates (⇧⌘K)" aria-label="Compare Folders"></button>
             <button id="btn-share" class="pill-btn" title="macOS Share Sheet" aria-label="Share"></button>
             <button id="btn-toggle-inspector" class="pill-btn" title="Toggle Dynamic File Inspector (⌘I)" aria-label="Toggle Inspector"></button>
+            <button id="btn-open-tour-help" class="pill-btn tour-help-tb-btn" title="Finder → Canopy 10× Guide, Interactive Tour &amp; Pro Hacks (⌘/)" aria-label="Interactive Tour and Pro Tips">?</button>
             <button id="btn-more-menu" class="pill-btn shelf-toggle-btn" title="Studio Settings & Software Updates" aria-label="Settings and Updates">
               <span id="icon-more-slot" class="btn-svg-wrap"></span>
               <span id="settings-update-dot" class="settings-update-dot hidden" title="Update Available"></span>
@@ -222,13 +223,15 @@
           <!-- Empty Canvas Welcome Card -->
           <div id="empty-canvas-hint" class="empty-hint hidden">
             <div class="empty-hint-card">
+              <div class="empty-kicker">BEYOND MACOS FINDER · 10× SPATIAL WORKSPACE</div>
               <h3>Welcome to Canopy</h3>
-              <p>Create a spatial canvas, drop sticky notes & zone headers alongside live folders, or click any drive or cloud mount on the left.</p>
+              <p>Replace overlapping Finder windows with one connected 2D spatial canvas — browse inside archives without extracting, search unplugged drives, and manage your entire Mac in under 100 MB RAM.</p>
               <div class="empty-hint-actions">
-                <button id="btn-empty-new-ws" class="primary-btn">+ New Canvas</button>
-                <button id="btn-empty-add-note" class="secondary-btn">+ Sticky Note</button>
-                <button id="btn-empty-open-home" class="secondary-btn">Open Home</button>
+                <button id="btn-empty-start-tour" class="primary-btn">▶ 60-Second Interactive Tour</button>
+                <button id="btn-empty-open-home" class="secondary-btn">Open Home + Downloads</button>
+                <button id="btn-empty-new-ws" class="secondary-btn">+ New Canvas</button>
                 <button id="btn-empty-choose" class="secondary-btn">Choose Folder…</button>
+                <button id="btn-empty-open-playbook" class="secondary-btn">10× Tips &amp; Hacks (⌘/)</button>
               </div>
             </div>
           </div>
@@ -569,6 +572,13 @@
       </div>
       <div id="info-modal-body" class="modal-body"></div>
     </div>
+  </div>
+
+  <!-- INTERACTIVE FIRST-RUN SPOTLIGHT TOUR OVERLAY -->
+  <div id="canopy-tour-overlay" class="tour-overlay hidden" role="dialog" aria-modal="true" aria-label="Canopy Interactive Tour">
+    <div id="tour-backdrop-scrim" class="tour-backdrop-scrim"></div>
+    <div id="tour-spotlight-ring" class="tour-spotlight-ring hidden" aria-hidden="true"></div>
+    <div id="tour-popover-card" class="tour-popover-card"></div>
   </div>
 
   <!-- Toast notifications -->

@@ -15,6 +15,7 @@ enum FileOps {
         showHidden: Bool,
         calculateSizes: Bool = false,
         indexDB: IndexDB,
+        onAsyncGitStatus: ((String, [String: Any]) -> Void)? = nil,
         onAsyncFolderSizes: @escaping (String, [[String: Any]]) -> Void
     ) -> [String: Any] {
         let fm = FileManager.default
@@ -109,7 +110,7 @@ enum FileOps {
         let opts: FileManager.DirectoryEnumerationOptions = showHidden ? [] : [.skipsHiddenFiles]
         let urls: [URL]
         do {
-            urls = try fm.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: Array(FSInspector.resourceKeys), options: opts)
+            urls = try fm.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: FSInspector.directoryResourceKeys(forPath: path), options: opts)
         } catch {
             return [
                 "path": path,
@@ -183,7 +184,7 @@ enum FileOps {
             "name": path == "/" ? "Macintosh HD" : dirURL.lastPathComponent,
             "isVirtual": false,
             "isOffline": false,
-            "gitStatus": PowerGitEngine.gitStatus(forDirectory: path),
+            "gitStatus": PowerGitEngine.fastOrDeferredGitStatus(forDirectory: path, maxInlineWaitMs: 120, onDeferred: onAsyncGitStatus),
             "entries": infos.map { $0.toDict() }
         ]
     }
@@ -648,7 +649,7 @@ enum FileOps {
             let resolvedRoot = root.resolvingSymlinksInPath()
             guard let en = fm.enumerator(
                 at: resolvedRoot,
-                includingPropertiesForKeys: Array(FSInspector.resourceKeys),
+                includingPropertiesForKeys: FSInspector.directoryResourceKeys(forPath: resolvedRoot.path),
                 options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { return map }
             let prefix = resolvedRoot.path.hasSuffix("/") ? resolvedRoot.path : resolvedRoot.path + "/"
@@ -782,6 +783,9 @@ enum FileOps {
         }
         var d = info.toDict()
         d["exists"] = true
+        if let localizedKind = (try? u.resourceValues(forKeys: [.contentTypeKey]))?.contentType?.localizedDescription, !localizedKind.isEmpty {
+            d["kindLabel"] = localizedKind
+        }
         if let attrs = try? FileManager.default.attributesOfItem(atPath: path) {
             if let cdate = attrs[.creationDate] as? Date {
                 d["ctime"] = cdate.timeIntervalSince1970
@@ -936,14 +940,6 @@ enum FileOps {
                 indexDB.upsertEntries([info], volumeUUID: FSInspector.volumeUUID(for: p), sync: true)
             }
         }
-    }
-
-    static func setPosixWritable(path: String, writable: Bool) throws {
-        let fm = FileManager.default
-        let attrs = try fm.attributesOfItem(atPath: path)
-        let cur = (attrs[.posixPermissions] as? Int) ?? 0o644
-        let next = writable ? (cur | 0o200) : (cur & ~0o222)
-        try fm.setAttributes([.posixPermissions: next], ofItemAtPath: path)
     }
 
     static func deleteImmediately(paths: [String], indexDB: IndexDB) throws -> [String] {

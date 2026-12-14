@@ -1184,14 +1184,6 @@ final class CanopySpotlightController: NSObject, WKScriptMessageHandlerWithReply
             }
             replyHandler(["ok": true], nil)
 
-        case "storageAskAI":
-            let q = args["query"] as? String ?? ""
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else { return }
-                let ans = StorageAI.askLocalAI(query: q, driveScope: nil, indexDB: self.indexDB)
-                DispatchQueue.main.async { replyHandler(ans, nil) }
-            }
-
         case "omniOpenInMainApp":
             closePanel()
             let targetAction = args["targetAction"] as? String ?? "openPath"
