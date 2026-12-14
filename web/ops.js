@@ -8118,6 +8118,221 @@ window.runCanopyShowcaseCapture = async function(outDir) {
   };
   window.refreshStudioCalmActivity();
 
+  if (String(outDir || "").includes("everyday")) {
+    const nowE = Math.floor(Date.now() / 1000);
+    AppState.sidebar = {
+      homePath: "/Users/alex",
+      favorites: [
+        { id: "f1", name: "Recents", path: "__SPECIAL__/recents", kind: "favorite", icon: "recents", isOnline: true },
+        { id: "f2", name: "Applications", path: "/Applications", kind: "favorite", icon: "apps", isOnline: true },
+        { id: "f3", name: "Alex's Mac", path: "/Users/alex", kind: "favorite", icon: "home", isOnline: true },
+        { id: "f4", name: "Desktop", path: "/Users/alex/Desktop", kind: "favorite", icon: "desktop", isOnline: true },
+        { id: "f5", name: "Documents", path: "/Users/alex/Documents", kind: "favorite", icon: "documents", isOnline: true },
+        { id: "f6", name: "Downloads", path: "/Users/alex/Downloads", kind: "favorite", icon: "downloads", isOnline: true },
+        { id: "f7", name: "Pictures", path: "/Users/alex/Pictures", kind: "favorite", icon: "pictures", isOnline: true },
+        { id: "f8", name: "Movies", path: "/Users/alex/Movies", kind: "favorite", icon: "movies", isOnline: true }
+      ],
+      locations: [
+        { id: "l1", name: "iCloud Drive", path: "/Users/alex/iCloud", kind: "cloud", icon: "icloud", isOnline: true, totalBytes: 0, freeBytes: 0 },
+        { id: "l2", name: "Google Drive — Personal", path: "/CloudStorage/GoogleDrive-Personal", kind: "cloud", icon: "gdrive", isOnline: true, totalBytes: 0, freeBytes: 0 },
+        { id: "l3", name: "OneDrive — Work", path: "/CloudStorage/OneDrive-Work", kind: "cloud", icon: "onedrive", isOnline: true, totalBytes: 0, freeBytes: 0 },
+        { id: "l4", name: "Macintosh HD", path: "/", kind: "internal", icon: "macssd", isOnline: true, totalBytes: 512000000000, freeBytes: 184000000000 },
+        { id: "l5", name: "SanDisk 2TB Pocket SSD", path: "/Volumes/SanDisk_2TB", kind: "external", icon: "bootssd", isOnline: true, isEjectable: true, totalBytes: 2000000000000, freeBytes: 1380000000000 },
+        { id: "l6", name: "Home Backup USB", path: "/Volumes/Home_Backup", kind: "offline", icon: "offlinevault", isOnline: false, isEjectable: false, totalBytes: 4000000000000, freeBytes: 1920000000000 },
+        { id: "l7", name: "Trash", path: "/Users/alex/.Trash", kind: "trash", icon: "trash", isOnline: true, totalBytes: 0, freeBytes: 0 }
+      ],
+      tags: [
+        { name: "Red", color: "#ef4444" },
+        { name: "Orange", color: "#f97316" },
+        { name: "Yellow", color: "#eab308" },
+        { name: "Green", color: "#22c55e" },
+        { name: "Blue", color: "#3b82f6" },
+        { name: "Purple", color: "#a855f7" }
+      ]
+    };
+
+    const everydayCards = [
+      {
+        id: "e_root",
+        path: "/Users/alex/Life_&_Work_2026",
+        name: "Life_&_Travel_2026",
+        parentId: null,
+        rootColor: "#10b981",
+        x: 34, y: 52, w: 286, h: 326,
+        sortBy: "name", sortAsc: true, groupBy: "none",
+        isLoading: false,
+        entries: [
+          { name: "Japan_Summer_Trip", path: "/Users/alex/Life_&_Work_2026/Japan_Summer_Trip", isDir: true, kind: "folder", size: 0, calcSize: 14200000000, mtime: nowE - 900, ctime: nowE - 86400, tags: ["Blue"], cloudState: "local" },
+          { name: "Home_Taxes_&_Receipts", path: "/Users/alex/Life_&_Work_2026/Home_Taxes_&_Receipts", isDir: true, kind: "folder", size: 0, calcSize: 480000000, mtime: nowE - 1400, ctime: nowE - 86400, tags: ["Green"], cloudState: "local" },
+          { name: "Client_Brand_Pitch", path: "/Users/alex/Life_&_Work_2026/Client_Brand_Pitch", isDir: true, kind: "folder", size: 0, calcSize: 1850000000, mtime: nowE - 2400, ctime: nowE - 90000, tags: ["Purple"], cloudState: "local" },
+          { name: "Monthly_Budget_2026.xlsx", path: "/Users/alex/Life_&_Work_2026/Monthly_Budget_2026.xlsx", isDir: false, kind: "sheet", ext: "xlsx", size: 640000, mtime: nowE - 600, ctime: nowE - 40000, tags: [], cloudState: "local" },
+          { name: "Updated_Resume_2026.pdf", path: "/Users/alex/Life_&_Work_2026/Updated_Resume_2026.pdf", isDir: false, kind: "pdf", ext: "pdf", size: 1240000, mtime: nowE - 500, ctime: nowE - 30000, tags: ["Green"], cloudState: "local" }
+        ]
+      },
+      {
+        id: "e_trip",
+        path: "/Users/alex/Life_&_Work_2026/Japan_Summer_Trip",
+        name: "Japan_Summer_Trip",
+        parentId: "e_root",
+        rootColor: "#3b82f6",
+        x: 380, y: 26, w: 302, h: 292,
+        sortBy: "name", sortAsc: true, groupBy: "none",
+        isLoading: false,
+        entries: [
+          { name: "Kyoto_Best_Photos", path: "/Users/alex/Life_&_Work_2026/Japan_Summer_Trip/Kyoto_Best_Photos", isDir: true, kind: "folder", size: 0, calcSize: 9800000000, mtime: nowE - 700, ctime: nowE - 80000, tags: ["Orange"], cloudState: "local" },
+          { name: "Flight_Tickets_Tokyo.pdf", path: "/Users/alex/Life_&_Work_2026/Japan_Summer_Trip/Flight_Tickets_Tokyo.pdf", isDir: false, kind: "pdf", ext: "pdf", size: 2450000, mtime: nowE - 1100, ctime: nowE - 60000, tags: ["Green"], cloudState: "local" },
+          { name: "Hotel_Bookings.zip", path: "/Users/alex/Life_&_Work_2026/Japan_Summer_Trip/Hotel_Bookings.zip", isDir: false, kind: "archive", ext: "zip", size: 18400000, mtime: nowE - 1050, ctime: nowE - 60000, tags: [], cloudState: "local" },
+          { name: "Day_By_Day_Itinerary.pdf", path: "/Users/alex/Life_&_Work_2026/Japan_Summer_Trip/Day_By_Day_Itinerary.pdf", isDir: false, kind: "pdf", ext: "pdf", size: 3120000, mtime: nowE - 2000, ctime: nowE - 70000, tags: ["Blue"], cloudState: "local" }
+        ]
+      },
+      {
+        id: "e_photos",
+        path: "/Users/alex/Life_&_Work_2026/Japan_Summer_Trip/Kyoto_Best_Photos",
+        name: "Kyoto_Best_Photos",
+        parentId: "e_trip",
+        rootColor: "#f59e0b",
+        showFilterBar: true,
+        quickFilter: "all",
+        x: 742, y: 26, w: 318, h: 306,
+        sortBy: "name", sortAsc: true, groupBy: "none",
+        isLoading: false,
+        entries: [
+          { name: "Cherry_Blossom_Street.jpg", path: "/Users/alex/Life_&_Work_2026/Japan_Summer_Trip/Kyoto_Best_Photos/Cherry_Blossom_Street.jpg", isDir: false, kind: "image", ext: "jpg", size: 8400000, mtime: nowE - 400, ctime: nowE - 50000, tags: ["Green"], cloudState: "local" },
+          { name: "Shinkansen_Window_4K.mov", path: "/Users/alex/Life_&_Work_2026/Japan_Summer_Trip/Kyoto_Best_Photos/Shinkansen_Window_4K.mov", isDir: false, kind: "video", ext: "mov", size: 420000000, mtime: nowE - 380, ctime: nowE - 50000, tags: ["Green"], cloudState: "local" },
+          { name: "Ramen_Night_Market.jpg", path: "/Users/alex/Life_&_Work_2026/Japan_Summer_Trip/Kyoto_Best_Photos/Ramen_Night_Market.jpg", isDir: false, kind: "image", ext: "jpg", size: 6100000, mtime: nowE - 350, ctime: nowE - 50000, tags: ["Yellow"], cloudState: "local" },
+          { name: "Shared_Family_Album.mov", path: "/CloudStorage/GoogleDrive-Personal/Shared_Family_Album.mov", isDir: false, kind: "video", ext: "mov", size: 890000000, mtime: nowE - 300, ctime: nowE - 50000, tags: [], cloudState: "cloud_stub" }
+        ]
+      },
+      {
+        id: "e_tax",
+        path: "/Users/alex/Life_&_Work_2026/Home_Taxes_&_Receipts",
+        name: "Home_Taxes_&_Receipts",
+        parentId: "e_root",
+        rootColor: "#8b5cf6",
+        x: 380, y: 344, w: 302, h: 270,
+        sortBy: "name", sortAsc: true, groupBy: "none",
+        isLoading: false,
+        entries: [
+          { name: "Tax_Return_2026_Signed.pdf", path: "/Users/alex/Life_&_Work_2026/Home_Taxes_&_Receipts/Tax_Return_2026_Signed.pdf", isDir: false, kind: "pdf", ext: "pdf", size: 4200000, mtime: nowE - 800, ctime: nowE - 40000, tags: ["Green"], cloudState: "local" },
+          { name: "Home_Insurance_Policy.pdf", path: "/Users/alex/Life_&_Work_2026/Home_Taxes_&_Receipts/Home_Insurance_Policy.pdf", isDir: false, kind: "pdf", ext: "pdf", size: 2800000, mtime: nowE - 600, ctime: nowE - 40000, tags: ["Blue"], cloudState: "local" },
+          { name: "Laptop_Invoice_Receipt.pdf", path: "/Users/alex/Life_&_Work_2026/Home_Taxes_&_Receipts/Laptop_Invoice_Receipt.pdf", isDir: false, kind: "pdf", ext: "pdf", size: 940000, mtime: nowE - 700, ctime: nowE - 40000, tags: [], cloudState: "local" }
+        ]
+      }
+    ];
+
+    const everydayNotes = [
+      {
+        id: "en_1",
+        title: "BEFORE FRIDAY TRIP",
+        body: "• Email passport scan & flight tickets\n• Share Kyoto photo album with family\n• Clean 18 GB of old Downloads on Mac",
+        color: "#fde047",
+        style: "note",
+        x: 742, y: 358, w: 318, h: 176
+      }
+    ];
+
+    AppState.workspaces = [
+      { id: "ws_home", name: "Life & Travel Hub", icon: "🏡", panX: 28, panY: 18, zoom: 1.0, layoutMode: "right", cards: everydayCards, notes: everydayNotes },
+      { id: "ws_study", name: "Semester & Thesis", icon: "🎓", panX: 28, panY: 18, zoom: 1.0, layoutMode: "right", cards: [{}, {}, {}, {}], notes: [] },
+      { id: "ws_work", name: "Client & Freelance", icon: "💼", panX: 28, panY: 18, zoom: 1.0, layoutMode: "right", cards: [{}, {}, {}], notes: [] },
+      { id: "ws_fam", name: "Family Photos", icon: "📸", panX: 28, panY: 18, zoom: 1.0, layoutMode: "right", cards: [{}, {}, {}], notes: [] }
+    ];
+    AppState.activeWorkspaceId = "ws_home";
+    AppState.cards = everydayCards;
+    AppState.notes = everydayNotes;
+    AppState.activeCardId = "e_photos";
+    AppState.selectedPaths.clear();
+    AppState.selectedPaths.add("/Users/alex/Life_&_Work_2026/Japan_Summer_Trip/Kyoto_Best_Photos/Cherry_Blossom_Street.jpg");
+
+    window.applyCanopyThemeChoice("glassmorphism", { mode: "light", font: "rounded" });
+    AppState.wallpaper = { mode: "aurora-sky", customUrl: "", customName: "", blur: 5, dim: 5 };
+    AppState.wireStyle = "metro";
+    window.applyThemeAndStyle();
+    renderAllDemo();
+    await new Promise(r => setTimeout(r, 360));
+    await CanopyBridge.call("takeSnapshot", { path: `${outDir}/everyday-glass-light.png` });
+
+    window.applyCanopyThemeChoice("bento", { mode: "light", font: "swiss" });
+    AppState.wireStyle = "bezier";
+    window.applyThemeAndStyle();
+    renderAllDemo();
+    await new Promise(r => setTimeout(r, 320));
+    await CanopyBridge.call("takeSnapshot", { path: `${outDir}/everyday-bento-light.png` });
+
+    window.applyCanopyThemeChoice("neobrutalism", { mode: "light", font: "mono" });
+    AppState.wallpaper = { mode: "none", customUrl: "", customName: "", blur: 4, dim: 20 };
+    window.applyThemeAndStyle();
+    renderAllDemo();
+    await new Promise(r => setTimeout(r, 320));
+    await CanopyBridge.call("takeSnapshot", { path: `${outDir}/everyday-neobrutalism.png` });
+
+    window.applyCanopyThemeChoice("aurora", { mode: "dark", font: "avenir" });
+    AppState.wireStyle = "metro";
+    window.applyThemeAndStyle();
+    renderAllDemo();
+    await new Promise(r => setTimeout(r, 320));
+    await CanopyBridge.call("takeSnapshot", { path: `${outDir}/everyday-aurora-dark.png` });
+
+    // Everyday Pulse Screenshot
+    window.applyCanopyThemeChoice("glassmorphism", { mode: "light", font: "rounded" });
+    AppState.wallpaper = { mode: "pastel-prism", customUrl: "", customName: "", blur: 4, dim: 6 };
+    window.applyThemeAndStyle();
+    cachedAppsSuite = { totalAppsCount: 68, totalAppsBytes: 42400000000, orphanTotalBytes: 1850000000, apps: [], orphans: [] };
+    cachedProtectionSuite = { shields: [{ ok: true }, { ok: true }, { ok: true }, { ok: true }] };
+    lastStorageReport = {
+      summary: { installedAppsCount: 68, installedAppsBytes: 42400000000, trashReadable: true },
+      vitals: {
+        chipBrand: "Apple M3 Air",
+        coreTopology: "4P + 4E Cores",
+        cpuPercent: 4,
+        cpuUserExact: 2.6,
+        cpuSysExact: 1.4,
+        loadAvgFormatted: "0.84",
+        thermalLabel: "Cool · Fanless",
+        ramTotalBytes: 16 * 1073741824,
+        ramUsedBytes: 7.4 * 1073741824,
+        ramAvailableBytes: 8.6 * 1073741824,
+        ramAppBytes: 4.8 * 1073741824,
+        ramWiredBytes: 1.6 * 1073741824,
+        ramCompressedBytes: 1.0 * 1073741824,
+        ramPressure: "Optimal",
+        swapFormatted: "0 B",
+        uptimeFormatted: "4d 8h",
+        netDownFormatted: "96 MB/s",
+        netUpFormatted: "38 MB/s"
+      },
+      drives: [
+        { id: "d_mac", name: "Macintosh HD", path: "/", kind: "internal", isOnline: true, totalBytes: 512000000000, usedBytes: 328000000000, freeBytes: 184000000000 },
+        { id: "d_sd", name: "SanDisk 2TB Pocket SSD", path: "/Volumes/SanDisk_2TB", kind: "external", isOnline: true, totalBytes: 2000000000000, usedBytes: 620000000000, freeBytes: 1380000000000 },
+        { id: "d_usb", name: "Home Backup USB (Offline)", path: "/Volumes/Home_Backup", kind: "offline", isOnline: false, totalBytes: 4000000000000, usedBytes: 2080000000000, freeBytes: 1920000000000 },
+        { id: "d_gd", name: "Google Drive — Personal", path: "/CloudStorage/GoogleDrive-Personal", kind: "cloud", isOnline: true, totalBytes: 2000000000000, usedBytes: 310000000000, freeBytes: 1690000000000 }
+      ],
+      categories: [
+        { id: "installers", itemCount: 9, totalBytes: 5420000000, items: [] },
+        { id: "caches", itemCount: 22, totalBytes: 6840000000, items: [] },
+        { id: "devtools", itemCount: 4, totalBytes: 1920000000, items: [] },
+        { id: "trash", itemCount: 15, totalBytes: 4220000000, items: [] },
+        { id: "large_old", itemCount: 8, totalBytes: 9600000000, items: [] },
+        { id: "duplicates", itemCount: 7, totalBytes: 2800000000, items: [] }
+      ],
+      globalTreemap: [
+        { name: "Family Photos & Trips", path: "/Users/alex/Pictures", totalBytes: 124000000000 },
+        { name: "Applications", path: "/Applications", totalBytes: 42400000000 },
+        { name: "Downloads", path: "/Users/alex/Downloads", totalBytes: 28400000000 },
+        { name: "Work & Documents", path: "/Users/alex/Documents", totalBytes: 19600000000 },
+        { name: "Old App Caches", path: "/Users/alex/Library/Caches", totalBytes: 12200000000 }
+      ],
+      globalTopFiles: []
+    };
+    await window.openCanopyStudio("overview", "all", false);
+    if (window.wakePulseInteractiveBackdrop) window.wakePulseInteractiveBackdrop();
+    await new Promise(r => setTimeout(r, 400));
+    await CanopyBridge.call("takeSnapshot", { path: `${outDir}/everyday-pulse.png` });
+
+    await CanopyBridge.call("selftestDone", { log: ["EVERYDAY_CAPTURE_COMPLETE"] });
+    return;
+  }
+
   // Shot 1: Signature Factory Default — Frosted Glass Light + SF Rounded + Aurora Sky Wallpaper!
   window.applyCanopyThemeChoice("glassmorphism", { mode: "light", font: "rounded" });
   AppState.wallpaper = { mode: "aurora-sky", customUrl: "", customName: "", blur: 5, dim: 5 };

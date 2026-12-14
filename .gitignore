@@ -15,6 +15,15 @@ promo/sfx_used/
 promo/*.wav
 promo/*.mp3
 promo/*.mp4
+promo_ad/.hyperframes/
+promo_ad/renders/
+promo_ad/snapshots/
+promo_ad/node_modules/
+promo_ad/.hf-*/
+promo_ad/sfx_used/
+promo_ad/*.wav
+promo_ad/*.mp3
+promo_ad/*.mp4
 
 # macOS metadata & temp files
 .DS_Store

@@ -1,0 +1,1575 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080" />
+  <title>Canopy — One Visual Home for Every File on Your Mac</title>
+  <script src="assets/gsap.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #F8FAFC;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+      color: #0F172A;
+    }
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #F8FAFC;
+    }
+    .stage-clip {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+    }
+    .scene {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      visibility: hidden;
+      opacity: 0;
+    }
+    .mono {
+      font-family: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Warm inviting backdrops */
+    .bg-warm-grid {
+      position: absolute;
+      inset: 0;
+      background-color: #F8FAFC;
+      background-image:
+        radial-gradient(circle at 16% 18%, rgba(251, 191, 36, 0.16), transparent 44%),
+        radial-gradient(circle at 84% 78%, rgba(56, 189, 248, 0.16), transparent 46%),
+        radial-gradient(rgba(15, 23, 42, 0.08) 1.25px, transparent 1.25px);
+      background-size: 100% 100%, 100% 100%, 36px 36px;
+    }
+    .bg-calm-emerald {
+      position: absolute;
+      inset: 0;
+      background-color: #F8FAFC;
+      background-image:
+        radial-gradient(circle at 18% 20%, rgba(16, 185, 129, 0.17), transparent 46%),
+        radial-gradient(circle at 82% 80%, rgba(14, 165, 233, 0.17), transparent 48%),
+        radial-gradient(rgba(15, 23, 42, 0.08) 1.25px, transparent 1.25px);
+      background-size: 100% 100%, 100% 100%, 36px 36px;
+    }
+    .bg-prism {
+      position: absolute;
+      inset: 0;
+      background-color: #F7F8FC;
+      background-image:
+        radial-gradient(circle at 15% 18%, rgba(253, 224, 71, 0.30), transparent 44%),
+        radial-gradient(circle at 84% 18%, rgba(168, 85, 247, 0.22), transparent 45%),
+        radial-gradient(circle at 76% 84%, rgba(56, 189, 248, 0.24), transparent 48%),
+        radial-gradient(rgba(15, 23, 42, 0.07) 1.2px, transparent 1.2px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px;
+    }
+    .bg-dark-desk {
+      position: absolute;
+      inset: 0;
+      background-color: #090E18;
+      background-image:
+        radial-gradient(circle at 18% 18%, rgba(16, 185, 129, 0.20), transparent 45%),
+        radial-gradient(circle at 82% 80%, rgba(59, 130, 246, 0.20), transparent 46%),
+        radial-gradient(rgba(255, 255, 255, 0.08) 1.2px, transparent 1.2px);
+      background-size: 100% 100%, 100% 100%, 36px 36px;
+    }
+
+    .sonic-ring {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 260px;
+      height: 260px;
+      margin-left: -130px;
+      margin-top: -130px;
+      border-radius: 50%;
+      border: 4px solid rgba(16, 185, 129, 0.68);
+      box-shadow: 0 0 64px rgba(56, 189, 248, 0.38);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 4;
+    }
+
+    .eyebrow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 15.5px;
+      font-weight: 850;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .eyebrow-amber { background: #FEF3C7; color: #92400E; border: 1.5px solid #FCD34D; }
+    .eyebrow-emerald { background: #DCFCE7; color: #065F46; border: 1.5px solid #6EE7B7; }
+    .eyebrow-violet { background: #F3E8FF; color: #581C87; border: 1.5px solid #C084FC; }
+    .eyebrow-dark { background: rgba(16, 185, 129, 0.18); color: #6EE7B7; border: 1.5px solid rgba(52, 211, 153, 0.38); }
+
+    /* =====================================================================
+       ACT 1 & 2 (SCENE 1): WHY IT EXISTS -> WHAT IS CANOPY (0.000s - 16.000s)
+       ===================================================================== */
+    #s1 { visibility: visible; opacity: 1; }
+    .s1-top {
+      position: absolute;
+      top: 58px;
+      left: 96px;
+      right: 96px;
+      text-align: center;
+      z-index: 6;
+    }
+    .s1-title {
+      margin-top: 18px;
+      font-size: 64px;
+      font-weight: 900;
+      letter-spacing: -0.035em;
+      line-height: 1.08;
+      color: #0F172A;
+    }
+    .s1-title span {
+      background: linear-gradient(135deg, #D97706 0%, #DC2626 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .chaos-stage {
+      position: absolute;
+      top: 258px;
+      left: 120px;
+      width: 1680px;
+      height: 750px;
+      z-index: 5;
+    }
+    .chaos-card {
+      position: absolute;
+      background: #FFFFFF;
+      border: 2px solid #CBD5E1;
+      border-radius: 22px;
+      box-shadow: 0 24px 54px rgba(15, 23, 42, 0.12);
+      overflow: hidden;
+    }
+    .cc-bar {
+      height: 44px;
+      padding: 0 18px;
+      background: #F1F5F9;
+      border-bottom: 1px solid #E2E8F0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 750;
+      color: #475569;
+    }
+    .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .dot-r { background: #F87171; }
+    .dot-y { background: #FBBF24; }
+    .dot-g { background: #34D399; }
+
+    .messy-grid {
+      padding: 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .mess-file {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #F8FAFC;
+      border: 1.5px solid #E2E8F0;
+      font-size: 15px;
+      font-weight: 750;
+      color: #1E293B;
+    }
+    .finder-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      height: 250px;
+    }
+    .fc-col {
+      border-right: 1px solid #E2E8F0;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: #334155;
+    }
+    .fc-sel {
+      padding: 8px 11px;
+      border-radius: 9px;
+      background: #DBEAFE;
+      color: #1D4ED8;
+    }
+    .alert-banner {
+      position: absolute;
+      width: 560px;
+      padding: 22px 26px;
+      border-radius: 22px;
+      background: #FEF2F2;
+      border: 2.5px solid #F87171;
+      box-shadow: 0 26px 56px rgba(220, 38, 38, 0.16);
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .question-bubble {
+      position: absolute;
+      width: 660px;
+      padding: 24px 28px;
+      border-radius: 24px;
+      background: #0F172A;
+      color: #FFFFFF;
+      border: 2px solid #38BDF8;
+      box-shadow: 0 28px 60px rgba(15, 23, 42, 0.28);
+    }
+
+    /* Act 2 Reveal: WHAT IS CANOPY */
+    .s1-reveal {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 96px;
+      z-index: 7;
+    }
+    .hero-icon {
+      width: 158px;
+      height: 158px;
+      border-radius: 38px;
+      overflow: hidden;
+      box-shadow: 0 28px 64px rgba(16, 185, 129, 0.28), 0 8px 20px rgba(15, 23, 42, 0.12);
+      margin-bottom: 24px;
+    }
+    .hero-icon img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .hero-meet {
+      font-size: 98px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      line-height: 1.0;
+      color: #0F172A;
+    }
+    .hero-meet span {
+      background: linear-gradient(135deg, #059669 0%, #0284C7 55%, #7C3AED 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-what {
+      margin-top: 20px;
+      font-size: 36px;
+      font-weight: 780;
+      color: #1E293B;
+      letter-spacing: -0.02em;
+    }
+    .hero-promises {
+      margin-top: 36px;
+      display: flex;
+      gap: 18px;
+      justify-content: center;
+    }
+    .promise-pill {
+      padding: 16px 28px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      border: 2px solid #CBD5E1;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.08);
+      font-size: 20px;
+      font-weight: 800;
+      color: #0F172A;
+    }
+
+    /* =====================================================================
+       ACT 3 (SCENE 2): HOW IT SOLVES IT — YOUR VISUAL DESK (16.000s - 27.429s)
+       ===================================================================== */
+    .sec-header {
+      position: absolute;
+      top: 48px;
+      left: 96px;
+      right: 96px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 6;
+    }
+    .sec-title-dark {
+      margin-top: 12px;
+      font-size: 50px;
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+    }
+    .sec-title-light {
+      margin-top: 12px;
+      font-size: 50px;
+      font-weight: 900;
+      color: #0F172A;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+    }
+
+    .desk-persp {
+      position: absolute;
+      top: 192px;
+      left: 96px;
+      width: 1728px;
+      height: 826px;
+      perspective: 1700px;
+    }
+    .desk-board {
+      position: relative;
+      width: 1728px;
+      height: 826px;
+      border-radius: 28px;
+      background: rgba(15, 23, 42, 0.80);
+      border: 1.5px solid rgba(148, 163, 184, 0.26);
+      box-shadow: 0 36px 80px rgba(0, 0, 0, 0.50);
+      overflow: hidden;
+    }
+    .desk-wires {
+      position: absolute;
+      inset: 0;
+      width: 1728px;
+      height: 826px;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .d-card {
+      position: absolute;
+      width: 430px;
+      background: #111827;
+      border: 1.5px solid rgba(148, 163, 184, 0.32);
+      border-radius: 22px;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.44);
+      padding: 20px;
+      color: #F8FAFC;
+      z-index: 3;
+    }
+    .dc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .dc-title { font-size: 18px; font-weight: 850; white-space: nowrap; }
+    .dc-tag {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 850;
+      background: rgba(16, 185, 129, 0.20);
+      color: #6EE7B7;
+      white-space: nowrap;
+    }
+    .dc-rows { display: flex; flex-direction: column; gap: 9px; }
+    .dc-row {
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      font-size: 15.5px;
+      font-weight: 700;
+      color: #E2E8F0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .dc-row.hi-em { background: rgba(16, 185, 129, 0.22); border: 1.5px solid #34D399; color: #FFFFFF; }
+    .dc-row.hi-bl { background: rgba(56, 189, 248, 0.22); border: 1.5px solid #38BDF8; color: #FFFFFF; }
+
+    /* Flying Dragged File Chip */
+    #flying-pdf {
+      position: absolute;
+      left: 120px;
+      top: 560px;
+      padding: 13px 20px;
+      border-radius: 14px;
+      background: #10B981;
+      color: #022C22;
+      font-size: 16px;
+      font-weight: 900;
+      box-shadow: 0 20px 44px rgba(16, 185, 129, 0.48);
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    .desk-sticky {
+      position: absolute;
+      width: 446px;
+      padding: 22px 24px;
+      border-radius: 20px;
+      background: #FEF08A;
+      color: #0F172A;
+      border: 2px solid #FACC15;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.38);
+      z-index: 4;
+    }
+    .desk-dock {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 13px 28px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1.5px solid rgba(148, 163, 184, 0.34);
+      display: flex;
+      gap: 18px;
+      align-items: center;
+      font-size: 15.5px;
+      font-weight: 800;
+      color: #E2E8F0;
+      z-index: 5;
+      white-space: nowrap;
+    }
+    .dock-hi {
+      padding: 6px 15px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.24);
+      color: #6EE7B7;
+    }
+
+    /* =====================================================================
+       ACT 4 (SCENE 3): WHO IT'S FOR & WHERE IT FITS (27.429s - 36.571s)
+       ===================================================================== */
+    .s3-grid-stage {
+      position: absolute;
+      top: 194px;
+      left: 96px;
+      right: 96px;
+      height: 820px;
+      display: grid;
+      grid-template-columns: 700px 1fr;
+      gap: 28px;
+      align-items: center;
+      z-index: 5;
+    }
+    .persona-bento {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .p-card {
+      background: #FFFFFF;
+      border: 2px solid #CBD5E1;
+      border-radius: 22px;
+      padding: 22px;
+      box-shadow: 0 16px 36px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .p-card.active-p {
+      border-color: #7C3AED;
+      box-shadow: 0 20px 44px rgba(124, 58, 237, 0.18);
+    }
+    .pc-emoji {
+      font-size: 32px;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+    .pc-who {
+      font-size: 21px;
+      font-weight: 900;
+      color: #0F172A;
+      letter-spacing: -0.015em;
+    }
+    .pc-where {
+      font-size: 15px;
+      font-weight: 650;
+      color: #475569;
+      line-height: 1.42;
+    }
+    .pc-tag {
+      align-self: flex-start;
+      margin-top: 4px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 850;
+      background: #F1F5F9;
+      color: #334155;
+    }
+
+    .s3-screen-wrap {
+      position: relative;
+      width: 1000px;
+      height: 615px;
+      border-radius: 22px;
+      overflow: hidden;
+      background: #0F172A;
+      border: 2px solid #CBD5E1;
+      box-shadow: 0 32px 72px rgba(15, 23, 42, 0.20);
+    }
+    .p-slide {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+    }
+    .p-slide img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    /* =====================================================================
+       ACT 5 (SCENE 4): WHEN #1 — MAC FEELS FULL -> PULSE (36.571s - 43.429s)
+       ===================================================================== */
+    .s4-stage {
+      position: absolute;
+      top: 194px;
+      left: 96px;
+      right: 96px;
+      height: 820px;
+      display: grid;
+      grid-template-columns: 1040px 1fr;
+      gap: 28px;
+      align-items: center;
+      z-index: 5;
+    }
+    .pulse-win-box {
+      width: 1040px;
+      height: 640px;
+      border-radius: 22px;
+      overflow: hidden;
+      background: #FFFFFF;
+      border: 2px solid rgba(124, 58, 237, 0.26);
+      box-shadow: 0 30px 68px rgba(15, 23, 42, 0.14);
+    }
+    .pulse-win-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .care-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .care-card {
+      background: #FFFFFF;
+      border: 2px solid #CBD5E1;
+      border-radius: 24px;
+      padding: 26px;
+      box-shadow: 0 20px 46px rgba(15, 23, 42, 0.09);
+    }
+    .cc-kicker {
+      font-size: 13px;
+      font-weight: 850;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #7C3AED;
+      margin-bottom: 8px;
+    }
+    .cc-title {
+      font-size: 25px;
+      font-weight: 900;
+      color: #0F172A;
+      margin-bottom: 8px;
+    }
+    .cc-desc {
+      font-size: 16px;
+      font-weight: 650;
+      color: #475569;
+      line-height: 1.44;
+    }
+    .storage-meter {
+      margin-top: 16px;
+      height: 14px;
+      border-radius: 999px;
+      background: #E2E8F0;
+      overflow: hidden;
+    }
+    .storage-fill {
+      height: 100%;
+      width: 92%;
+      border-radius: 999px;
+      background: #EF4444;
+    }
+    .clean-action-row {
+      margin-top: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .clean-btn {
+      padding: 13px 24px;
+      border-radius: 14px;
+      background: #7C3AED;
+      color: #FFFFFF;
+      font-size: 16.5px;
+      font-weight: 850;
+      box-shadow: 0 12px 26px rgba(124, 58, 237, 0.30);
+    }
+
+    /* =====================================================================
+       ACT 6 (SCENE 5): WHEN #2 — UNPLUGGED DRIVE -> ⌥SPACE SEARCH (43.429s - 52.571s)
+       ===================================================================== */
+    .s5-stage {
+      position: absolute;
+      top: 196px;
+      left: 96px;
+      right: 96px;
+      height: 812px;
+      display: grid;
+      grid-template-columns: 470px 1fr;
+      gap: 28px;
+      align-items: stretch;
+      z-index: 5;
+    }
+    .bag-panel {
+      background: rgba(15, 23, 42, 0.86);
+      border: 1.5px solid rgba(148, 163, 184, 0.28);
+      border-radius: 26px;
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.44);
+    }
+    .bag-card-off {
+      padding: 22px;
+      border-radius: 20px;
+      background: rgba(120, 53, 15, 0.32);
+      border: 2px solid #F59E0B;
+      color: #FFFFFF;
+    }
+    .bag-card-on {
+      padding: 20px;
+      border-radius: 20px;
+      background: rgba(30, 41, 59, 0.75);
+      border: 1.5px solid rgba(148, 163, 184, 0.22);
+      color: #F8FAFC;
+    }
+    .unplug-pill {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: #FEF3C7;
+      color: #92400E;
+      font-size: 12px;
+      font-weight: 900;
+      margin-bottom: 10px;
+    }
+
+    .search-panel {
+      background: rgba(15, 23, 42, 0.94);
+      border: 2px solid rgba(56, 189, 248, 0.40);
+      border-radius: 26px;
+      box-shadow: 0 34px 80px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sp-top {
+      height: 92px;
+      padding: 0 30px;
+      border-bottom: 1.5px solid rgba(148, 163, 184, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(2, 6, 23, 0.45);
+    }
+    .sp-input {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 32px;
+      font-weight: 850;
+      color: #FFFFFF;
+    }
+    .sp-caret {
+      display: inline-block;
+      width: 3px;
+      height: 34px;
+      background: #38BDF8;
+      border-radius: 2px;
+    }
+    .found-badge {
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.24);
+      border: 1.5px solid #34D399;
+      color: #6EE7B7;
+      font-size: 15px;
+      font-weight: 850;
+    }
+    .sp-results {
+      padding: 26px 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .sp-row {
+      padding: 20px 24px;
+      border-radius: 18px;
+      background: rgba(30, 41, 59, 0.72);
+      border: 1.5px solid rgba(148, 163, 184, 0.22);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      color: #FFFFFF;
+    }
+    .sp-row.hero-hit {
+      background: rgba(16, 185, 129, 0.18);
+      border: 2px solid #34D399;
+    }
+    .sr-title { font-size: 21px; font-weight: 850; color: #FFFFFF; }
+    .sr-sub { font-size: 15px; font-weight: 650; color: #CBD5E1; margin-top: 5px; }
+    .sr-badge-off {
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: #FEF3C7;
+      color: #92400E;
+      font-size: 13.5px;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+    .sr-badge-em {
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      color: #7DD3FC;
+      font-size: 13.5px;
+      font-weight: 850;
+      white-space: nowrap;
+    }
+
+    /* =====================================================================
+       ACT 7 (SCENE 6): DOWNLOAD FREE CLOSE & 54.857s BUTTON HIT (52.571s - 60.000s)
+       ===================================================================== */
+    .s6-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 96px;
+      z-index: 6;
+    }
+    .s6-logo {
+      width: 162px;
+      height: 162px;
+      border-radius: 38px;
+      overflow: hidden;
+      box-shadow: 0 30px 68px rgba(16, 185, 129, 0.28), 0 10px 24px rgba(15, 23, 42, 0.12);
+      margin-bottom: 22px;
+    }
+    .s6-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .s6-wordmark {
+      font-size: 92px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      line-height: 1.0;
+      color: #0F172A;
+    }
+    .s6-headline {
+      margin-top: 16px;
+      font-size: 32px;
+      font-weight: 800;
+      color: #1E293B;
+      letter-spacing: -0.02em;
+    }
+    .s6-trust-row {
+      margin-top: 22px;
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+    }
+    .trust-chip {
+      padding: 9px 20px;
+      border-radius: 999px;
+      background: #DCFCE7;
+      color: #065F46;
+      border: 1.5px solid #6EE7B7;
+      font-size: 16px;
+      font-weight: 850;
+    }
+    .s6-cta {
+      margin-top: 28px;
+      padding: 20px 40px;
+      border-radius: 999px;
+      background: #0F172A;
+      color: #FFFFFF;
+      font-size: 23px;
+      font-weight: 850;
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 24px 54px rgba(15, 23, 42, 0.24);
+    }
+    .s6-cta-url { color: #34D399; }
+    .s6-neomyth {
+      margin-top: 26px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: #0F172A;
+      color: #94A3B8;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12.5px;
+      font-weight: 850;
+      letter-spacing: 0.12em;
+    }
+    .s6-neomyth img { height: 22px; width: auto; object-fit: contain; display: block; }
+
+    #mac-cursor {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 36px;
+      height: 36px;
+      pointer-events: none;
+      z-index: 60;
+    }
+    #cursor-ripple {
+      position: absolute;
+      top: -16px;
+      left: -16px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 3px solid #10B981;
+      opacity: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="60" data-width="1920" data-height="1080" data-fps="30">
+    <audio id="score-track" src="audio_master.wav" data-start="0" data-duration="60" data-track-index="2" data-track-kind="audio"></audio>
+    <div id="stage" class="clip stage-clip" data-start="0" data-duration="60" data-track-index="1" data-track-kind="graphics">
+
+      <!-- ===============================================================
+           ACT 1 & 2 (SCENE 1): WHY IT EXISTS -> WHAT IS CANOPY (0.000s - 16.000s)
+           =============================================================== -->
+      <section id="s1" class="scene">
+        <div class="bg-warm-grid"></div>
+        <div id="s1-drop-ring" class="sonic-ring"></div>
+
+        <div id="s1-why-wrap">
+          <div class="s1-top">
+            <div class="eyebrow-pill eyebrow-amber">✦ Every Mac Owner Knows This Feeling</div>
+            <h1 class="s1-title">Your files live in 5 places. <span>Finder only shows 1 box.</span></h1>
+          </div>
+
+          <div id="chaos-stage" class="chaos-stage" data-layout-ignore>
+            <!-- Card 1: Cluttered Desktop & Downloads -->
+            <div id="ch1" class="chaos-card" style="left: 40px; top: 30px; width: 650px; transform: rotate(-2.2deg);">
+              <div class="cc-bar">
+                <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+                <span>Desktop &amp; Downloads — 248 Unsorted Files</span>
+              </div>
+              <div class="messy-grid">
+                <div class="mess-file">📄 Resume_Final_v4_REAL.pdf</div>
+                <div class="mess-file">💿 Chrome_Installer_Old.dmg</div>
+                <div class="mess-file">🖼️ Screenshot_2026_402.png</div>
+                <div class="mess-file">📦 Trip_Photos_Copy(2).zip</div>
+              </div>
+            </div>
+
+            <!-- Card 2: Stacked Blind Finder Columns -->
+            <div id="ch2" class="chaos-card" style="left: 520px; top: 86px; width: 760px; transform: rotate(1.8deg);">
+              <div class="cc-bar">
+                <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+                <span>Documents › 2026 › Work › Invoices › Wait, where was Downloads?</span>
+              </div>
+              <div class="finder-cols">
+                <div class="fc-col">
+                  <div>📁 Personal</div>
+                  <div class="fc-sel">📁 Work_2026 ›</div>
+                  <div>📁 Taxes</div>
+                  <div>📁 Photos</div>
+                </div>
+                <div class="fc-col">
+                  <div>📁 Clients</div>
+                  <div class="fc-sel">📁 Q4_Receipts ›</div>
+                  <div>📁 Old_Drafts</div>
+                </div>
+                <div class="fc-col">
+                  <div class="fc-sel">📄 Invoice_104.pdf</div>
+                  <div>📄 Contract.pdf</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 3: Scary Disk Almost Full Alert -->
+            <div id="ch3" class="alert-banner" style="right: 36px; top: 24px; transform: rotate(2.4deg);">
+              <div style="font-size: 42px;">⚠️</div>
+              <div>
+                <div style="font-size: 21px; font-weight: 900; color: #991B1B;">Your Disk Is Almost Full</div>
+                <div style="font-size: 15px; font-weight: 700; color: #B91C1C; margin-top: 3px;">Only 6.2 GB left — what is even safe to delete?!</div>
+              </div>
+            </div>
+
+            <!-- Card 4: Where Did I Save It?! Panic -->
+            <div id="ch4" class="question-bubble" style="left: 490px; bottom: 74px; transform: rotate(-1.2deg);">
+              <div style="font-size: 13px; font-weight: 850; color: #38BDF8; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px;">MONDAY MORNING PANIC</div>
+              <div style="font-size: 23px; font-weight: 850; line-height: 1.35;">
+                “Is <span class="mono" style="color:#FDE047;">Passport_Scan.pdf</span> on my Mac, Google Drive, iCloud — or that USB drive in my backpack?!”
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Act 2 Reveal (9.143s - 16.000s): WHAT IS CANOPY? -->
+        <div id="s1-reveal" class="s1-reveal">
+          <div id="h-icon" class="hero-icon"><img src="assets/icon_1024.png" alt="Canopy" /></div>
+          <div id="h-meet" class="hero-meet">Meet <span>Canopy.</span></div>
+          <div id="h-what" class="hero-what">One visual home for every file, drive &amp; cloud on your Mac.</div>
+          <div class="hero-promises" data-layout-ignore>
+            <div id="hp1" class="promise-pill">🗂️ Spread Folders Like a Real Desk</div>
+            <div id="hp2" class="promise-pill">✨ Clean Up Space in 1 Click</div>
+            <div id="hp3" class="promise-pill">🔍 Find Files — Even Unplugged</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           ACT 3 (SCENE 2): HOW IT SOLVES IT — YOUR VISUAL DESK (16.000s - 27.429s)
+           =============================================================== -->
+      <section id="s2" class="scene">
+        <div class="bg-dark-desk"></div>
+        <div class="sec-header">
+          <div>
+            <div class="eyebrow-pill eyebrow-dark">How It Solves It · 01 / Your Visual Desk</div>
+            <h2 class="sec-title-dark">Spread folders side-by-side. Drag across in one move.</h2>
+          </div>
+          <div class="eyebrow-pill eyebrow-dark" data-layout-ignore>NO MORE BLIND TUNNELS</div>
+        </div>
+
+        <div class="desk-persp" data-layout-ignore>
+          <div id="desk-board" class="desk-board">
+            <svg class="desk-wires" viewBox="0 0 1728 826" fill="none">
+              <path id="dw1" d="M 520 184 L 580 184 L 580 130 L 640 130" stroke="#10B981" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="280" stroke-dashoffset="280" />
+              <circle id="dw1-dot" cx="640" cy="130" r="6" fill="#34D399" opacity="0" />
+
+              <path id="dw2" d="M 1070 260 L 1122 260 L 1122 144 L 1176 144" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="300" stroke-dashoffset="300" />
+              <circle id="dw2-dot" cx="1176" cy="144" r="6" fill="#38BDF8" opacity="0" />
+            </svg>
+
+            <!-- Left Top: Life & Travel Hub -->
+            <div id="dc1" class="d-card" style="left: 90px; top: 58px;">
+              <div class="dc-head">
+                <div class="dc-title">🏡 Life &amp; Travel Hub</div>
+                <div class="dc-tag">My Mac + Cloud</div>
+              </div>
+              <div class="dc-rows">
+                <div class="dc-row hi-em"><span>✈️ Japan_Summer_Trip</span><span class="mono" style="font-size:13px;">Open ›</span></div>
+                <div class="dc-row"><span>🧾 Home_Taxes_2026</span><span class="mono" style="font-size:13px;">12 files ›</span></div>
+                <div class="dc-row"><span>☁️ Google_Drive_Work</span><span class="mono" style="font-size:13px;">0 GB Used</span></div>
+              </div>
+            </div>
+
+            <!-- Left Bottom: Downloads -->
+            <div id="dc-dl" class="d-card" style="left: 90px; top: 432px;">
+              <div class="dc-head">
+                <div class="dc-title">📥 Downloads</div>
+                <div class="dc-tag" style="background:rgba(56,189,248,0.20); color:#7DD3FC;">Side-by-Side</div>
+              </div>
+              <div class="dc-rows">
+                <div id="dl-ticket-row" class="dc-row hi-bl"><span>📄 Flight_Tickets_Tokyo.pdf</span><span class="mono" style="font-size:13px;">2.4 MB</span></div>
+                <div class="dc-row"><span>📄 Travel_Insurance.pdf</span><span class="mono" style="font-size:13px;">1.1 MB</span></div>
+              </div>
+            </div>
+
+            <!-- Flying PDF Chip during Drag -->
+            <div id="flying-pdf">📄 Flight_Tickets_Tokyo.pdf</div>
+
+            <!-- Middle: Japan Summer Trip -->
+            <div id="dc2" class="d-card" style="left: 640px; top: 58px;">
+              <div class="dc-head">
+                <div class="dc-title">✈️ Japan_Summer_Trip</div>
+                <div id="trip-status-tag" class="dc-tag">3 items</div>
+              </div>
+              <div class="dc-rows">
+                <div class="dc-row"><span>📸 Kyoto_Best_Photos</span><span class="mono" style="font-size:13px;">140 photos</span></div>
+                <div id="dropped-ticket-row" class="dc-row hi-em" style="display:none;"><span>✓ Flight_Tickets_Tokyo.pdf</span><span class="mono" style="font-size:13px;">Moved!</span></div>
+                <div id="zip-row" class="dc-row"><span>📦 Hotel_Bookings.zip</span><span class="mono" style="font-size:13px;">Peek Inside ›</span></div>
+                <div class="dc-row"><span>🗺️ Day_By_Day_Plan.pdf</span><span class="mono" style="font-size:13px;">3.1 MB</span></div>
+              </div>
+            </div>
+
+            <!-- Right Top: Peek Inside ZIP Without Unzipping -->
+            <div id="dc3" class="d-card" style="left: 1176px; top: 58px; width: 458px;">
+              <div class="dc-head">
+                <div class="dc-title">📦 Hotel_Bookings.zip</div>
+                <div class="dc-tag" style="background:rgba(56,189,248,0.22); color:#7DD3FC;">No Unzip Needed!</div>
+              </div>
+              <div class="dc-rows">
+                <div class="dc-row"><span>🏨 Shibuya_Hotel_Voucher.pdf</span><span class="mono" style="font-size:13px;">820 KB</span></div>
+                <div class="dc-row"><span>🚄 Rail_Pass_QR_Code.png</span><span class="mono" style="font-size:13px;">410 KB</span></div>
+              </div>
+            </div>
+
+            <!-- Right Bottom: Warm Sticky Note -->
+            <div id="desk-note" class="desk-sticky" style="left: 1182px; top: 432px;">
+              <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:900; color:#854D0E; margin-bottom:8px;">
+                <span>📌 STICKY NOTE RIGHT BESIDE YOUR FILES</span><span>⌥⌘N</span>
+              </div>
+              <div style="font-size:17.5px; font-weight:800; line-height:1.45;">
+                ✓ Flight tickets dragged from Downloads<br/>
+                ✓ Email passport scan before Friday
+              </div>
+            </div>
+
+            <div id="desk-dock" class="desk-dock">
+              <span>🔒 Lock Desk</span>
+              <span>·</span>
+              <span id="undo-pill" class="dock-hi">↩ Undo Anything — Even From Trash (⌘Z)</span>
+              <span>·</span>
+              <span>🧺 Multi-Folder Drop Basket</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           ACT 4 (SCENE 3): WHO IT'S FOR & WHERE IT FITS (27.429s - 36.571s)
+           =============================================================== -->
+      <section id="s3" class="scene">
+        <div class="bg-calm-emerald"></div>
+
+        <div class="sec-header">
+          <div>
+            <div class="eyebrow-pill eyebrow-emerald">Who It's For &amp; Where It Fits In Your Day</div>
+            <h2 class="sec-title-light">Made for everyone with a Mac — whatever you do.</h2>
+          </div>
+          <div id="s3-style-pill" class="eyebrow-pill eyebrow-violet" data-layout-ignore>5 Themes · Light &amp; Dark</div>
+        </div>
+
+        <div class="s3-grid-stage" data-layout-ignore>
+          <div class="persona-bento">
+            <div id="pc1" class="p-card active-p">
+              <div class="pc-emoji">🎓</div>
+              <div class="pc-who">Students &amp; Researchers</div>
+              <div class="pc-where">Keep lecture PDFs, thesis drafts, notes &amp; iCloud mapped on one study board.</div>
+              <span class="pc-tag">Daily Study Hub</span>
+            </div>
+
+            <div id="pc2" class="p-card">
+              <div class="pc-emoji">💼</div>
+              <div class="pc-who">Professionals &amp; Teams</div>
+              <div class="pc-where">Bridge Mac, Google Drive &amp; OneDrive without triggering huge cloud downloads.</div>
+              <span class="pc-tag">Work &amp; Cloud Bridge</span>
+            </div>
+
+            <div id="pc3" class="p-card">
+              <div class="pc-emoji">🎨</div>
+              <div class="pc-who">Creators &amp; Photographers</div>
+              <div class="pc-where">Compare shoots &amp; drag files straight into Mail, Canva, Figma or Premiere.</div>
+              <span class="pc-tag">Drag Into Any App</span>
+            </div>
+
+            <div id="pc4" class="p-card">
+              <div class="pc-emoji">🏠</div>
+              <div class="pc-who">Every Mac Owner</div>
+              <div class="pc-where">Tame Downloads, family photos &amp; USB backup drives — styled to your wallpaper.</div>
+              <span class="pc-tag">Replaces Finder Clutter</span>
+            </div>
+          </div>
+
+          <div id="s3-screen" class="s3-screen-wrap">
+            <div id="ps1" class="p-slide" style="opacity:1;"><img src="assets/everyday-bento-light.png" alt="Student Bento Light" /></div>
+            <div id="ps2" class="p-slide"><img src="assets/everyday-glass-light.png" alt="Professional Frosted Glass" /></div>
+            <div id="ps3" class="p-slide"><img src="assets/everyday-neobrutalism.png" alt="Creator Neo-Brutalism" /></div>
+            <div id="ps4" class="p-slide"><img src="assets/everyday-aurora-dark.png" alt="Everyday Aurora Dark" /></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           ACT 5 (SCENE 4): WHEN #1 — MAC FEELS FULL -> PULSE (36.571s - 43.429s)
+           =============================================================== -->
+      <section id="s4" class="scene">
+        <div class="bg-prism"></div>
+
+        <div class="sec-header">
+          <div>
+            <div class="eyebrow-pill eyebrow-violet">When Your Mac Feels Full · 02 / Canopy Pulse</div>
+            <h2 class="sec-title-light">Low on storage? Reclaim gigabytes safely in one click.</h2>
+          </div>
+          <div class="eyebrow-pill eyebrow-emerald" data-layout-ignore>0% Background Battery Drain</div>
+        </div>
+
+        <div class="s4-stage" data-layout-ignore>
+          <div id="s4-win" class="pulse-win-box">
+            <img src="assets/everyday-pulse.png" alt="Canopy Pulse Everyday Mac Care" />
+          </div>
+
+          <div class="care-stack">
+            <div id="care1" class="care-card" style="border-color:#C084FC;">
+              <div class="cc-kicker">Plain-English Storage Care</div>
+              <div id="clean-title" class="cc-title">18.4 GB of Leftover Junk Found</div>
+              <div id="clean-desc" class="cc-desc">Old .dmg setup files, duplicate downloads &amp; leftover app caches — explained clearly with zero technical guesswork.</div>
+              <div class="storage-meter">
+                <div id="clean-fill" class="storage-fill"></div>
+              </div>
+              <div class="clean-action-row">
+                <span id="clean-status" class="mono" style="font-size:13.5px; font-weight:800; color:#DC2626;">Macintosh HD · 92% Full</span>
+                <div id="clean-btn" class="clean-btn">✨ Clean 18.4 GB Safely</div>
+              </div>
+            </div>
+
+            <div id="care2" class="care-card">
+              <div class="cc-kicker">Lives Quietly In Your Menu Bar</div>
+              <div class="cc-title">1-Click Drive Eject &amp; Memory Boost</div>
+              <div class="cc-desc">Check drive space, Wi-Fi speed &amp; battery health right from the top of your Mac screen whenever you need it.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           ACT 6 (SCENE 5): WHEN #2 — UNPLUGGED DRIVE -> ⌥SPACE (43.429s - 52.571s)
+           =============================================================== -->
+      <section id="s5" class="scene">
+        <div class="bg-dark-desk"></div>
+        <div id="s5-wrap" style="position:absolute; inset:0;">
+          <div class="sec-header">
+            <div>
+              <div class="eyebrow-pill eyebrow-dark">When You Can't Find A File · 03 / Instant Search</div>
+              <h2 class="sec-title-dark">USB drive unplugged in your bag? Canopy still finds it.</h2>
+            </div>
+            <div class="eyebrow-pill eyebrow-dark mono" data-layout-ignore>PRESS ⌥SPACE ANYWHERE</div>
+          </div>
+
+          <div class="s5-stage" data-layout-ignore>
+            <div id="s5-bag" class="bag-panel">
+              <div style="font-size:13px; font-weight:850; letter-spacing:0.08em; text-transform:uppercase; color:#94A3B8;">Every Place Your Files Live</div>
+
+              <div id="usb-card" class="bag-card-off">
+                <span class="unplug-pill">🔌 UNPLUGGED IN YOUR BACKPACK</span>
+                <div style="font-size:21px; font-weight:900;">🎒 Home Backup USB (4TB)</div>
+                <div style="font-size:14.5px; font-weight:650; color:#FDE68A; margin-top:6px; line-height:1.4;">
+                  No cable plugged in — Canopy remembers every folder &amp; photo automatically.
+                </div>
+              </div>
+
+              <div class="bag-card-on">
+                <div style="font-size:18px; font-weight:850;">☁️ iCloud, Google Drive &amp; OneDrive</div>
+                <div style="font-size:14px; color:#94A3B8; margin-top:4px;">Searches all your clouds without downloading files</div>
+              </div>
+
+              <div class="bag-card-on">
+                <div style="font-size:18px; font-weight:850;">🚀 Every App &amp; Quick Math</div>
+                <div style="font-size:14px; color:#94A3B8; margin-top:4px;">Launch apps, paste history &amp; convert units fast</div>
+              </div>
+            </div>
+
+            <div id="s5-search" class="search-panel">
+              <div class="sp-top">
+                <div class="sp-input">
+                  <span style="color:#38BDF8;">🔍</span>
+                  <span id="sp-typed" class="mono"></span><span class="sp-caret"></span>
+                </div>
+                <div id="sp-found-badge" class="found-badge">✓ Found Instantly Across All Drives</div>
+              </div>
+
+              <div class="sp-results">
+                <div id="sr1" class="sp-row hero-hit">
+                  <div>
+                    <div class="sr-title">📄 Passport_Scan_2026.pdf</div>
+                    <div class="sr-sub">Inside: Home Backup USB › Travel_Docs › Passports · Tells you which drive before you unpack!</div>
+                  </div>
+                  <span class="sr-badge-off">🎒 Unplugged USB</span>
+                </div>
+
+                <div id="sr2" class="sp-row">
+                  <div>
+                    <div class="sr-title">🚀 Open Mail, Safari, Notes or Canva</div>
+                    <div class="sr-sub">Launch any Mac app or System Setting in one keystroke from anywhere via ⌥Space</div>
+                  </div>
+                  <span class="sr-badge-em">Open App ↵</span>
+                </div>
+
+                <div id="sr3" class="sp-row">
+                  <div>
+                    <div class="sr-title">🧮 Instant Everyday Math &amp; Conversions — $480 × 12 = $5,760</div>
+                    <div class="sr-sub">Calculate budgets, percentages, storage sizes &amp; clipboard history right in the bar</div>
+                  </div>
+                  <span class="sr-badge-em">Copy Answer ↵</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           ACT 7 (SCENE 6): IRRESISTIBLE DOWNLOAD CLOSE (52.571s - 60.000s)
+           =============================================================== -->
+      <section id="s6" class="scene">
+        <div class="bg-calm-emerald"></div>
+        <div id="s6-boom-ring" class="sonic-ring"></div>
+
+        <div class="s6-center">
+          <div id="s6-logo" class="s6-logo"><img src="assets/icon_1024.png" alt="Canopy" /></div>
+          <div id="s6-wordmark" class="s6-wordmark">Canopy</div>
+          <div id="s6-headline" class="s6-headline">Stop digging through folders. Start seeing your whole Mac.</div>
+
+          <div id="s6-trust" class="s6-trust-row" data-layout-ignore>
+            <span class="trust-chip">✓ 100% Free &amp; Open Source</span>
+            <span class="trust-chip">✓ Guided 30-Second Setup</span>
+            <span class="trust-chip">✓ Apple Silicon &amp; Intel Macs</span>
+          </div>
+
+          <div id="s6-cta" class="s6-cta">
+            <span>↓ Download Free for Mac</span>
+            <span>·</span>
+            <span class="s6-cta-url mono">github.com/neomyth-ai/canopy</span>
+          </div>
+
+          <div id="s6-neomyth" class="s6-neomyth">
+            <span>CREATED BY</span>
+            <img src="assets/neomyth_dark.png" alt="NeoMyth.ai" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Global Vector macOS Pointer -->
+      <div id="mac-cursor" data-layout-ignore>
+        <div id="cursor-ripple"></div>
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+          <path d="M5 3L29 16.5L17.5 19.8L12.5 31L5 3Z" fill="#0F172A" stroke="#FFFFFF" stroke-width="2.6" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+
+    const BPM = 105.0;
+    const BEAT = 60.0 / BPM;        // 0.5714286s
+    const BAR = 4.0 * BEAT;         // 2.2857143s
+
+    // Deterministic Frame-0 state
+    gsap.set('#s1', { autoAlpha: 1 });
+    gsap.set(['#s2', '#s3', '#s4', '#s5', '#s6'], { autoAlpha: 0 });
+    gsap.set('#s1-reveal', { autoAlpha: 0 });
+    gsap.set(['#ch1', '#ch2', '#ch3', '#ch4'], { y: 36, scale: 0.92, autoAlpha: 0 });
+    gsap.set(['#h-icon', '#h-meet', '#h-what', '#hp1', '#hp2', '#hp3'], { y: 34, autoAlpha: 0 });
+    gsap.set('#flying-pdf', { autoAlpha: 0, x: 0, y: 0 });
+    gsap.set('#mac-cursor', { x: 1320, y: 780, autoAlpha: 0, scale: 1 });
+    gsap.set(['#s1-drop-ring', '#s6-boom-ring'], { scale: 0.25, autoAlpha: 0 });
+
+    const allImgs = Array.from(document.querySelectorAll('img'));
+    Promise.all(allImgs.map(img => img.decode ? img.decode().catch(() => null) : Promise.resolve())).then(() => {
+      const tl = gsap.timeline({ paused: true });
+
+      function cursorClick(t) {
+        tl.to('#mac-cursor', { scale: 0.80, duration: 0.07, ease: 'power2.in' }, t);
+        tl.to('#mac-cursor', { scale: 1.00, duration: 0.16, ease: 'back.out(2.2)' }, t + 0.07);
+        tl.fromTo('#cursor-ripple',
+          { opacity: 0.96, scale: 0.25 },
+          { opacity: 0, scale: 1.85, duration: 0.40, ease: 'power2.out', immediateRender: false },
+          t
+        );
+      }
+
+      function shockwave(sel, t) {
+        tl.fromTo(sel,
+          { scale: 0.25, autoAlpha: 0.92 },
+          { scale: 6.6, autoAlpha: 0, duration: 0.88, ease: 'expo.out', immediateRender: false },
+          t
+        );
+      }
+
+      // ===================================================================
+      // ACT 1: WHY IT EXISTS — 4 EVERYDAY MAC HEADACHES (0.000s - 9.143s)
+      // ===================================================================
+      tl.to('#chaos-stage', { y: -10, duration: 8.50, ease: 'sine.inOut' }, 0.000);
+
+      tl.to('#ch1', { y: 0, scale: 1, autoAlpha: 1, duration: 0.44, ease: 'back.out(1.6)' }, 0.571);
+      tl.to('#ch2', { y: 0, scale: 1, autoAlpha: 1, duration: 0.44, ease: 'back.out(1.6)' }, 1.714);
+      tl.to('#ch3', { y: 0, scale: 1, autoAlpha: 1, duration: 0.44, ease: 'back.out(1.8)' }, 3.429);
+      tl.to('#ch4', { y: 0, scale: 1, autoAlpha: 1, duration: 0.46, ease: 'back.out(1.7)' }, 5.143);
+
+      // Subtle tension twitches at 6.857s & 7.429s before "CLAP-HEY!" click at 8.571s!
+      tl.to('#ch3', { rotation: 4.2, scale: 1.03, duration: 0.20, yoyo: true, repeat: 1 }, 6.857);
+      tl.to('#ch4', { rotation: -2.6, scale: 1.02, duration: 0.20, yoyo: true, repeat: 1 }, 7.429);
+
+      tl.to('#mac-cursor', { autoAlpha: 1, x: 960, y: 560, duration: 0.58, ease: 'power3.out' }, 7.920);
+      cursorClick(8.571);
+      tl.to('#chaos-stage', { scale: 0.88, duration: 0.54, ease: 'power2.in' }, 8.571);
+      tl.to('.s1-top', { scale: 0.95, y: 10, duration: 0.54, ease: 'power2.in' }, 8.571);
+
+      // ===================================================================
+      // ACT 2: WHAT IS CANOPY? — DROP 1 SLAM AT 9.143s (9.143s - 16.000s)
+      // ===================================================================
+      shockwave('#s1-drop-ring', 9.143);
+      tl.to('#ch1', { x: -780, y: -240, rotation: -24, autoAlpha: 0, duration: 0.42, ease: 'expo.out' }, 9.143);
+      tl.to('#ch2', { x:  120, y: -460, rotation:  16, autoAlpha: 0, duration: 0.42, ease: 'expo.out' }, 9.143);
+      tl.to('#ch3', { x:  760, y: -260, rotation:  22, autoAlpha: 0, duration: 0.42, ease: 'expo.out' }, 9.143);
+      tl.to('#ch4', { x:  640, y:  340, rotation: -18, autoAlpha: 0, duration: 0.42, ease: 'expo.out' }, 9.143);
+      tl.to('.s1-top', { y: -60, autoAlpha: 0, duration: 0.28, ease: 'expo.out' }, 9.143);
+      tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.18 }, 9.143);
+
+      tl.set('#s1-reveal', { autoAlpha: 1 }, 9.143);
+      tl.fromTo('#h-icon',
+        { scale: 0.36, y: 42, autoAlpha: 0, rotation: -10 },
+        { scale: 1.00, y: 0, autoAlpha: 1, rotation: 0, duration: 0.52, ease: 'back.out(1.85)' },
+        9.143
+      );
+      tl.fromTo('#h-meet',
+        { scale: 0.86, y: 30, autoAlpha: 0 },
+        { scale: 1.00, y: 0, autoAlpha: 1, duration: 0.44, ease: 'expo.out' },
+        9.220
+      );
+      tl.to('#h-what', { y: 0, autoAlpha: 1, duration: 0.42, ease: 'power3.out' }, 9.420);
+
+      // 3 Plain-English Promises pop on syncopated bass stabs (10.000s, 10.571s, 10.857s) & hold 5s!
+      tl.fromTo('#hp1', { scale: 0.80, y: 24, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.36, ease: 'back.out(2.0)' }, 10.000);
+      tl.fromTo('#hp2', { scale: 0.80, y: 24, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.36, ease: 'back.out(2.0)' }, 10.571);
+      tl.fromTo('#hp3', { scale: 0.80, y: 24, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.36, ease: 'back.out(2.0)' }, 10.857);
+
+      // Continuous groove float across 11.2s -> 15.86s
+      tl.to('#h-icon', { y: -12, scale: 1.03, duration: 4.65, ease: 'sine.inOut' }, 11.200);
+      tl.to(['#hp1', '#hp2', '#hp3'], { y: -6, duration: 2.20, stagger: 0.14, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 11.429);
+
+      tl.to('#s1', { autoAlpha: 0, duration: 0.14, ease: 'power2.in' }, 15.860);
+      tl.to('#root', { backgroundColor: '#090E18', duration: 0.14, ease: 'power2.inOut' }, 15.860);
+
+      // ===================================================================
+      // ACT 3 (SCENE 2): HOW IT SOLVES IT — YOUR VISUAL DESK (16.000s - 27.429s)
+      // ===================================================================
+      tl.set(['#dc2', '#dc3', '#desk-note'], { autoAlpha: 0, scale: 0.88, y: 24 }, 15.960);
+      tl.set(['#dc1', '#dc-dl'], { autoAlpha: 0, scale: 0.90, x: -30 }, 15.960);
+      tl.set('#desk-dock', { autoAlpha: 0, y: 26 }, 15.960);
+      tl.set('#desk-board', { rotationX: 3.8, rotationY: -3.0, scale: 0.98 }, 15.960);
+      tl.set('#dropped-ticket-row', { display: 'none' }, 15.960);
+      tl.set('#dl-ticket-row', { autoAlpha: 1 }, 15.960);
+
+      tl.to('#s2', { autoAlpha: 1, duration: 0.16, ease: 'power2.out' }, 16.000);
+      tl.to('#dc1', { autoAlpha: 1, scale: 1, x: 0, duration: 0.40, ease: 'back.out(1.6)' }, 16.000);
+      tl.to('#dc-dl', { autoAlpha: 1, scale: 1, x: 0, duration: 0.42, ease: 'back.out(1.6)' }, 16.140);
+      tl.to('#desk-dock', { autoAlpha: 1, y: 0, duration: 0.38, ease: 'expo.out' }, 16.220);
+      tl.to('#desk-board', { rotationX: 1.2, rotationY: 3.2, scale: 1.008, duration: 10.80, ease: 'sine.inOut' }, 16.000);
+
+      // Click 1 (16.571s) -> Wire -> Japan_Summer_Trip opens side-by-side (17.143s)!
+      tl.set('#mac-cursor', { x: 260, y: 420 }, 16.200);
+      tl.to('#mac-cursor', { autoAlpha: 1, x: 380, y: 342, duration: 0.36, ease: 'power3.out' }, 16.210);
+      cursorClick(16.571);
+      tl.to('#dw1', { strokeDashoffset: 0, duration: 0.48, ease: 'power2.inOut' }, 16.595);
+      tl.to('#dw1-dot', { opacity: 1, duration: 0.12 }, 17.060);
+      tl.to('#dc2', { autoAlpha: 1, scale: 1, y: 0, duration: 0.40, ease: 'back.out(1.7)' }, 17.143);
+
+      // LIVE CURVED FILE DRAG (18.286s -> 19.429s): Flight_Tickets_Tokyo.pdf flies from Downloads -> Trip!
+      tl.to('#mac-cursor', { x: 340, y: 726, duration: 0.56, ease: 'power2.inOut' }, 17.680);
+      cursorClick(18.286);
+      tl.set('#flying-pdf', { autoAlpha: 1, x: 0, y: 0, scale: 1.04, rotation: -3 }, 18.320);
+      tl.to('#dl-ticket-row', { autoAlpha: 0.32, duration: 0.18 }, 18.320);
+      tl.to('#flying-pdf', { x: 545, y: -355, rotation: 1.5, duration: 1.08, ease: 'power2.inOut' }, 18.330);
+      tl.to('#mac-cursor', { x: 885, y: 372, duration: 1.08, ease: 'power2.inOut' }, 18.330);
+      tl.to('#flying-pdf', { scale: 0.85, autoAlpha: 0, duration: 0.14 }, 19.420);
+      tl.set('#dropped-ticket-row', { display: 'flex' }, 19.429);
+      tl.set('#trip-status-tag', { textContent: '✓ Organized!' }, 19.429);
+
+      // Click 2 (21.143s) -> Peek inside Hotel_Bookings.zip WITHOUT unzipping (21.714s)!
+      tl.to('#mac-cursor', { x: 910, y: 454, duration: 0.54, ease: 'power2.inOut' }, 20.560);
+      cursorClick(21.143);
+      tl.to('#zip-row', { backgroundColor: 'rgba(56, 189, 248, 0.22)', color: '#FFFFFF', duration: 0.18 }, 21.143);
+      tl.to('#dw2', { strokeDashoffset: 0, duration: 0.48, ease: 'power2.inOut' }, 21.165);
+      tl.to('#dw2-dot', { opacity: 1, duration: 0.12 }, 21.630);
+      tl.to('#dc3', { autoAlpha: 1, scale: 1, y: 0, duration: 0.40, ease: 'back.out(1.7)' }, 21.714);
+      tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.22 }, 21.950);
+
+      // Sticky Note slaps onto desk (23.429s) + Undo Anything highlight (24.571s)!
+      tl.fromTo('#desk-note',
+        { autoAlpha: 0, scale: 1.22, rotation: -8, y: -22 },
+        { autoAlpha: 1, scale: 1.00, rotation: -1.5, y: 0, duration: 0.38, ease: 'back.out(2.0)', immediateRender: false },
+        23.429
+      );
+      tl.fromTo('#undo-pill',
+        { scale: 1.08 },
+        { scale: 1.00, duration: 0.42, ease: 'back.out(2)', immediateRender: false },
+        24.571
+      );
+      tl.to('#desk-note', { y: -8, rotation: -0.6, duration: 2.95, ease: 'sine.inOut' }, 23.840);
+
+      // 26.857s - 27.429s: PRE-CHORUS BREATH-SILENCE COIL!
+      tl.to('#desk-board', { scale: 0.91, y: 14, duration: 0.52, ease: 'power3.in' }, 26.857);
+      tl.to('#s2', { autoAlpha: 0, duration: 0.12, ease: 'power2.in' }, 27.305);
+      tl.to('#root', { backgroundColor: '#F8FAFC', duration: 0.12, ease: 'power2.inOut' }, 27.305);
+
+      // ===================================================================
+      // ACT 4 (SCENE 3): WHO IT'S FOR & WHERE IT FITS (27.429s - 36.571s)
+      // 4 Everyday Personas × 4 Live Everyday Canopy Screens (2.286s per bar!)
+      // ===================================================================
+      tl.set(['#pc1', '#pc2', '#pc3', '#pc4'], { y: 26, autoAlpha: 0.32, className: 'p-card' }, 27.400);
+      tl.set('#ps1', { autoAlpha: 1 }, 27.400);
+      tl.set(['#ps2', '#ps3', '#ps4'], { autoAlpha: 0 }, 27.400);
+      tl.set('#s3-style-pill', { textContent: '🎓 Students · Swiss Bento Light' }, 27.400);
+
+      // Bar 13 (27.429s): Persona 1 — Students & Researchers
+      tl.to('#s3', { autoAlpha: 1, duration: 0.14, ease: 'power2.out' }, 27.429);
+      tl.to(['#pc1', '#pc2', '#pc3', '#pc4'], { y: 0, duration: 0.42, stagger: 0.06, ease: 'expo.out' }, 27.429);
+      tl.to('#pc1', { autoAlpha: 1, duration: 0.24 }, 27.429);
+      tl.set('#pc1', { className: 'p-card active-p' }, 27.429);
+      tl.fromTo('#s3-screen', { scale: 0.94, y: 14 }, { scale: 1.00, y: 0, duration: 0.40, ease: 'back.out(1.6)', immediateRender: false }, 27.429);
+      tl.to('#s3-screen', { y: -9, duration: 9.00, ease: 'sine.inOut' }, 27.850);
+
+      // Bar 14 (29.714s): Persona 2 — Professionals & Small Teams (Frosted Glass Light)
+      tl.to('#ps2', { autoAlpha: 1, duration: 0.22, ease: 'power2.out' }, 29.714);
+      tl.to('#pc2', { autoAlpha: 1, duration: 0.22 }, 29.714);
+      tl.set('#pc1', { className: 'p-card' }, 29.714);
+      tl.set('#pc2', { className: 'p-card active-p' }, 29.714);
+      tl.set('#s3-style-pill', { textContent: '💼 Work & Cloud · Frosted Glass ★' }, 29.714);
+
+      // Bar 15 (32.000s): Persona 3 — Creators & Photographers (Neo-Brutalism)
+      tl.to('#ps3', { autoAlpha: 1, duration: 0.22, ease: 'power2.out' }, 32.000);
+      tl.to('#pc3', { autoAlpha: 1, duration: 0.22 }, 32.000);
+      tl.set('#pc2', { className: 'p-card' }, 32.000);
+      tl.set('#pc3', { className: 'p-card active-p' }, 32.000);
+      tl.set('#s3-style-pill', { textContent: '🎨 Creators · Neo-Brutalism Pop' }, 32.000);
+
+      // Bar 16 (34.286s): Persona 4 — Every Mac Owner (Canopy Aurora Dark)
+      tl.to('#ps4', { autoAlpha: 1, duration: 0.22, ease: 'power2.out' }, 34.286);
+      tl.to('#pc4', { autoAlpha: 1, duration: 0.22 }, 34.286);
+      tl.set('#pc3', { className: 'p-card' }, 34.286);
+      tl.set('#pc4', { className: 'p-card active-p' }, 34.286);
+      tl.set('#s3-style-pill', { textContent: '🏠 Everyday Mac · Canopy Aurora Dark' }, 34.286);
+
+      tl.to('#s3', { autoAlpha: 0, duration: 0.14, ease: 'power2.in' }, 36.430);
+      tl.to('#root', { backgroundColor: '#F7F8FC', duration: 0.14, ease: 'power2.inOut' }, 36.430);
+
+      // ===================================================================
+      // ACT 5 (SCENE 4): WHEN #1 — MAC FEELS FULL -> PULSE (36.571s - 43.429s)
+      // ===================================================================
+      tl.set('#s4-win', { x: -34, scale: 0.95, autoAlpha: 0 }, 36.540);
+      tl.set(['#care1', '#care2'], { x: 34, autoAlpha: 0 }, 36.540);
+      tl.set('#clean-fill', { width: '92%', backgroundColor: '#EF4444' }, 36.540);
+      tl.set('#clean-title', { textContent: '18.4 GB of Leftover Junk Found' }, 36.540);
+      tl.set('#clean-status', { textContent: 'Macintosh HD · 92% Full', color: '#DC2626' }, 36.540);
+      tl.set('#clean-btn', { textContent: '✨ Clean 18.4 GB Safely', backgroundColor: '#7C3AED' }, 36.540);
+
+      tl.to('#s4', { autoAlpha: 1, duration: 0.15, ease: 'power2.out' }, 36.571);
+      tl.to('#s4-win', { x: 0, scale: 1, autoAlpha: 1, duration: 0.44, ease: 'back.out(1.5)' }, 36.571);
+      tl.to('#s4-win', { y: -9, duration: 6.60, ease: 'sine.inOut' }, 36.700);
+      tl.to('#care1', { x: 0, autoAlpha: 1, duration: 0.40, ease: 'expo.out' }, 36.857);
+      tl.to('#care2', { x: 0, autoAlpha: 1, duration: 0.40, ease: 'expo.out' }, 37.429);
+
+      // Cursor clicks "✨ Clean 18.4 GB Safely" at 38.857s -> Freed at 40.000s!
+      tl.set('#mac-cursor', { x: 1820, y: 780 }, 38.250);
+      tl.to('#mac-cursor', { autoAlpha: 1, x: 1690, y: 604, duration: 0.56, ease: 'power3.out' }, 38.280);
+      cursorClick(38.857);
+      tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.22 }, 39.120);
+      tl.to('#clean-fill', { width: '54%', backgroundColor: '#10B981', duration: 1.08, ease: 'power2.inOut' }, 38.900);
+      tl.set('#clean-title', { textContent: '✓ 18.4 GB Safely Freed!' }, 40.000);
+      tl.set('#clean-status', { textContent: '✓ Healthy · Reversible in Trash', color: '#059669' }, 40.000);
+      tl.to('#clean-btn', { backgroundColor: '#059669', duration: 0.22 }, 40.000);
+      tl.set('#clean-btn', { textContent: '✓ Mac Feels New' }, 40.000);
+      tl.fromTo('#care2', { scale: 1.03 }, { scale: 1.00, duration: 0.42, ease: 'back.out(2)', immediateRender: false }, 41.143);
+
+      tl.to('#s4', { autoAlpha: 0, duration: 0.14, ease: 'power2.in' }, 43.285);
+      tl.to('#root', { backgroundColor: '#090E18', duration: 0.14, ease: 'power2.inOut' }, 43.285);
+
+      // ===================================================================
+      // ACT 6 (SCENE 5): WHEN #2 — UNPLUGGED USB -> ⌥SPACE (43.429s - 52.571s)
+      // ===================================================================
+      tl.set(['#s5-bag', '#s5-search'], { y: 30, autoAlpha: 0 }, 43.390);
+      tl.set(['#sr1', '#sr2', '#sr3'], { y: 18, autoAlpha: 0 }, 43.390);
+      tl.set('#sp-typed', { textContent: '' }, 43.390);
+      tl.set('#sp-found-badge', { autoAlpha: 0, scale: 0.80 }, 43.390);
+      tl.set('#s5-wrap', { scale: 0.975 }, 43.390);
+
+      tl.to('#s5', { autoAlpha: 1, duration: 0.15, ease: 'power2.out' }, 43.429);
+      tl.to('#s5-bag', { y: 0, autoAlpha: 1, duration: 0.38, ease: 'expo.out' }, 43.429);
+      tl.to('#s5-search', { y: 0, autoAlpha: 1, duration: 0.40, ease: 'expo.out' }, 43.540);
+      tl.fromTo('#usb-card', { scale: 0.94 }, { scale: 1.03, duration: 0.22, yoyo: true, repeat: 1, immediateRender: false }, 43.520);
+      tl.to('#s5-wrap', { scale: 1.008, duration: 2.24, ease: 'power2.in' }, 43.450);
+
+      const qStr = 'passport';
+      for (let i = 1; i <= qStr.length; i++) {
+        tl.set('#sp-typed', { textContent: qStr.slice(0, i) }, 43.80 + i * 0.205);
+      }
+
+      // 45.714s FINAL SUPERSAW CLIMAX DROP -> Instant Unplugged USB Hit + Apps + Math!
+      tl.fromTo('#s5-wrap', { scale: 1.022 }, { scale: 1.000, duration: 0.42, ease: 'back.out(1.8)', immediateRender: false }, 45.714);
+      tl.to('#sp-found-badge', { autoAlpha: 1, scale: 1, duration: 0.28, ease: 'back.out(2.0)' }, 45.714);
+      tl.to('#sr1', { y: 0, autoAlpha: 1, duration: 0.34, ease: 'back.out(1.4)' }, 45.714);
+      tl.to('#sr2', { y: 0, autoAlpha: 1, duration: 0.34, ease: 'back.out(1.4)' }, 46.000);
+      tl.to('#sr3', { y: 0, autoAlpha: 1, duration: 0.34, ease: 'back.out(1.4)' }, 46.286);
+
+      // Spotlight everyday app launcher & calculator at 48.000s & 49.714s
+      tl.fromTo('#sr3', { scale: 1.02 }, { scale: 1.00, duration: 0.38, ease: 'back.out(2)', immediateRender: false }, 48.000);
+      tl.fromTo('#sr2', { scale: 1.02 }, { scale: 1.00, duration: 0.38, ease: 'back.out(2)', immediateRender: false }, 49.714);
+
+      for (let bt = 43.60; bt < 52.35; bt += BEAT) {
+        tl.to('.sp-caret', { opacity: 0.18, duration: 0.24 }, bt);
+        tl.to('.sp-caret', { opacity: 1.00, duration: 0.24 }, bt + 0.28);
+      }
+      tl.to('#s5-search', { y: -9, duration: 6.50, ease: 'sine.inOut' }, 45.900);
+      tl.to('#s5-bag', { y: -6, duration: 6.50, ease: 'sine.inOut' }, 45.900);
+
+      tl.to('#s5', { autoAlpha: 0, duration: 0.14, ease: 'power2.in' }, 52.430);
+      tl.to('#root', { backgroundColor: '#F8FAFC', duration: 0.14, ease: 'power2.inOut' }, 52.430);
+
+      // ===================================================================
+      // ACT 7 (SCENE 6): DOWNLOAD FREE CLOSE (52.571s) & 54.857s BUTTON HIT -> 60.000s
+      // ===================================================================
+      tl.set(['#s6-logo', '#s6-wordmark', '#s6-headline', '#s6-trust', '#s6-cta', '#s6-neomyth'], { y: 28, autoAlpha: 0 }, 52.540);
+
+      tl.to('#s6', { autoAlpha: 1, duration: 0.14, ease: 'power2.out' }, 52.571);
+      tl.fromTo('#s6-logo',
+        { scale: 0.42, y: 34, autoAlpha: 0 },
+        { scale: 1.00, y: 0, autoAlpha: 1, duration: 0.48, ease: 'back.out(1.85)' },
+        52.571
+      );
+      tl.fromTo('#s6-wordmark',
+        { scale: 0.88, y: 24, autoAlpha: 0 },
+        { scale: 1.00, y: 0, autoAlpha: 1, duration: 0.40, ease: 'expo.out' },
+        52.650
+      );
+      tl.to('#s6-headline', { y: 0, autoAlpha: 1, duration: 0.38, ease: 'power3.out' }, 52.960);
+      tl.to('#s6-trust', { y: 0, autoAlpha: 1, duration: 0.36, ease: 'power2.out' }, 53.429);
+      tl.fromTo('#s6-cta', { scale: 0.88, y: 22, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.40, ease: 'back.out(1.8)' }, 54.000);
+      tl.fromTo('#s6-neomyth', { scale: 0.88, y: 18, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.38, ease: 'back.out(1.8)' }, 54.286);
+
+      // 54.857s (Source 91.464s): THE TRACK'S HARD-STOP BOOM-CLAP BUTTON HIT!!
+      shockwave('#s6-boom-ring', 54.857);
+      tl.fromTo('#s6-logo',
+        { scale: 1.15, y: -12 },
+        { scale: 1.00, y: 0, duration: 0.68, ease: 'elastic.out(1.15, 0.45)', immediateRender: false },
+        54.857
+      );
+      tl.fromTo('#s6-cta',
+        { scale: 1.052 },
+        { scale: 1.000, duration: 0.48, ease: 'back.out(2)', immediateRender: false },
+        54.857
+      );
+
+      // Smooth natural reverb ring-out float right through frame 1,800 (60.000s)!
+      tl.to('#s6-logo', { y: -11, scale: 1.018, duration: 4.45, ease: 'sine.inOut' }, 55.550);
+      tl.to('#s6-cta', { y: -5, duration: 4.45, ease: 'sine.inOut' }, 55.550);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    });
+  </script>
+</body>
+</html>
