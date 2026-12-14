@@ -94,8 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         )
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(red: 0.086, green: 0.090, blue: 0.102, alpha: 1.0)
+        window.appearance = NSAppearance(named: .aqua)
+        window.backgroundColor = NSColor(red: 0.94, green: 0.95, blue: 0.97, alpha: 1.0)
         window.minSize = NSSize(width: 780, height: 520)
         window.title = isTestBuild ? "Canopy Test (Studio & Pulse Lab)" : "Canopy"
         window.isReleasedWhenClosed = false
@@ -1320,8 +1320,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             reply(["ok": true])
 
         case "setAppearance", "syncMenuBarTheme":
-            let mode = (args["mode"] as? String ?? "dark").lowercased()
-            let theme = (args["theme"] as? String ?? "aurora").lowercased()
+            let mode = (args["mode"] as? String ?? "light").lowercased()
+            let theme = (args["theme"] as? String ?? "glassmorphism").lowercased()
             let font = (args["font"] as? String)?.lowercased()
             let wpMode = args["wallpaperMode"] as? String
             let wpUrl = args["wallpaperUrl"] as? String

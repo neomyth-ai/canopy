@@ -25,10 +25,10 @@ final class PulseMenuBarController: NSObject, WKScriptMessageHandlerWithReply, W
     private var isWebLoaded = false
     private var pendingLoadCallbacks: [() -> Void] = []
     private var isExpanded = false
-    private var activeTheme: String = "aurora"
-    private var activeMode: String = "dark"
-    private var activeFont: String = "avenir"
-    private var activeWallpaperMode: String = "none"
+    private var activeTheme: String = "glassmorphism"
+    private var activeMode: String = "light"
+    private var activeFont: String = "rounded"
+    private var activeWallpaperMode: String = "aurora-sky"
     private var activeWallpaperUrl: String = ""
     private var anchorMaxX: CGFloat = 1200
     private var anchorTopY: CGFloat = 860

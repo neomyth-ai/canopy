@@ -822,9 +822,9 @@ final class CanopySpotlightController: NSObject, WKScriptMessageHandlerWithReply
     private var webView: WKWebView?
     private var isWebLoaded = false
     private var pendingCallbacks: [() -> Void] = []
-    private var activeTheme: String = "aurora"
-    private var activeMode: String = "dark"
-    private var activeFont: String = "avenir"
+    private var activeTheme: String = "glassmorphism"
+    private var activeMode: String = "light"
+    private var activeFont: String = "rounded"
 
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?

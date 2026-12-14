@@ -2089,7 +2089,7 @@ window.openThemeStudioModal = function() {
     { id: "cinema", name: "Cinema Console", sub: "Grading Darkroom & Vellum", sw: ["#14110e", "#f59e0b", "#d97706", "#f4efe6"] }
   ];
 
-  const wp = AppState.wallpaper || { mode: "none", blur: 4, dim: 28 };
+  const wp = AppState.wallpaper || { mode: "aurora-sky", blur: 5, dim: 5 };
   const wpPresets = [
     { id: "none", label: "None (Clean Dot Grid)" },
     { id: "misty-highlands", label: "Misty Highlands" },
@@ -2176,12 +2176,12 @@ window.openThemeStudioModal = function() {
 
         <div class="compare-grid" style="margin-top:11px;margin-bottom:0">
           <div class="compare-col">
-            <label>Wallpaper Optical Blur: <span id="wp-blur-val">${wp.blur ?? 4}px</span></label>
-            <input type="range" id="wp-blur-slider" min="0" max="36" step="1" value="${wp.blur ?? 4}" />
+            <label>Wallpaper Optical Blur: <span id="wp-blur-val">${wp.blur ?? 5}px</span></label>
+            <input type="range" id="wp-blur-slider" min="0" max="36" step="1" value="${wp.blur ?? 5}" />
           </div>
           <div class="compare-col">
-            <label>Backdrop Tint / Contrast Scrim: <span id="wp-dim-val">${wp.dim ?? 28}%</span></label>
-            <input type="range" id="wp-dim-slider" min="0" max="85" step="1" value="${wp.dim ?? 28}" />
+            <label>Backdrop Tint / Contrast Scrim: <span id="wp-dim-val">${wp.dim ?? 5}%</span></label>
+            <input type="range" id="wp-dim-slider" min="0" max="85" step="1" value="${wp.dim ?? 5}" />
           </div>
         </div>
       </div>

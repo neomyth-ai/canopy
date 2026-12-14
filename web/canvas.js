@@ -150,20 +150,20 @@ window.AppState = {
   shelf: [],
   history: [],
   showHidden: false,
-  viewMode: "list",       // "list" | "grid"
-  theme: "aurora",        // "aurora" | "glassmorphism" | "neobrutalism" | "bento" | "cinema"
-  fontFamily: "avenir",   // "avenir" | "rounded" | "swiss" | "mono" | "editorial"
-  colorMode: "dark",      // "dark" | "light"
+  viewMode: "list",             // "list" | "grid"
+  theme: "glassmorphism",       // "aurora" | "glassmorphism" | "neobrutalism" | "bento" | "cinema"
+  fontFamily: "rounded",        // "avenir" | "rounded" | "swiss" | "mono" | "editorial"
+  colorMode: "light",           // "dark" | "light"
   wallpaper: {
-    mode: "none",         // "none" | "misty-highlands" | "aurora-sky" | "sunset-dunes" | "pastel-prism" | "custom"
+    mode: "aurora-sky",         // "none" | "misty-highlands" | "aurora-sky" | "sunset-dunes" | "pastel-prism" | "custom"
     customUrl: "",
     customName: "",
-    blur: 4,
-    dim: 28
+    blur: 5,
+    dim: 5
   },
-  cardDesign: "glass",    // "glass" | "classic" | "sunken"
-  colorLogic: "depth",    // "depth" | "semantic" | "root"
-  density: "default",     // "compact" | "default" | "comfortable" | "large"
+  cardDesign: "glass",          // "glass" | "classic" | "sunken"
+  colorLogic: "root",           // "depth" | "semantic" | "root"
+  density: "default",           // "compact" | "default" | "comfortable" | "large"
   visibleColumns: { modified: false, created: false, kind: false, size: true },
   calculateSizes: false,  // Finder-style opt-in recursive subfolder size calculation (OFF by default for low CPU)
   defaultGroupBy: "none", // "none" | "kind" | "mtime" | "ctime" | "size" | "tag"
@@ -622,7 +622,7 @@ window.clearToFreshCanvas = function() {
 
 /* ==================== THEME, DARK/LIGHT MODE & WALLPAPER ENGINE ==================== */
 window.applyWallpaperLayer = function() {
-  const wp = AppState.wallpaper || { mode: "none", blur: 4, dim: 28 };
+  const wp = AppState.wallpaper || { mode: "aurora-sky", blur: 5, dim: 5 };
   const wpEl = document.getElementById("wallpaper-layer");
   const scrimEl = document.getElementById("wallpaper-scrim");
   if (!wpEl || !scrimEl) return;
@@ -653,10 +653,10 @@ window.applyWallpaperLayer = function() {
   wpEl.classList.remove("hidden");
   scrimEl.classList.remove("hidden");
   wpEl.style.backgroundImage = bgImg;
-  const blurPx = Math.max(0, Number(wp.blur ?? 4));
+  const blurPx = Math.max(0, Number(wp.blur ?? 5));
   wpEl.style.filter = blurPx > 0 ? `blur(${blurPx}px)` : "none";
 
-  const dimPct = Math.max(0, Math.min(88, Number(wp.dim ?? 28))) / 100;
+  const dimPct = Math.max(0, Math.min(88, Number(wp.dim ?? 5))) / 100;
   scrimEl.style.background = AppState.colorMode === "light"
     ? `rgba(245, 248, 252, ${dimPct})`
     : `rgba(7, 11, 18, ${dimPct})`;
@@ -682,7 +682,7 @@ window.applyCanopyThemeChoice = function(nextTheme, opts = {}) {
   if (opts.mode === "light" || opts.mode === "dark") {
     AppState.colorMode = opts.mode;
   } else if (opts.autoHeroMode) {
-    if (th === "neobrutalism" || th === "bento") {
+    if (th === "glassmorphism" || th === "neobrutalism" || th === "bento") {
       AppState.colorMode = "light";
     } else {
       AppState.colorMode = "dark";
@@ -691,10 +691,12 @@ window.applyCanopyThemeChoice = function(nextTheme, opts = {}) {
 
   if (th === "glassmorphism" && (!AppState.wallpaper || AppState.wallpaper.mode === "none")) {
     AppState.wallpaper = {
-      ...(AppState.wallpaper || { blur: 4, dim: 28, customUrl: "", customName: "" }),
-      mode: AppState.colorMode === "light" ? "pastel-prism" : "misty-highlands"
+      ...(AppState.wallpaper || { blur: 5, dim: 5, customUrl: "", customName: "" }),
+      mode: "aurora-sky",
+      blur: AppState.wallpaper?.blur ?? 5,
+      dim: AppState.wallpaper?.dim ?? 5
     };
-  } else if (opts.autoHeroMode && (th === "neobrutalism" || th === "bento") && AppState.wallpaper && ["misty-highlands", "pastel-prism"].includes(AppState.wallpaper.mode)) {
+  } else if (opts.autoHeroMode && (th === "neobrutalism" || th === "bento") && AppState.wallpaper && ["misty-highlands", "pastel-prism", "aurora-sky"].includes(AppState.wallpaper.mode)) {
     AppState.wallpaper.mode = "none";
   }
 
@@ -2764,30 +2766,30 @@ window.bootstrapCanopy = async function() {
     AppState.showHidden = !!saved.showHidden;
     AppState.viewMode = saved.viewMode || "list";
 
-    // Migrate any legacy theme keys cleanly
-    let loadedTheme = saved.theme || "aurora";
-    let loadedMode = saved.colorMode || "dark";
+    // Migrate any legacy theme keys cleanly; default to Frosted Glass Light + SF Rounded + Aurora Sky (5px / 5%)
+    let loadedTheme = saved.theme || "glassmorphism";
+    let loadedMode = saved.colorMode || "light";
     if (loadedTheme === "liquid-glass") loadedTheme = "glassmorphism";
     else if (loadedTheme === "daylight") { loadedTheme = "aurora"; loadedMode = "light"; }
     else if (loadedTheme === "oled-neon" || loadedTheme === "cinema-warm") loadedTheme = "cinema";
-    else if (!THEME_LABELS[loadedTheme]) loadedTheme = "aurora";
+    else if (!THEME_LABELS[loadedTheme]) loadedTheme = "glassmorphism";
 
     AppState.theme = loadedTheme;
     AppState.fontFamily = (saved.fontFamily && FONT_PRESETS[saved.fontFamily])
       ? saved.fontFamily
-      : (THEME_DEFAULT_FONTS[loadedTheme] || "avenir");
+      : (THEME_DEFAULT_FONTS[loadedTheme] || "rounded");
     AppState.colorMode = loadedMode;
     if (saved.wallpaper && typeof saved.wallpaper === "object") {
       AppState.wallpaper = {
-        mode: saved.wallpaper.mode || "none",
+        mode: saved.wallpaper.mode || (loadedTheme === "glassmorphism" ? "aurora-sky" : "none"),
         customUrl: saved.wallpaper.customUrl || "",
         customName: saved.wallpaper.customName || "",
-        blur: saved.wallpaper.blur ?? 4,
-        dim: saved.wallpaper.dim ?? 28
+        blur: saved.wallpaper.blur ?? 5,
+        dim: saved.wallpaper.dim ?? 5
       };
     }
     AppState.cardDesign = isLegacyV1 ? "glass" : (saved.cardDesign || "glass");
-    AppState.colorLogic = saved.colorLogic || "depth";
+    AppState.colorLogic = saved.colorLogic || "root";
     AppState.density = saved.density || "default";
     AppState.visibleColumns = saved.visibleColumns || { modified: false, created: false, kind: false, size: true };
     AppState.calculateSizes = !!saved.calculateSizes;
@@ -2798,11 +2800,16 @@ window.bootstrapCanopy = async function() {
     AppState.showInspector = !!saved.showInspector;
     AppState.onboardingSeenVersion = Number(saved.onboardingSeenVersion) || 0;
   } else {
-    // Brand-new installation on any Mac: start 100% fresh with zero pre-created personal workspaces!
+    // Brand-new installation on any Mac: start 100% fresh with Frosted Glass Light + SF Rounded + Aurora Sky (5px / 5%)!
     AppState.workspaces = [];
     AppState.activeWorkspaceId = null;
     AppState.scratchCards = [];
-    AppState.fontFamily = THEME_DEFAULT_FONTS[AppState.theme] || "avenir";
+    AppState.theme = "glassmorphism";
+    AppState.colorMode = "light";
+    AppState.fontFamily = "rounded";
+    AppState.wallpaper = { mode: "aurora-sky", customUrl: "", customName: "", blur: 5, dim: 5 };
+    AppState.colorLogic = "root";
+    AppState.density = "default";
     AppState.onboardingSeenVersion = 0;
   }
 
