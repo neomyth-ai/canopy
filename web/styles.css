@@ -5232,7 +5232,7 @@ html[data-theme="neobrutalism"] .playbook-tab.active {
   color: #111111;
 }
 .playbook-content {
-  max-height: min(60vh, 470px);
+  max-height: min(74vh, 620px);
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -5365,6 +5365,231 @@ html[data-theme="neobrutalism"][data-mode="light"] .pb-hack-badge {
   .tour-chip-grid { grid-template-columns: 1fr; }
   .playbook-vs-hdr { display: none; }
   .playbook-vs-row { grid-template-columns: 1fr; gap: 3px; }
+}
+
+/* ==================== LIVE MACOS PERMISSIONS CHECKLIST & VISUAL CONFIRMATION ==================== */
+.perm-checklist-root {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.perm-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--accent-primary) 10%, var(--bg-pill));
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 30%, var(--border-subtle));
+}
+.perm-summary-bar.all-ok {
+  background: rgba(16, 185, 129, 0.13);
+  border-color: rgba(16, 185, 129, 0.42);
+}
+.perm-summary-left {
+  flex: 1;
+  min-width: 210px;
+}
+.perm-summary-title {
+  font-size: 12.6px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+.perm-summary-sub {
+  font-size: 10.9px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+.perm-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.perm-progress-track {
+  width: 78px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+.perm-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #10b981;
+  transition: width 240ms ease;
+}
+
+.perm-rows-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.perm-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9.5px 11px;
+  border-radius: 11px;
+  background: var(--bg-pill);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
+}
+.perm-check-row.is-granted {
+  border-color: rgba(16, 185, 129, 0.36);
+  background: color-mix(in srgb, #10b981 7%, var(--bg-pill));
+}
+.perm-check-row.just-confirmed {
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.52);
+}
+html[data-theme="neobrutalism"] .perm-summary-bar,
+html[data-theme="neobrutalism"] .perm-check-row {
+  border-width: 2px;
+  border-color: var(--border-strong);
+}
+
+.perm-check-orb {
+  width: 23px;
+  height: 23px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 850;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.perm-check-orb.ok {
+  background: #10b981;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.34);
+}
+.perm-check-orb.pending {
+  background: rgba(245, 158, 11, 0.18);
+  color: #d97706;
+  border: 1.5px solid rgba(245, 158, 11, 0.55);
+}
+html[data-mode="dark"] .perm-check-orb.pending {
+  color: #fbbf24;
+}
+
+.perm-check-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.perm-check-hdr {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.perm-check-title {
+  font-size: 12.4px;
+  font-weight: 780;
+  color: var(--text-primary);
+}
+.perm-tier-pill {
+  font-size: 9.4px;
+  font-weight: 780;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  background: var(--bg-surface, rgba(148, 163, 184, 0.14));
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+.perm-tier-pill.ess {
+  color: var(--accent-primary);
+  border-color: color-mix(in srgb, var(--accent-primary) 38%, var(--border-subtle));
+}
+.perm-state-badge {
+  font-size: 10px;
+  font-weight: 760;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+}
+.perm-state-badge.ok {
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+}
+html[data-mode="dark"] .perm-state-badge.ok {
+  color: #34d399;
+}
+.perm-state-badge.pending {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+html[data-mode="dark"] .perm-state-badge.pending {
+  color: #fbbf24;
+}
+
+.perm-check-desc {
+  font-size: 11.2px;
+  line-height: 1.38;
+  color: var(--text-secondary);
+}
+.perm-target-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4.5px;
+  margin-top: 1px;
+}
+.perm-target-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 7px;
+  border-radius: 6px;
+  font-size: 10.2px;
+  font-weight: 700;
+}
+.perm-target-chip.ok {
+  background: rgba(16, 185, 129, 0.15);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.34);
+}
+html[data-mode="dark"] .perm-target-chip.ok {
+  color: #6ee7b7;
+}
+.perm-target-chip.pending {
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-muted);
+  border: 1px dashed var(--border-strong);
+}
+
+.perm-check-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  align-self: center;
+}
+.perm-confirmed-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3.5px 9px;
+  border-radius: 999px;
+  font-size: 10.8px;
+  font-weight: 780;
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.38);
+}
+html[data-mode="dark"] .perm-confirmed-pill {
+  color: #34d399;
+}
+.perm-checklist-root.is-compact .perm-check-row {
+  padding: 7.5px 10px;
+}
+@media (max-width: 680px) {
+  .perm-check-row { flex-wrap: wrap; }
+  .perm-check-actions { width: 100%; justify-content: flex-end; }
 }
 
 .hidden { display: none !important; }

@@ -277,6 +277,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         indexDB.isAppActive = true
         OmniClipboardVault.shared.startMonitoring()
         emitToJS("appActivityChanged", payload: ["active": true])
+        let hkActive = (spotlightController?.hotKeyEnabled ?? true)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let permSnap = PulseSystemCare.inspectPermissionsStatus(globalHotKeyActive: hkActive)
+            self?.emitToJS("permissionsUpdated", payload: permSnap)
+        }
         checkWatchedFolders(isImmediate: true)
         refreshWatchTimerSchedule()
         // Automatically check GitHub Releases if > 4 hours since last check (0 background timers!)
@@ -1297,6 +1302,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let pane = args["pane"] as? String ?? "files"
             reply(PulseSystemCare.openPermissionPane(pane: pane))
 
+        case "permissionsStatus":
+            let hkActive = (spotlightController?.hotKeyEnabled ?? true)
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.inspectPermissionsStatus(globalHotKeyActive: hkActive))
+            }
+
+        case "requestPermission":
+            let permId = args["id"] as? String ?? "full_disk_access"
+            let hkActive = (spotlightController?.hotKeyEnabled ?? true)
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(PulseSystemCare.requestOrOpenPermission(permissionId: permId, globalHotKeyActive: hkActive))
+            }
+
         case "openPrivacySettings":
             if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
                 NSWorkspace.shared.open(u)
@@ -1715,7 +1733,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         appMenu.addItem(aboutItem)
         appMenu.addItem(makeJSItem("Check for Updates…", cmd: "checkForUpdatesMenu"))
         appMenu.addItem(.separator())
-        appMenu.addItem(makeJSItem("Grant Full Disk Access…", cmd: "privacySettings"))
+        appMenu.addItem(makeJSItem("Permissions & Disk Access Checklist…", cmd: "openPermissions"))
         appMenu.addItem(makeJSItem("Rebuild Drive Index", cmd: "reindex", key: "R", mods: [.command, .shift]))
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide Canopy", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
@@ -1844,6 +1862,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let helpItem = NSMenuItem(); main.addItem(helpItem)
         let helpMenu = NSMenu(title: "Help")
         helpMenu.addItem(makeJSItem("Interactive Tour — Beyond Finder (10× Guide)…", cmd: "openTour"))
+        helpMenu.addItem(makeJSItem("Permissions & Smooth Access Checklist…", cmd: "openPermissions"))
         helpMenu.addItem(makeJSItem("Finder → Canopy Playbook, Pro Tips & Shortcuts…", cmd: "openHelp", key: "/"))
         helpItem.submenu = helpMenu
 

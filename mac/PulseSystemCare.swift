@@ -1,4 +1,5 @@
 import Cocoa
+import ApplicationServices
 import Darwin
 import IOKit.ps
 import SQLite3
@@ -1385,12 +1386,17 @@ enum PulseSystemCare {
         case "mic", "Privacy_Microphone": anchor = "Privacy_Microphone"
         case "screen", "Privacy_ScreenCapture": anchor = "Privacy_ScreenCapture"
         case "accessibility", "Privacy_Accessibility": anchor = "Privacy_Accessibility"
+        case "automation", "finder_automation", "Privacy_Automation": anchor = "Privacy_Automation"
+        case "files", "user_folders", "volumes", "volumes_cloud", "Privacy_FilesAndFolders": anchor = "Privacy_FilesAndFolders"
+        case "Privacy_RemovableVolumes": anchor = "Privacy_RemovableVolumes"
         default: anchor = "Privacy_AllFiles"
         }
         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
-            NSWorkspace.shared.open(u)
+            DispatchQueue.main.async {
+                NSWorkspace.shared.open(u)
+            }
         }
-        return ["ok": true]
+        return ["ok": true, "pane": anchor]
     }
 
     // MARK: - 7. Luxury Menu Bar Companion Telemetry (Peripherals, Storage Donut, Wi-Fi Security & Live Speed Test)
@@ -1767,5 +1773,231 @@ enum PulseSystemCare {
                 "grade": grade
             ])
         }
+    }
+
+    // MARK: - 8. Live macOS TCC Permissions Checklist & Visual Access Verifier
+    static func inspectPermissionsStatus(globalHotKeyActive: Bool = true) -> [String: Any] {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        let appURL = Bundle.main.bundleURL
+        let appName = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String)
+            ?? "Canopy"
+
+        // 1. Full Disk Access (Silent non-prompting probe on ~/.Trash & ~/Library/Safari)
+        let trashURL = (try? fm.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false))
+            ?? home.appendingPathComponent(".Trash")
+        let trashOK = ((try? fm.contentsOfDirectory(atPath: trashURL.path)) != nil)
+        let safariPath = home.appendingPathComponent("Library/Safari").path
+        let mailPath = home.appendingPathComponent("Library/Mail").path
+        let protectedLibOK = trashOK
+            || (fm.fileExists(atPath: safariPath) && ((try? fm.contentsOfDirectory(atPath: safariPath)) != nil))
+            || (fm.fileExists(atPath: mailPath) && ((try? fm.contentsOfDirectory(atPath: mailPath)) != nil))
+        let fdaGranted = trashOK
+
+        // 2. Core User Folders (Desktop, Documents & Downloads)
+        var folderTargets: [[String: Any]] = []
+        var foldersGrantedCount = 0
+        for name in ["Desktop", "Documents", "Downloads"] {
+            let p = home.appendingPathComponent(name).path
+            if fm.fileExists(atPath: p) {
+                let ok = ((try? fm.contentsOfDirectory(atPath: p)) != nil)
+                if ok { foldersGrantedCount += 1 }
+                folderTargets.append(["name": name, "granted": ok])
+            }
+        }
+        let foldersTotal = max(1, folderTargets.count)
+        let foldersAllOK = folderTargets.isEmpty || (foldersGrantedCount == folderTargets.count)
+
+        // 3. Mounted Physical Drives, External SSDs/RAIDs & Cloud Storage Vaults
+        var volumeTargets: [[String: Any]] = []
+        var seenVolPaths: Set<String> = []
+        if let vols = fm.mountedVolumeURLs(includingResourceValuesForKeys: [.volumeNameKey], options: [.skipHiddenVolumes]) {
+            for v in vols {
+                let vp = v.path
+                if vp.hasPrefix("/System/Volumes/") || seenVolPaths.contains(vp) { continue }
+                seenVolPaths.insert(vp)
+                let vName = (try? v.resourceValues(forKeys: [.volumeNameKey]))?.volumeName
+                    ?? (vp == "/" ? "Macintosh HD" : v.lastPathComponent)
+                let ok = ((try? fm.contentsOfDirectory(atPath: vp)) != nil)
+                volumeTargets.append(["name": vName, "granted": ok])
+            }
+        }
+        let icloudPath = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs").path
+        if fm.fileExists(atPath: icloudPath) {
+            let ok = ((try? fm.contentsOfDirectory(atPath: icloudPath)) != nil)
+            volumeTargets.append(["name": "iCloud Drive", "granted": ok])
+        }
+        let cloudRoot = home.appendingPathComponent("Library/CloudStorage")
+        if let cloudDirs = try? fm.contentsOfDirectory(at: cloudRoot, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+            for cd in cloudDirs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                let raw = cd.lastPathComponent
+                let low = raw.lowercased()
+                let clean: String
+                if low.hasPrefix("googledrive-") { clean = "Google Drive" }
+                else if low.hasPrefix("onedrive-") { clean = "OneDrive" }
+                else if low.hasPrefix("dropbox") { clean = "Dropbox" }
+                else { clean = raw }
+                let ok = ((try? fm.contentsOfDirectory(atPath: cd.path)) != nil)
+                volumeTargets.append(["name": clean, "granted": ok])
+            }
+        }
+        let volsGrantedCount = volumeTargets.filter { ($0["granted"] as? Bool) == true }.count
+        let volsAllOK = volumeTargets.isEmpty || (volsGrantedCount == volumeTargets.count)
+
+        // 4. Finder & Trash Recycling Automation (Silent AppleEvents check — never blocks or prompts when askUserIfNeeded == false)
+        let finderDesc = NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder")
+        let aeStatus = AEDeterminePermissionToAutomateTarget(finderDesc.aeDesc, typeWildCard, typeWildCard, false)
+        let finderGranted = (aeStatus == noErr || aeStatus == -600)
+        let finderPromptable = (aeStatus == -1744) // errAEEventWouldRequireUserConsent
+
+        // 5. Accessibility & Global ⌥Space Omni Hotkey
+        let axTrusted = AXIsProcessTrusted()
+
+        let items: [[String: Any]] = [
+            [
+                "id": "full_disk_access",
+                "title": "Full Disk Access (Master Permission)",
+                "tier": "Recommended",
+                "granted": fdaGranted,
+                "state": fdaGranted ? "granted" : "needs_settings",
+                "statusBadge": fdaGranted ? "✓ Full Disk Access Confirmed" : "Enable in System Settings",
+                "description": "Unlocks inspecting & emptying macOS Trash inside Canopy, deep ~/Library cache sweeps, and zero folder-by-folder prompts.",
+                "confirmedTargets": [
+                    ["name": "macOS Trash (~/.Trash)", "granted": trashOK],
+                    ["name": "Protected ~/Library Caches", "granted": protectedLibOK]
+                ],
+                "actionLabel": fdaGranted ? "Confirmed" : "Open Full Disk Access ↗",
+                "canRevealApp": !fdaGranted
+            ],
+            [
+                "id": "user_folders",
+                "title": "Desktop, Documents & Downloads",
+                "tier": "Essential",
+                "granted": foldersAllOK,
+                "state": foldersAllOK ? "granted" : "needs_settings",
+                "statusBadge": foldersAllOK ? "✓ \(foldersGrantedCount)/\(foldersTotal) Folders Confirmed" : "\(foldersGrantedCount)/\(foldersTotal) Accessible",
+                "description": "Live Spatial Studio cards, instant FSEvents refresh, and Smart Organizer rules across your core workspace folders.",
+                "confirmedTargets": folderTargets,
+                "actionLabel": foldersAllOK ? "Confirmed" : "Grant Folder Access ↗",
+                "canRevealApp": false
+            ],
+            [
+                "id": "volumes_cloud",
+                "title": "External Drives & Cloud Storage",
+                "tier": "Essential",
+                "granted": volsAllOK,
+                "state": volsAllOK ? "granted" : "needs_settings",
+                "statusBadge": volsAllOK ? "✓ \(volsGrantedCount) Volume\(volsGrantedCount == 1 ? "" : "s") Confirmed" : "\(volsGrantedCount)/\(volumeTargets.count) Accessible",
+                "description": "Zero-stall external SSD/RAID browsing, Offline Vault indexing, Drive Speed Benchmark, and 0 B-pull Cloud mounts.",
+                "confirmedTargets": volumeTargets,
+                "actionLabel": volsAllOK ? "Confirmed" : "Grant Drive Access ↗",
+                "canRevealApp": false
+            ],
+            [
+                "id": "finder_automation",
+                "title": "Finder & Trash Put-Back Integration",
+                "tier": "Recommended",
+                "granted": finderGranted,
+                "state": finderGranted ? "granted" : (finderPromptable ? "promptable" : "needs_settings"),
+                "statusBadge": finderGranted ? "✓ Finder Connected" : (finderPromptable ? "1-Click Allow Ready" : "Enable in Automation"),
+                "description": "Powers TCC-safe Trash recycling across external drives, ⌘Z Put Back recovery, and Reveal in Finder.",
+                "confirmedTargets": [
+                    ["name": "macOS Finder Automation", "granted": finderGranted]
+                ],
+                "actionLabel": finderGranted ? "Confirmed" : (finderPromptable ? "Allow Finder Access" : "Open Automation ↗"),
+                "canRevealApp": false
+            ],
+            [
+                "id": "accessibility",
+                "title": "Accessibility & Global ⌥Space Launcher",
+                "tier": "Optional Power",
+                "granted": axTrusted,
+                "state": axTrusted ? "granted" : "needs_settings",
+                "statusBadge": axTrusted ? "✓ Accessibility & ⌥Space Confirmed" : (globalHotKeyActive ? "⌥Space Ready · Enable Trust" : "Enable in Accessibility"),
+                "description": "System-wide ⌥Space floating Omni launcher across full-screen spaces and assistive keyboard/clipboard control.",
+                "confirmedTargets": [
+                    ["name": "Global ⌥Space Hotkey", "granted": globalHotKeyActive],
+                    ["name": "Accessibility Process Trust", "granted": axTrusted]
+                ],
+                "actionLabel": axTrusted ? "Confirmed" : "Enable Accessibility ↗",
+                "canRevealApp": !axTrusted
+            ]
+        ]
+
+        let grantedCount = items.filter { ($0["granted"] as? Bool) == true }.count
+        let essentialItems = items.filter { ($0["tier"] as? String) == "Essential" }
+        let essentialGranted = essentialItems.filter { ($0["granted"] as? Bool) == true }.count
+
+        return [
+            "ok": true,
+            "appName": appName,
+            "appPath": appURL.path,
+            "grantedCount": grantedCount,
+            "totalCount": items.count,
+            "essentialGrantedCount": essentialGranted,
+            "essentialTotalCount": essentialItems.count,
+            "allGranted": grantedCount == items.count,
+            "items": items
+        ]
+    }
+
+    static func requestOrOpenPermission(permissionId: String, globalHotKeyActive: Bool = true) -> [String: Any] {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+
+        switch permissionId {
+        case "reveal_app":
+            DispatchQueue.main.async {
+                NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+            }
+
+        case "full_disk_access":
+            _ = openPermissionPane(pane: "Privacy_AllFiles")
+
+        case "user_folders":
+            var allOK = true
+            for name in ["Desktop", "Documents", "Downloads"] {
+                let p = home.appendingPathComponent(name).path
+                if fm.fileExists(atPath: p), (try? fm.contentsOfDirectory(atPath: p)) == nil {
+                    allOK = false
+                }
+            }
+            if !allOK {
+                _ = openPermissionPane(pane: "Privacy_FilesAndFolders")
+            }
+
+        case "volumes_cloud":
+            var allOK = true
+            if let vols = fm.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) {
+                for v in vols where !v.path.hasPrefix("/System/Volumes/") {
+                    if (try? fm.contentsOfDirectory(atPath: v.path)) == nil {
+                        allOK = false
+                    }
+                }
+            }
+            if !allOK {
+                _ = openPermissionPane(pane: "Privacy_FilesAndFolders")
+            }
+
+        case "finder_automation":
+            let finderDesc = NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder")
+            let st = AEDeterminePermissionToAutomateTarget(finderDesc.aeDesc, typeWildCard, typeWildCard, true)
+            if st != noErr && st != -600 {
+                _ = openPermissionPane(pane: "Privacy_Automation")
+            }
+
+        case "accessibility":
+            let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            let trusted = AXIsProcessTrustedWithOptions(opts)
+            if !trusted {
+                _ = openPermissionPane(pane: "Privacy_Accessibility")
+            }
+
+        default:
+            _ = openPermissionPane(pane: "Privacy_AllFiles")
+        }
+
+        return inspectPermissionsStatus(globalHotKeyActive: globalHotKeyActive)
     }
 }

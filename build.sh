@@ -95,6 +95,7 @@ ${TEST_PLIST_KEY}
   <key>NSDownloadsFolderUsageDescription</key><string>Canopy displays and organizes your Downloads folders on the spatial canvas.</string>
   <key>NSRemovableVolumesUsageDescription</key><string>Canopy indexes and manages your external hard drives and SD cards on the spatial canvas, even when unplugged.</string>
   <key>NSNetworkVolumesUsageDescription</key><string>Canopy displays and manages your mounted cloud and network storage volumes.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Canopy integrates with macOS Finder for safe Trash recycling, Put Back undo recovery, and revealing selected files.</string>
   <key>NSHumanReadableCopyright</key><string>Created by NeoMyth.ai — Canopy Spatial File Workspace</string>
 </dict>
 </plist>

@@ -2168,7 +2168,7 @@ window.openThemeStudioModal = function() {
               <option value="large" ${AppState.density === "large" ? "selected" : ""}>Large Display (15px)</option>
             </select>
             <button id="ts-hidden" class="secondary-btn sm">${AppState.showHidden ? "Hide Dotfiles" : "Dotfiles"}</button>
-            <button id="ts-fda" class="secondary-btn sm">Disk Access</button>
+            <button id="ts-fda" class="secondary-btn sm">Permissions</button>
           </div>
         </div>
       </div>
@@ -2325,7 +2325,7 @@ window.openThemeStudioModal = function() {
     window.scheduleSaveState();
   });
   document.getElementById("ts-hidden").addEventListener("click", () => { toggleHiddenFiles(); closeModals(); });
-  document.getElementById("ts-fda").addEventListener("click", () => CanopyBridge.call("openPrivacySettings"));
+  document.getElementById("ts-fda").addEventListener("click", () => window.openCanopyPlaybookModal("permissions"));
   document.getElementById("ts-btn-check-update")?.addEventListener("click", () => {
     CanopyBridge.call("checkForUpdates", { silent: false });
   });
@@ -5481,6 +5481,10 @@ window.__canopyEvent = function(event, payload) {
     window.handleCloudSyncEvent(payload);
   } else if (event === "appActivityChanged") {
     document.body.classList.toggle("app-inactive", payload && payload.active === false);
+  } else if (event === "permissionsUpdated") {
+    if (payload && payload.ok && typeof window.__ingestPermissionsSnapshot === "function") {
+      window.__ingestPermissionsSnapshot(payload, true);
+    }
   } else if (event === "menuCommand") {
     handleMenuCommand(payload.cmd);
   } else if (event === "nativeDragEnded") {
@@ -5676,6 +5680,10 @@ async function handleMenuCommand(cmd) {
     case "openTour":
       window.startCanopyInteractiveTour(0);
       break;
+    case "openPermissions":
+    case "privacySettings":
+      window.openCanopyPlaybookModal("permissions");
+      break;
     case "openHelp":
       window.openCanopyPlaybookModal("vsfinder");
       break;
@@ -5683,8 +5691,150 @@ async function handleMenuCommand(cmd) {
       openThemeStudioModal();
       break;
     case "reindex": CanopyBridge.call("reindex"); toast("Rebuilding SQLite drive index…"); break;
-    case "privacySettings": CanopyBridge.call("openPrivacySettings"); break;
   }
+}
+
+/* ==================== LIVE MACOS PERMISSIONS CHECKLIST & VISUAL CONFIRMATION ENGINE ==================== */
+let __cachedPermissionsSnap = null;
+let __prevGrantedPermIds = null;
+let __recentlyConfirmedPermIds = new Set();
+let __permLivePollTimer = null;
+let __onPermSnapCallbacks = new Set();
+
+function stopPermissionsLivePolling() {
+  if (__permLivePollTimer) {
+    clearInterval(__permLivePollTimer);
+    __permLivePollTimer = null;
+  }
+}
+
+function startPermissionsLivePolling() {
+  if (__permLivePollTimer) return;
+  __permLivePollTimer = setInterval(async () => {
+    const tourOnPerms = __activeTourIndex >= 0 && CANOPY_TOUR_STEPS[__activeTourIndex]?.id === "permissions_setup";
+    const modalOnPerms = !document.getElementById("info-modal")?.classList.contains("hidden") && !!document.getElementById("canopy-perm-checklist-root");
+    if (!tourOnPerms && !modalOnPerms) {
+      stopPermissionsLivePolling();
+      return;
+    }
+    await window.refreshCanopyPermissions(true);
+  }, 1900);
+}
+
+window.__ingestPermissionsSnapshot = function(snap, notifyNewGrants = false) {
+  if (!snap || !Array.isArray(snap.items)) return;
+  const nextGranted = new Set(snap.items.filter(i => i.granted).map(i => i.id));
+  if (notifyNewGrants && __prevGrantedPermIds) {
+    snap.items.forEach(it => {
+      if (it.granted && !__prevGrantedPermIds.has(it.id)) {
+        __recentlyConfirmedPermIds.add(it.id);
+        toast(`✓ Access Confirmed: ${it.title}`);
+        setTimeout(() => __recentlyConfirmedPermIds.delete(it.id), 4500);
+      }
+    });
+  }
+  __prevGrantedPermIds = nextGranted;
+  __cachedPermissionsSnap = snap;
+  __onPermSnapCallbacks.forEach(fn => {
+    try { fn(snap); } catch (_) {}
+  });
+};
+
+window.refreshCanopyPermissions = async function(notifyNewGrants = false) {
+  const res = await CanopyBridge.call("permissionsStatus");
+  if (res && res.ok) {
+    window.__ingestPermissionsSnapshot(res, notifyNewGrants);
+  }
+  return __cachedPermissionsSnap;
+};
+
+function buildPermissionsChecklistHTML(snap, compact = false) {
+  if (!snap || !Array.isArray(snap.items)) {
+    return `<div id="canopy-perm-checklist-root" class="perm-checklist-root"><div class="card-empty">Checking live macOS permissions…</div></div>`;
+  }
+  const granted = Number(snap.grantedCount) || 0;
+  const total = Math.max(1, Number(snap.totalCount) || 5);
+  const pct = Math.round((granted / total) * 100);
+  const allOk = !!snap.allGranted;
+  const essOk = (Number(snap.essentialGrantedCount) || 0) >= (Number(snap.essentialTotalCount) || 2);
+
+  const summaryHeadline = allOk
+    ? `All ${total} of ${total} macOS Permissions Confirmed — Canopy is 100% Unlocked`
+    : (essOk
+      ? `${granted} of ${total} Confirmed — Core Folders & Drives Ready (Grant Full Disk Access for Trash & Caches)`
+      : `${granted} of ${total} Confirmed — Grant Highlighted Access Below for Smooth Operation`);
+
+  const rowsHTML = snap.items.map(it => {
+    const isOk = !!it.granted;
+    const justConfirmed = __recentlyConfirmedPermIds.has(it.id);
+    const targets = Array.isArray(it.confirmedTargets) ? it.confirmedTargets : [];
+    const chipsHTML = targets.map(t => `
+      <span class="perm-target-chip ${t.granted ? "ok" : "pending"}">
+        ${t.granted ? "✓" : "○"} ${esc(t.name)}
+      </span>`).join("");
+
+    return `
+      <div class="perm-check-row${isOk ? " is-granted" : " is-pending"}${justConfirmed ? " just-confirmed" : ""}" data-perm-row="${esc(it.id)}">
+        <div class="perm-check-orb ${isOk ? "ok" : "pending"}" aria-hidden="true">${isOk ? "✓" : "!"}</div>
+        <div class="perm-check-main">
+          <div class="perm-check-hdr">
+            <span class="perm-check-title">${esc(it.title)}</span>
+            <span class="perm-tier-pill ${it.tier === "Essential" ? "ess" : ""}">${esc(it.tier)}</span>
+            <span class="perm-state-badge ${isOk ? "ok" : "pending"}">${esc(it.statusBadge)}</span>
+          </div>
+          ${compact ? "" : `<div class="perm-check-desc">${esc(it.description)}</div>`}
+          <div class="perm-target-chips">${chipsHTML}</div>
+        </div>
+        <div class="perm-check-actions">
+          ${isOk
+            ? `<span class="perm-confirmed-pill">✓ Access Active</span>`
+            : `
+              <button type="button" class="primary-btn sm" data-req-perm="${esc(it.id)}">${esc(it.actionLabel || "Grant Access ↗")}</button>
+              ${it.canRevealApp ? `<button type="button" class="secondary-btn sm" data-req-perm="reveal_app" title="Reveal ${esc(snap.appName || "Canopy")} in Finder so you can drag it into System Settings if needed">Reveal App</button>` : ""}
+            `}
+        </div>
+      </div>`;
+  }).join("");
+
+  return `
+    <div id="canopy-perm-checklist-root" class="perm-checklist-root${compact ? " is-compact" : ""}">
+      <div class="perm-summary-bar ${allOk ? "all-ok" : ""}">
+        <div class="perm-summary-left">
+          <div class="perm-summary-title">${allOk ? "🛡️ " : "🔐 "}${esc(summaryHeadline)}</div>
+          <div class="perm-summary-sub">Live kernel verification · Switches turn green automatically the moment you grant access in System Settings.</div>
+        </div>
+        <div class="perm-summary-right">
+          <div class="perm-progress-track" title="${pct}% Confirmed"><div class="perm-progress-fill" style="width:${pct}%"></div></div>
+          <button type="button" class="secondary-btn sm" id="btn-perm-recheck">↻ Re-Check</button>
+        </div>
+      </div>
+      <div class="perm-rows-stack">${rowsHTML}</div>
+    </div>`;
+}
+
+function bindPermissionsChecklistActions(container) {
+  if (!container) return;
+  container.querySelector("#btn-perm-recheck")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    b.textContent = "Checking…";
+    const snap = await window.refreshCanopyPermissions(true);
+    toast(`Verified ${snap?.grantedCount || 0} of ${snap?.totalCount || 5} macOS permissions`);
+  });
+  container.querySelectorAll("[data-req-perm]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const pid = btn.dataset.reqPerm;
+      if (pid !== "reveal_app") {
+        btn.disabled = true;
+        btn.textContent = "Opening…";
+      }
+      const res = await CanopyBridge.call("requestPermission", { id: pid });
+      if (res && res.ok) {
+        window.__ingestPermissionsSnapshot(res, true);
+      }
+      startPermissionsLivePolling();
+    });
+  });
 }
 
 /* ==================== INTERACTIVE FIRST-RUN GUIDED SPOTLIGHT TOUR & 10× FINDER PLAYBOOK ==================== */
@@ -5707,7 +5857,7 @@ window.loadStarterCanvasIfEmpty = async function() {
 const CANOPY_TOUR_STEPS = [
   {
     id: "welcome",
-    kicker: "STEP 1 OF 7 · WELCOME TO CANOPY",
+    kicker: "STEP 1 OF 8 · WELCOME TO CANOPY",
     title: "Your New Default Finder — 10× Faster & Spatial",
     target: null,
     placement: "center",
@@ -5725,12 +5875,27 @@ const CANOPY_TOUR_STEPS = [
       </div>`
   },
   {
+    id: "permissions_setup",
+    kicker: "STEP 2 OF 8 · PERMISSIONS & SMOOTH ACCESS CHECKLIST",
+    title: "Confirm macOS Access for Friction-Free Speed",
+    target: null,
+    placement: "center",
+    wideCard: true,
+    beforeEnter: async () => {
+      if (AppState.activePage !== "canvas") window.switchToCanvasPage();
+      await window.refreshCanopyPermissions(false);
+      startPermissionsLivePolling();
+    },
+    bodyHTML: () => buildPermissionsChecklistHTML(__cachedPermissionsSnap, true)
+  },
+  {
     id: "finder_muscle",
-    kicker: "STEP 2 OF 7 · SPATIAL STUDIO & FINDER PARITY",
+    kicker: "STEP 3 OF 8 · SPATIAL STUDIO & FINDER PARITY",
     title: "Zero Re-Learning — Every Finder Shortcut Works",
     target: "#sidebar",
     placement: "right",
     beforeEnter: () => {
+      stopPermissionsLivePolling();
       if (AppState.activePage !== "canvas") window.switchToCanvasPage();
       const sb = document.getElementById("sidebar");
       if (sb && sb.classList.contains("collapsed")) toggleSidebar();
@@ -5745,7 +5910,7 @@ const CANOPY_TOUR_STEPS = [
   },
   {
     id: "canvas_lock",
-    kicker: "STEP 3 OF 7 · DAILY PRO HACK #1",
+    kicker: "STEP 4 OF 8 · DAILY PRO HACK #1",
     title: "Lock Canvas (⌘L) for Effortless Zero-Drift Scrolling",
     target: "#spatial-dock",
     placement: "top",
@@ -5760,7 +5925,7 @@ const CANOPY_TOUR_STEPS = [
   },
   {
     id: "power_engine",
-    kicker: "STEP 4 OF 7 · 10× FILE SUPERPOWERS",
+    kicker: "STEP 5 OF 8 · 10× FILE SUPERPOWERS",
     title: "9 Built-In Power Tools Finder Simply Doesn't Have",
     target: "#btn-toggle-shelf",
     placement: "bottom",
@@ -5775,7 +5940,7 @@ const CANOPY_TOUR_STEPS = [
   },
   {
     id: "pulse_deck",
-    kicker: "STEP 5 OF 7 · CANOPY PULSE & MENU BAR (⇧⌘I)",
+    kicker: "STEP 6 OF 8 · CANOPY PULSE & MENU BAR (⇧⌘I)",
     title: "Full Mac Disk, App & Memory Command Deck",
     target: "#pulse-sidebar-nav",
     placement: "right",
@@ -5792,7 +5957,7 @@ const CANOPY_TOUR_STEPS = [
   },
   {
     id: "omni_launcher",
-    kicker: "STEP 6 OF 7 · OMNI LAUNCHER (⌘K & GLOBAL ⌥SPACE)",
+    kicker: "STEP 7 OF 8 · OMNI LAUNCHER (⌘K & GLOBAL ⌥SPACE)",
     title: "Apps, Offline Vault Search, Timecode Math & Shell",
     target: "#omni-search-shell",
     placement: "bottom",
@@ -5807,17 +5972,17 @@ const CANOPY_TOUR_STEPS = [
   },
   {
     id: "themes_finish",
-    kicker: "STEP 7 OF 7 · 5 DESIGN LANGUAGES × 5 FONTS",
+    kicker: "STEP 8 OF 8 · 5 DESIGN LANGUAGES × 5 FONTS",
     title: "Make It Yours — & Open the 10× Playbook Anytime",
     target: "#btn-theme-studio",
     placement: "bottom",
     beforeEnter: () => { if (AppState.activePage !== "canvas") window.switchToCanvasPage(); },
     bodyHTML: () => {
-      const curT = AppState.theme || "aurora";
-      const curM = AppState.colorMode || "dark";
+      const curT = AppState.theme || "glassmorphism";
+      const curM = AppState.colorMode || "light";
       const pills = [
+        { id: "glassmorphism", label: "Frosted Glass" },
         { id: "aurora", label: "Aurora" },
-        { id: "glassmorphism", label: "Liquid Glass" },
         { id: "neobrutalism", label: "Neo-Brutal" },
         { id: "bento", label: "Swiss Bento" },
         { id: "cinema", label: "Cinema" }
@@ -5828,7 +5993,7 @@ const CANOPY_TOUR_STEPS = [
           ${pills.map(p => `<button type="button" class="tour-theme-pill${curT === p.id ? " active" : ""}" data-tour-theme="${p.id}">${p.label}</button>`).join("")}
           <button type="button" class="tour-theme-pill" id="tour-flip-mode">${curM === "light" ? "☾ Dark" : "☀ Light"}</button>
         </div>
-        <p class="tour-subnote">Click the <strong>?</strong> button in the top-right bar (or press <kbd>⌘/</kbd>) anytime to open the full <strong>Finder → Canopy 10× Playbook &amp; 12 Pro Hacks</strong>.</p>`;
+        <p class="tour-subnote">Click the <strong>?</strong> button in the top-right bar (or press <kbd>⌘/</kbd>) anytime to open the full <strong>Finder → Canopy 10× Playbook, Permissions &amp; 12 Pro Hacks</strong>.</p>`;
     }
   }
 ];
@@ -5850,7 +6015,7 @@ function positionCanopyTourElements(step) {
   if (!tr || step.placement === "center") {
     ring.classList.add("hidden");
     card.classList.add("is-centered");
-    const cw = Math.min(520, vw - margin * 2);
+    const cw = Math.min(step.wideCard ? 620 : 520, vw - margin * 2);
     card.style.width = `${cw}px`;
     const ch = card.offsetHeight || 340;
     card.style.left = `${Math.max(margin, Math.round((vw - cw) * 0.5))}px`;
@@ -5965,6 +6130,9 @@ window.goToCanopyTourStep = async function(idx) {
     window.toggleDarkLightMode();
     window.goToCanopyTourStep(clamped);
   });
+  if (step.id === "permissions_setup") {
+    bindPermissionsChecklistActions(card);
+  }
 };
 
 window.startCanopyInteractiveTour = async function(startIndex = 0) {
@@ -6005,11 +6173,26 @@ window.startCanopyInteractiveTour = async function(startIndex = 0) {
     scrim._boundClose = true;
     scrim.addEventListener("click", () => window.endCanopyInteractiveTour(true));
   }
+  if (!__onPermSnapCallbacks._tourHooked) {
+    const tourPermObserver = () => {
+      if (__activeTourIndex >= 0 && CANOPY_TOUR_STEPS[__activeTourIndex]?.id === "permissions_setup") {
+        const bodySlot = document.querySelector("#tour-popover-card .tour-body");
+        if (bodySlot) {
+          bodySlot.innerHTML = buildPermissionsChecklistHTML(__cachedPermissionsSnap, true);
+          bindPermissionsChecklistActions(bodySlot);
+          positionCanopyTourElements(CANOPY_TOUR_STEPS[__activeTourIndex]);
+        }
+      }
+    };
+    __onPermSnapCallbacks.add(tourPermObserver);
+    __onPermSnapCallbacks._tourHooked = tourPermObserver;
+  }
   await window.goToCanopyTourStep(startIndex);
 };
 
 window.endCanopyInteractiveTour = function(markSeen = true) {
   __activeTourIndex = -1;
+  stopPermissionsLivePolling();
   document.getElementById("canopy-tour-overlay")?.classList.add("hidden");
   document.getElementById("tour-spotlight-ring")?.classList.add("hidden");
   if (__tourKeyHandler) {
@@ -6029,8 +6212,11 @@ window.endCanopyInteractiveTour = function(markSeen = true) {
   }
 };
 
-window.openCanopyPlaybookModal = function(initialTab = "vsfinder") {
+window.openCanopyPlaybookModal = async function(initialTab = "vsfinder") {
   let activeTab = initialTab || "vsfinder";
+  if (!__cachedPermissionsSnap || activeTab === "permissions") {
+    await window.refreshCanopyPermissions(false);
+  }
 
   const vsRows = [
     ["Folder Navigation", "Single path or overlapping windows", "Connected 2D folder tree with live wires & named Workspaces"],
@@ -6062,7 +6248,11 @@ window.openCanopyPlaybookModal = function(initialTab = "vsfinder") {
 
   const renderPlaybook = () => {
     let tabBody = "";
-    if (activeTab === "vsfinder") {
+    if (activeTab === "permissions") {
+      startPermissionsLivePolling();
+      tabBody = buildPermissionsChecklistHTML(__cachedPermissionsSnap, false);
+    } else if (activeTab === "vsfinder") {
+      stopPermissionsLivePolling();
       tabBody = `
         <div class="playbook-banner">
           <div>
@@ -6183,25 +6373,30 @@ window.openCanopyPlaybookModal = function(initialTab = "vsfinder") {
         </div>`;
     }
 
-    showInfoModal("Finder → Canopy 10× Mastery Playbook", `
+    showInfoModal("Finder → Canopy 10× Mastery Playbook & Permissions", `
       <div class="playbook-shell">
         <div class="playbook-topbar">
           <div class="playbook-tabs" role="tablist">
             <button type="button" class="playbook-tab${activeTab === "vsfinder" ? " active" : ""}" data-pb-tab="vsfinder">Finder → Canopy (10×)</button>
+            <button type="button" class="playbook-tab${activeTab === "permissions" ? " active" : ""}" data-pb-tab="permissions">Permissions (${__cachedPermissionsSnap ? `${__cachedPermissionsSnap.grantedCount}/${__cachedPermissionsSnap.totalCount}` : "Check"})</button>
             <button type="button" class="playbook-tab${activeTab === "hacks" ? " active" : ""}" data-pb-tab="hacks">12 Pro Tips &amp; Hacks</button>
             <button type="button" class="playbook-tab${activeTab === "shortcuts" ? " active" : ""}" data-pb-tab="shortcuts">Shortcuts</button>
             <button type="button" class="playbook-tab${activeTab === "launchers" ? " active" : ""}" data-pb-tab="launchers">Quick Launchers</button>
           </div>
-          <button type="button" class="primary-btn sm" id="btn-pb-launch-tour">▶ 60s Guided Tour</button>
+          <button type="button" class="primary-btn sm" id="btn-pb-launch-tour">▶ Tour &amp; Setup</button>
         </div>
         <div class="playbook-content">${tabBody}</div>
       </div>
     `);
 
     const bodyEl = document.getElementById("info-modal-body");
+    if (activeTab === "permissions") {
+      bindPermissionsChecklistActions(bodyEl);
+    }
     bodyEl?.querySelectorAll("[data-pb-tab]").forEach(btn => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
         activeTab = btn.dataset.pbTab;
+        if (activeTab === "permissions") await window.refreshCanopyPermissions(false);
         renderPlaybook();
       });
     });
@@ -6229,6 +6424,15 @@ window.openCanopyPlaybookModal = function(initialTab = "vsfinder") {
     });
   };
 
+  if (!__onPermSnapCallbacks._playbookHooked) {
+    const pbObserver = () => {
+      if (!document.getElementById("info-modal")?.classList.contains("hidden") && document.getElementById("canopy-perm-checklist-root")) {
+        renderPlaybook();
+      }
+    };
+    __onPermSnapCallbacks.add(pbObserver);
+    __onPermSnapCallbacks._playbookHooked = pbObserver;
+  }
   renderPlaybook();
 };
 
@@ -6589,6 +6793,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btn-open-tour-help")?.addEventListener("click", () => window.openCanopyPlaybookModal("vsfinder"));
   document.getElementById("btn-empty-start-tour")?.addEventListener("click", () => window.startCanopyInteractiveTour(0));
+  document.getElementById("btn-empty-open-perms")?.addEventListener("click", () => window.openCanopyPlaybookModal("permissions"));
   document.getElementById("btn-empty-open-playbook")?.addEventListener("click", () => window.openCanopyPlaybookModal("hacks"));
   document.getElementById("btn-empty-open-home").addEventListener("click", () => window.loadStarterCanvasIfEmpty());
   document.getElementById("btn-empty-choose").addEventListener("click", async () => {
@@ -7432,7 +7637,13 @@ window.runCanopySelfTest = async function() {
     const listElapsedMs = Math.round((performance.now() - tList0) * 10) / 10;
     assert(Array.isArray(fastHomeList.entries) && listElapsedMs < 180, `Lightning-fast directory listing verified (${listElapsedMs} ms for ${fastHomeList.entries?.length || 0} items)`);
 
-    // Verify Interactive Guided Spotlight Tour + Finder -> Canopy 10x Mastery Playbook
+    // Verify Interactive Guided Spotlight Tour + Live macOS Permissions Checklist + 10x Mastery Playbook
+    const permSnap = await CanopyBridge.call("permissionsStatus");
+    assert(
+      !!permSnap.ok && Array.isArray(permSnap.items) && permSnap.items.length === 5 && typeof permSnap.grantedCount === "number",
+      `Live macOS TCC Permissions Verifier probed ${permSnap.items?.length || 0} checks (${permSnap.grantedCount}/${permSnap.totalCount} confirmed)`
+    );
+
     await window.startCanopyInteractiveTour(0);
     await new Promise(r => setTimeout(r, 220));
     const tourOverlay = document.getElementById("canopy-tour-overlay");
@@ -7443,21 +7654,56 @@ window.runCanopySelfTest = async function() {
     );
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_tour_hero.png` });
 
-    await window.goToCanopyTourStep(2);
+    // Stage 2: Live Permissions Checklist inside Onboarding Tour!
+    await window.goToCanopyTourStep(1);
+    await new Promise(r => setTimeout(r, 240));
+    const tourPermRows = document.querySelectorAll("#tour-popover-card .perm-check-row");
+    const tourTargetChips = document.querySelectorAll("#tour-popover-card .perm-target-chip");
+    assert(
+      tourPermRows.length === 5 && tourTargetChips.length >= 5,
+      `Tour Stage 2 Permissions Checklist rendered ${tourPermRows.length} checks & ${tourTargetChips.length} visual target confirmation chips`
+    );
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_tour_permissions.png` });
+
+    // Stage 4: Spatial Dock Spotlight
+    await window.goToCanopyTourStep(3);
     await new Promise(r => setTimeout(r, 220));
     const ringEl = document.getElementById("tour-spotlight-ring");
-    const step3Rect = document.getElementById("tour-popover-card").getBoundingClientRect();
+    const step4Rect = document.getElementById("tour-popover-card").getBoundingClientRect();
     assert(
-      !ringEl.classList.contains("hidden") && step3Rect.top >= 10 && step3Rect.bottom <= window.innerHeight - 10,
-      "Interactive Tour Stage 3 spotlighted Spatial Dock & clamped popover cleanly inside viewport"
+      !ringEl.classList.contains("hidden") && step4Rect.top >= 10 && step4Rect.bottom <= window.innerHeight - 10,
+      "Interactive Tour Stage 4 spotlighted Spatial Dock & clamped popover cleanly inside viewport"
     );
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_tour_spotlight.png` });
 
     window.endCanopyInteractiveTour(true);
     assert(tourOverlay.classList.contains("hidden") && AppState.onboardingSeenVersion >= 1, "Tour dismissed cleanly & recorded onboardingSeenVersion = 1");
 
-    window.openCanopyPlaybookModal("hacks");
+    await window.openCanopyPlaybookModal("permissions");
     await new Promise(r => setTimeout(r, 200));
+    const modalPermRows = document.querySelectorAll("#info-modal-body .perm-check-row");
+    const pbBodyEl = document.querySelector("#info-modal-body .playbook-content");
+    assert(
+      modalPermRows.length === 5 && (!pbBodyEl || pbBodyEl.scrollHeight <= pbBodyEl.clientHeight + 8),
+      `Playbook Permissions & Access tab rendered all ${modalPermRows.length} live permission cards without cutoff`
+    );
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_playbook_permissions.png` });
+
+    // Also snapshot Stage 2 Permissions Tour in Factory Default (Frosted Glass · Light · SF Rounded · Aurora Sky)
+    closeModals();
+    window.applyCanopyThemeChoice("glass", { mode: "light" });
+    AppState.wallpaper = "preset:aurora-sky";
+    AppState.wallpaperBlur = 5;
+    AppState.wallpaperDim = 5;
+    if (window.applyThemeAndAppearance) window.applyThemeAndAppearance();
+    await window.startCanopyInteractiveTour(1);
+    await new Promise(r => setTimeout(r, 240));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_tour_permissions_glass_light.png` });
+    window.endCanopyInteractiveTour(true);
+    window.applyCanopyThemeChoice("aurora", { mode: "dark" });
+
+    await window.openCanopyPlaybookModal("hacks");
+    await new Promise(r => setTimeout(r, 180));
     const hackCards = document.querySelectorAll("#info-modal-body .playbook-hack-card");
     assert(hackCards.length === 12, `Finder → Canopy 10× Mastery Playbook rendered all ${hackCards.length} Pro Tips & Hacks`);
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_playbook_hacks.png` });

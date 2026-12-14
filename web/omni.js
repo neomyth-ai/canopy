@@ -753,7 +753,8 @@
       { id: "cp_cloud",      cat: "Canopy Pulse",     icon: "cloud",    title: "Open Cloud & Drives Manager", sub: "Inspect Google Drive, iCloud, OneDrive & external SSDs (0 B pull)", keywords: "gdrive onedrive icloud external ssd", run: () => runInMainOrLocal("openPulse", { tab: "cloud" }, () => window.openCanopyStudio?.("cloud", null, false)) },
       { id: "cp_toolbox",    cat: "Canopy Pulse",     icon: "toolbox",  title: "Open 16-Tool Precision Toolbox", sub: "Drive Speed Benchmark, Duplicates, Large Archives, LaunchAgents & Shield", keywords: "tools utilities duplicates snapshots benchmark speed", run: () => runInMainOrLocal("openPulse", { tab: "atelier" }, () => window.openCanopyStudio?.("atelier", null, false)) },
       { id: "cp_bench",      cat: "Canopy Pulse",     icon: "vitals",   title: "Run Drive & I/O Speed Benchmark", sub: "Uncached sequential Read/Write MB/s, small-file burst & 10k listing latency", keywords: "speed test disk ssd nvme benchmark mb/s", run: () => runInMainOrLocal("openBench", {}, () => window.openDriveSpeedBenchmarkModal?.()) },
-      { id: "cp_tour",       cat: "Canopy Studio",    icon: "spacemap", title: "Interactive App Tour — Replace Finder 10× Faster", sub: "Guided spotlight walkthrough of Studio, Pulse, Omni & 10× file superpowers", keywords: "tour onboarding welcome guide tutorial finder", run: () => runInMainOrLocal("openTour", {}, () => window.startCanopyInteractiveTour?.(0)) },
+      { id: "cp_tour",       cat: "Canopy Studio",    icon: "spacemap", title: "Interactive App Tour & Permissions Setup", sub: "Guided spotlight walkthrough + macOS permissions checklist", keywords: "tour onboarding welcome guide tutorial finder permissions", run: () => runInMainOrLocal("openTour", {}, () => window.startCanopyInteractiveTour?.(0)) },
+      { id: "cp_permissions",cat: "Canopy Studio",    icon: "shield",   title: "Permissions & Disk Access Checklist", sub: "Verify Full Disk Access, Folders, External Drives, Cloud, Finder & Accessibility", keywords: "permissions privacy full disk access fda trash tcc accessibility", run: () => runInMainOrLocal("openPermissions", {}, () => window.openCanopyPlaybookModal?.("permissions")) },
       { id: "cp_playbook",   cat: "Canopy Studio",    icon: "documents",title: "Finder → Canopy 10× Playbook, Pro Tips & Hacks", sub: "Complete transition cheatsheet, hidden power hacks & keyboard shortcuts · ⌘/", keywords: "tips hacks shortcuts help playbook cheatsheet finder", run: () => runInMainOrLocal("openPlaybook", {}, () => window.openCanopyPlaybookModal?.("vsfinder")) },
       { id: "cp_studio",     cat: "Canopy Studio",    icon: "spacemap", title: "Switch to Canopy Studio — 2D Spatial Canvas", sub: "Interactive node-connected folder graph", keywords: "canvas folders workspace", run: () => runInMainOrLocal("openCanvas", {}, () => window.switchToCanvasPage?.()) },
       { id: "cp_organize",   cat: "Canopy Studio",    icon: "sweep",    title: "Smart Organize Active Folder — Rules & Dry-Run", sub: "Sort by Kind, Year-Month, or custom rules with 1-click Undo · ⌃⌘O", keywords: "organize tidy rules auto sort downloads", run: () => runInMainOrLocal("openOrganizer", {}, () => window.openSmartOrganizerModal?.()) },
@@ -1888,6 +1889,8 @@
         window.redoLastOperation?.();
       } else if (act === "openTour") {
         window.startCanopyInteractiveTour?.(0);
+      } else if (act === "openPermissions") {
+        window.openCanopyPlaybookModal?.("permissions");
       } else if (act === "openPlaybook") {
         window.openCanopyPlaybookModal?.("vsfinder");
       } else if (act === "setTheme") {
