@@ -3630,7 +3630,7 @@ function renderCanopyStudio() {
     : null;
   const effectiveScopeId = activeDrive ? activeDrive.id : "all";
 
-  // Accurate drive filtering using `it.driveId` (works properly even when ~ is on /Volumes/Zion!)
+  // Accurate drive filtering using `it.driveId` (works properly even when ~ resides on an external volume!)
   const allCats = rep.categories || [];
   const scopedCats = activeDrive
     ? allCats.map(cat => {
@@ -7602,7 +7602,7 @@ window.runCanopySelfTest = async function() {
     const mbCinema = await CanopyBridge.call("takeMenuBarSnapshot", { lens: "memory", path: `${snapDir}/canopy_mb_cinema_memory.png` });
     assert(!!mbCinema.ok, "Captured Cinema Console Dark Dual-Pane Menu Bar (memory · New York Serif)");
 
-    // Capture Exact Single-Pane Aurora Light Menu Bar (Before/After Verification for Naresh's Screenshot!)
+    // Capture Exact Single-Pane Aurora Light Menu Bar (Before/After Layout Verification!)
     window.applyCanopyThemeChoice("aurora", { mode: "light" });
     const mbAuroraLightSingle = await CanopyBridge.call("takeMenuBarSnapshot", { lens: "none", path: `${snapDir}/canopy_mb_aurora_light_single.png` });
     assert(!!mbAuroraLightSingle.ok, "Captured Canopy Aurora Light Single-Pane Menu Bar (Avenir Next)");
@@ -7936,6 +7936,7 @@ window.runCanopySelfTest = async function() {
 
 /* ==================== SANITIZED PUBLIC SHOWCASE SCREENSHOT GENERATOR ==================== */
 window.runCanopyShowcaseCapture = async function(outDir) {
+  try {
   // Disable state saving so user's workspaces.json is 100% untouched!
   window.scheduleSaveState = function() {};
 
@@ -8101,118 +8102,162 @@ window.runCanopyShowcaseCapture = async function(outDir) {
     document.getElementById("empty-canvas-hint").classList.add("hidden");
   };
 
-  // Shot 1: Hero Canopy Aurora (Dark Mode, 90° Metro Wires, Crosshairs)
-  AppState.theme = "aurora";
-  AppState.colorMode = "dark";
+  // Hide TEST badge and any live background cloud/transfer HUD strictly during sanitized showcase capture
+  const hideTestStyle = document.createElement("style");
+  hideTestStyle.textContent = `
+    .brand-test-badge, .is-test-build,
+    #activity-hud-stack, #cloud-hud-card, #transfer-hud-card,
+    #cloud-sync-pill, #transfer-progress { display: none !important; }
+  `;
+  document.head.appendChild(hideTestStyle);
+  window.updateIndexStatusBar({ isIndexing: false, currentTarget: "", totalEntries: 42850 });
+  window.updateIndexStatusBar = function() {};
+  window.refreshStudioCalmActivity = function() {
+    const txt = document.getElementById("studio-calm-text");
+    if (txt) txt.textContent = "4 Volumes Ready · 0 B Cloud Pull";
+  };
+  window.refreshStudioCalmActivity();
+
+  // Shot 1: Signature Factory Default — Frosted Glass Light + SF Rounded + Aurora Sky Wallpaper!
+  window.applyCanopyThemeChoice("glassmorphism", { mode: "light", font: "rounded" });
+  AppState.wallpaper = { mode: "aurora-sky", customUrl: "", customName: "", blur: 5, dim: 5 };
+  AppState.wireStyle = "metro";
+  window.applyThemeAndStyle();
+  renderAllDemo();
+  await new Promise(r => setTimeout(r, 380));
+  await CanopyBridge.call("takeSnapshot", { path: `${outDir}/theme-frosted-glass.png` });
+
+  // Shot 2: Hero Canopy Aurora (Dark Mode + Avenir Next, 90° Metro Wires, Crosshairs)
+  window.applyCanopyThemeChoice("aurora", { mode: "dark", font: "avenir" });
   AppState.wallpaper = { mode: "none", customUrl: "", customName: "", blur: 4, dim: 28 };
   window.applyThemeAndStyle();
   renderAllDemo();
   await new Promise(r => setTimeout(r, 350));
   await CanopyBridge.call("takeSnapshot", { path: `${outDir}/hero-aurora-dark.png` });
 
-  // Shot 2: Frosted Glassmorphism (Dark Mode + Misty Highlands Scenic Wallpaper)
-  AppState.theme = "glassmorphism";
-  AppState.colorMode = "dark";
-  AppState.wallpaper = { mode: "misty-highlands", customUrl: "", customName: "", blur: 3, dim: 20 };
-  window.applyThemeAndStyle();
-  renderAllDemo();
-  await new Promise(r => setTimeout(r, 350));
-  await CanopyBridge.call("takeSnapshot", { path: `${outDir}/theme-frosted-glass.png` });
-
-  // Shot 3: Neo-Brutalism (Light Mode — Bold Ink Borders, Hard Offset Shadows, Candy-Pop Headers)
-  AppState.theme = "neobrutalism";
-  AppState.colorMode = "light";
-  AppState.wallpaper.mode = "none";
+  // Shot 3: Neo-Brutalism (Light Mode + SF Mono — Bold Ink Borders, Hard Offset Shadows, Candy-Pop Headers)
+  window.applyCanopyThemeChoice("neobrutalism", { mode: "light", font: "mono" });
+  AppState.wallpaper = { mode: "none", customUrl: "", customName: "", blur: 4, dim: 20 };
   window.applyThemeAndStyle();
   renderAllDemo();
   await new Promise(r => setTimeout(r, 320));
   await CanopyBridge.call("takeSnapshot", { path: `${outDir}/theme-neobrutalism.png` });
 
-  // Shot 4: Editorial Bento (Light Mode — Organic Bezier Wires + Swiss Tangerine/Iris/Lime Cards)
-  AppState.theme = "bento";
-  AppState.colorMode = "light";
+  // Shot 4: Editorial Bento (Light Mode + Helvetica Neue — Organic Bezier Wires + Swiss Palette)
+  window.applyCanopyThemeChoice("bento", { mode: "light", font: "swiss" });
   AppState.wireStyle = "bezier";
   window.applyThemeAndStyle();
   renderAllDemo();
   await new Promise(r => setTimeout(r, 320));
   await CanopyBridge.call("takeSnapshot", { path: `${outDir}/theme-editorial-bento.png` });
 
-  // Shot 5: ⌘K Omni-Search & Command Palette + Offline Unplugged RAID Vault Search Hits
-  AppState.theme = "aurora";
-  AppState.colorMode = "dark";
+  // Shot 5: Canopy Pulse — 4-Instrument Command Center (Frosted Glass Light + Pastel Prism for 15:1 Header Contrast)
+  window.applyCanopyThemeChoice("glassmorphism", { mode: "light", font: "rounded" });
+  AppState.wallpaper = { mode: "pastel-prism", customUrl: "", customName: "", blur: 4, dim: 6 };
+  window.applyThemeAndStyle();
+  cachedAppsSuite = { totalAppsCount: 94, totalAppsBytes: 68400000000, orphanTotalBytes: 2450000000, apps: [], orphans: [] };
+  cachedProtectionSuite = { shields: [{ ok: true }, { ok: true }, { ok: true }, { ok: true }] };
+  lastStorageReport = {
+    summary: { installedAppsCount: 94, installedAppsBytes: 68400000000, trashReadable: true },
+    vitals: {
+      chipBrand: "Apple M4 Pro",
+      coreTopology: "10P + 4E Cores",
+      cpuPercent: 8,
+      cpuUserExact: 5.2,
+      cpuSysExact: 2.8,
+      loadAvgFormatted: "1.42",
+      thermalLabel: "Cool · Nominal",
+      ramTotalBytes: 36 * 1073741824,
+      ramUsedBytes: 18.4 * 1073741824,
+      ramAvailableBytes: 17.6 * 1073741824,
+      ramAppBytes: 11.2 * 1073741824,
+      ramWiredBytes: 4.8 * 1073741824,
+      ramCompressedBytes: 2.4 * 1073741824,
+      ramPressure: "Optimal",
+      swapFormatted: "0 B",
+      uptimeFormatted: "6d 14h",
+      netDownFormatted: "148 MB/s",
+      netUpFormatted: "62 MB/s"
+    },
+    drives: [
+      { id: "d_mac", name: "Macintosh HD", path: "/", kind: "internal", isOnline: true, totalBytes: 1000000000000, usedBytes: 658000000000, freeBytes: 342000000000 },
+      { id: "d_t9", name: "Samsung T9 4TB SSD", path: "/Volumes/Samsung_T9", kind: "external", isOnline: true, totalBytes: 4000000000000, usedBytes: 1220000000000, freeBytes: 2780000000000 },
+      { id: "d_raid", name: "LaCie 8TB RAID Vault", path: "/Volumes/LaCie_RAID", kind: "offline", isOnline: false, totalBytes: 8000000000000, usedBytes: 4900000000000, freeBytes: 3100000000000 },
+      { id: "d_cloud", name: "Studio Cloud Drive (0 B Shield)", path: "/CloudStorage/GoogleDrive-Studio", kind: "cloud", isOnline: true, totalBytes: 2000000000000, usedBytes: 540000000000, freeBytes: 1460000000000 }
+    ],
+    categories: [
+      { id: "installers", itemCount: 7, totalBytes: 4820000000, items: [] },
+      { id: "caches", itemCount: 24, totalBytes: 8640000000, items: [] },
+      { id: "devtools", itemCount: 9, totalBytes: 5180000000, items: [] },
+      { id: "trash", itemCount: 12, totalBytes: 1940000000, items: [] },
+      { id: "large_old", itemCount: 14, totalBytes: 34200000000, items: [] },
+      { id: "duplicates", itemCount: 6, totalBytes: 6400000000, items: [] }
+    ],
+    globalTreemap: [
+      { name: "01_RAW_Footage", path: "/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage", totalBytes: 482000000000 },
+      { name: "02_VFX_Plates", path: "/Volumes/Samsung_T9/Horizon_Film/02_VFX_Plates", totalBytes: 214000000000 },
+      { name: "Applications", path: "/Applications", totalBytes: 68400000000 },
+      { name: "04_Deliverables", path: "/Volumes/Samsung_T9/Horizon_Film/04_Deliverables", totalBytes: 91000000000 },
+      { name: "03_Sound_Design", path: "/Volumes/Samsung_T9/Horizon_Film/03_Sound_Design", totalBytes: 46000000000 },
+      { name: "Library Caches", path: "/Users/studio/Library/Caches", totalBytes: 18600000000 }
+    ],
+    globalTopFiles: []
+  };
+  await window.openCanopyStudio("overview", "all", false);
+  if (window.wakePulseInteractiveBackdrop) window.wakePulseInteractiveBackdrop();
+  await new Promise(r => setTimeout(r, 420));
+  await CanopyBridge.call("takeSnapshot", { path: `${outDir}/feature-pulse-overview.png` });
+
+  // Return to Studio Canvas for Shot 6 (Omni Search)
+  window.switchToCanvasPage();
+
+  // Shot 6: ⌘K / ⌥Space Omni Search — Offline Vault + App Launcher + 24fps Timecode
+  window.applyCanopyThemeChoice("aurora", { mode: "dark", font: "avenir" });
   AppState.wireStyle = "metro";
   window.applyThemeAndStyle();
   renderAllDemo();
   const sPanel = document.getElementById("search-results-panel");
   const sList = document.getElementById("search-results-list");
   document.getElementById("global-search").value = "anamorphic";
-  document.getElementById("search-results-title").textContent = "2 commands · 4 vault matches (Online + Offline RAID)";
-  sList.innerHTML = `
-    <div class="omni-section-hdr">Studio Commands</div>
-    <div class="search-hit omni-active">
-      <span class="entry-icon" style="color:var(--accent-primary)">${CanopyIcons.spark}</span>
-      <div class="search-hit-main">
-        <div class="search-hit-name">Compare Two Folders &amp; Find Duplicates</div>
-        <div class="search-hit-path">Diff &amp; SHA-256 Duplicate Audit · ⇧⌘K</div>
+  document.getElementById("search-results-title").textContent = "Apps · 24fps Timecode · 4 Vault Matches (Live + Offline RAID)";
+  if (sList) {
+    sList.innerHTML = `
+      <div class="omni-section-hdr">Applications &amp; Studio Commands</div>
+      <div class="search-hit omni-active">
+        <span class="entry-icon" style="color:var(--accent-primary)">${CanopyIcons.apps || "⌘"}</span>
+        <div class="search-hit-main">
+          <div class="search-hit-name">DaVinci Resolve Studio.app</div>
+          <div class="search-hit-path">Launch Application · /Applications</div>
+        </div>
+        <span class="omni-cmd-badge">Launch ↵</span>
       </div>
-      <span class="omni-cmd-badge">Action</span>
-    </div>
-    <div class="search-hit">
-      <span class="entry-icon" style="color:var(--accent-primary)">${CanopyIcons.spark}</span>
-      <div class="search-hit-main">
-        <div class="search-hit-name">Add Spatial Sticky Note to Canvas</div>
-        <div class="search-hit-path">Canvas Annotation · ⌥⌘N</div>
+      <div class="omni-section-hdr">Indexed Drives &amp; Unplugged Offline Vaults (0.8 ms FTS5)</div>
+      <div class="search-hit">
+        <span class="entry-icon">${CanopyIcons.video}</span>
+        <div class="search-hit-main">
+          <div class="search-hit-name">Archive_2025_Anamorphic_Showreel_6K.mov</div>
+          <div class="search-hit-path">/Volumes/LaCie_RAID/Studio_Masters_Vault/2025_Reels</div>
+        </div>
+        <span class="search-hit-vol offline">Offline: LaCie RAID Vault</span>
       </div>
-      <span class="omni-cmd-badge">Action</span>
-    </div>
-    <div class="omni-section-hdr">Indexed Drives &amp; Unplugged Offline Vaults</div>
-    <div class="search-hit">
-      <span class="entry-icon">${CanopyIcons.video}</span>
-      <div class="search-hit-main">
-        <div class="search-hit-name">Shot_01A_Anamorphic_Wide.mov</div>
-        <div class="search-hit-path">/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn</div>
+      <div class="search-hit">
+        <span class="entry-icon">${CanopyIcons.video}</span>
+        <div class="search-hit-main">
+          <div class="search-hit-name">Shot_01A_Anamorphic_Wide.mov</div>
+          <div class="search-hit-path">/Volumes/Samsung_T9/Horizon_Film/01_RAW_Footage/Scene_01_Harbor_Dawn</div>
+        </div>
+        <span class="search-hit-vol">Samsung T9 4TB SSD</span>
       </div>
-      <span class="search-hit-vol">Samsung T9 4TB SSD</span>
-    </div>
-    <div class="search-hit">
-      <span class="entry-icon">${CanopyIcons.video}</span>
-      <div class="search-hit-main">
-        <div class="search-hit-name">Archive_2025_Anamorphic_Showreel_4K.mov</div>
-        <div class="search-hit-path">/Volumes/LaCie_RAID/Studio_Masters_Vault/2025_Reels</div>
-      </div>
-      <span class="search-hit-vol offline">Offline: LaCie RAID Vault</span>
-    </div>
-    <div class="search-hit">
-      <span class="entry-icon">${CanopyIcons.image}</span>
-      <div class="search-hit-main">
-        <div class="search-hit-name">Anamorphic_Lens_Test_Chart_65mm.exr</div>
-        <div class="search-hit-path">/Volumes/LaCie_RAID/Camera_Prep/Optics_Charts</div>
-      </div>
-      <span class="search-hit-vol offline">Offline: LaCie RAID Vault</span>
-    </div>
-  `;
+    `;
+  }
   sPanel.classList.remove("hidden");
-  await new Promise(r => setTimeout(r, 280));
+  await new Promise(r => setTimeout(r, 300));
   await CanopyBridge.call("takeSnapshot", { path: `${outDir}/feature-omni-palette.png` });
   sPanel.classList.add("hidden");
   document.getElementById("global-search").value = "";
 
-  // Shot 6: Theme & Wallpaper Studio + Live Floating OTA In-App Update Notification Card!
-  AppState.theme = "glassmorphism";
-  AppState.colorMode = "light";
-  AppState.wallpaper = { mode: "pastel-prism", customUrl: "", customName: "", blur: 3, dim: 20 };
-  window.applyThemeAndStyle();
-  renderAllDemo();
-  window.openThemeStudioModal();
-  window.handleUpdateProgressEvent({
-    state: "available",
-    currentVersion: "2.6.0",
-    latestVersion: "2.6.0",
-    releaseNotes: "1-click OTA GitHub release ready — downloads, swaps bundle & restarts automatically.",
-    message: "Canopy v2.2.0 is ready to install."
-  });
-  await new Promise(r => setTimeout(r, 320));
-  await CanopyBridge.call("takeSnapshot", { path: `${outDir}/feature-theme-studio-ota.png` });
-
   await CanopyBridge.call("selftestDone", { log: ["SHOWCASE_CAPTURE_COMPLETE"] });
+  } catch (err) {
+    await CanopyBridge.call("selftestDone", { log: ["SHOWCASE_ERR: " + (err && err.stack ? err.stack : String(err))] });
+  }
 };

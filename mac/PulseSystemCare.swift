@@ -64,7 +64,7 @@ enum PulseSystemCare {
     }()
 
     /// TCC-Safe macOS Trash Recycler: routes through `NSWorkspace.shared.recycle` (Finder / DesktopServicesHelper)
-    /// so files on external home volumes (`/Volumes/Zion/...`) and Desktop/Downloads move cleanly into macOS Trash
+    /// so files on external home volumes (`/Volumes/ExternalHome/...`) and Desktop/Downloads move cleanly into macOS Trash
     /// even when direct `.Trashes` directory access is blocked by macOS TCC, and verifies on disk that the item is gone.
     static func recycleURLsToTrash(_ urls: [URL]) -> (recycled: [String], errors: [String]) {
         let fm = FileManager.default

@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
 """
-Canopy Launch Film — Dynamic 105.0 BPM Music Cut & Search FX Studio Foley Mixer
--------------------------------------------------------------------------------
-1. Cuts a seamless 49.000-second (105.000 BPM, 2.2857s/bar) 6-act commercial edit
-   from the supplied Future-Bass / Alt-Pop track (`sfx_used/M01_Uploaded_FutureBass_105bpm.mp3`):
-     - Chunk 1 (0.000s - 32.000s | 14 Bars | Source  4.6064s -> 36.6064s):
-         Atmospheric Intro -> "CLAP-HEY!" -> Drop 1 Stutter Groove ->
-         Pre-Chorus Stutter & Breath Gap (22.286s-22.857s) -> 4-Bar Supersaw Chorus!
-     - Chunk 2 (32.000s - 41.143s | 4 Bars | Source 45.7493s -> 54.8921s):
-         Lush Post-Chorus Downbeat Melt -> Whisper-Quiet Clockwork Breakdown ->
-         Huge 2-Bar White-Noise Riser!
-     - Chunk 3 (41.143s - 49.000s | ~3.4 Bars | Source 86.8921s -> 94.7493s):
-         Final Supersaw Climax Drop (41.143s) -> Hard-Stop Button Hit (45.714s = Source 91.464s)
-         -> Natural Reverb Ring-Out to Silence (49.000s)!
-2. Layers 19 tactile studio sound effects pulled via NeoMyth's Search FX (LAION CLAP) engine
-   at exact 105.0 BPM drum/UI action timestamps, with micro-pocket music ducking on key UI moments.
-3. Masters strictly to NeoMyth.ai House Rules (`-16.0 LUFS` integrated / `<= -1.0 dBTP` true peak,
+Canopy Launch Film (v2.7) — 44.500s (<= 45s) 105.0 BPM Multi-Act Score & Search FX Foley Mixer
+----------------------------------------------------------------------------------------------
+1. Cuts a harmonically seamless 44.500-second (105.000 BPM, 2.285714s/bar) multi-act commercial edit
+   from `sfx_used/M01_Uploaded_FutureBass_105bpm.mp3` preserving every 4-bar chord cycle (I-V-vi-IV)
+   with 22ms pre-downbeat equal-power crossfades so downbeat drum transients never double or click:
+     - Chunk 1A ( 0.000s -  9.143s | 4 Bars | SrcBar 03-06:  4.6064s -> 13.7493s):
+         Atmospheric Hook Intro -> "CLAP-HEY!" (4.000s) -> Drop 1 Groove (Chords 1-2)
+     - Chunk 1B ( 9.143s - 22.857s | 6 Bars | SrcBar 11-16: 22.8921s -> 36.6064s):
+         Drop 1 Groove (Chords 3-4) -> Pre-Chorus Breath-Silence Coil (13.143s-13.714s)
+         -> Full 4-Bar Anthemic Supersaw Chorus (13.714s-22.857s: Studio Themes -> Canopy Pulse!)
+     - Chunk 2  (22.857s - 32.000s | 4 Bars | SrcBar 21-24: 45.7493s -> 54.8921s):
+         Lush Post-Chorus Melt (Pulse Menu Bar HUD) -> Whisper Breakdown (Native Swift 0.0% CPU)
+         -> Huge 2-Bar Sweeping White-Noise Riser (Omni ⌥Space Summon & Rapid Typing!)
+     - Chunk 3  (32.000s - 44.500s | 4 Bars + 3.357s tail | SrcBar 37-41+: 82.3207s -> 94.8207s):
+         Full 4-Bar Final Supersaw Climax (Omni 0.8 ms FTS5 + App Launcher + 24fps Calc -> End Slate)
+         -> Hard-Stop Boom-Clap Button Hit at 41.143s (Source 91.4636s) -> Natural Reverb Tail to 44.500s!
+2. Layers 20 tactile studio sound effects curated via NeoMyth.ai's Search FX (LAION-CLAP) engine
+   from the licensed NeoMyth Studio Sound Library, locked to exact 105.0 BPM drum & UI hits,
+   with subtle -2.3 dB pocket ducking on the music bed only during dense keyboard typing & purify chimes.
+3. Masters strictly to `neomyth-house-rules` §2 & §16 (`-16.0 LUFS` integrated / `<= -1.0 dBTP` true peak,
    48 kHz 24-bit Stereo WAV).
 """
 
@@ -30,7 +34,7 @@ from pathlib import Path
 import numpy as np
 
 SR = 48000
-DURATION = 49.0
+DURATION = 44.5
 N_SAMPLES = int(round(SR * DURATION))
 
 BPM = 105.0
@@ -113,8 +117,8 @@ def add_stereo(bus: np.ndarray, clip: np.ndarray, t_sec: float, gain_db: float =
 
 def build_music_bed() -> np.ndarray:
     """
-    Cut the 3 beat-locked 105.000 BPM sections from M01_Uploaded_FutureBass_105bpm.mp3
-    using 22ms pre-downbeat equal-power crossfades so downbeat transients stay 100% intact.
+    Cut 4 harmonically phase-locked 105.000 BPM sections into an exact 44.500s score
+    using 22ms pre-downbeat equal-power crossfades so kicks never double or click.
     """
     src = decode_stereo_48k(USED_DIR / "M01_Uploaded_FutureBass_105bpm.mp3")
     bed = np.zeros((N_SAMPLES, 2), dtype=np.float64)
@@ -124,38 +128,56 @@ def build_music_bed() -> np.ndarray:
     fade_out_eq = np.cos(theta)[:, None]
     fade_in_eq = np.sin(theta)[:, None]
 
-    # Exact bar-grid anchor in source: T0 = 0.035s -> Bar 3.1 = 4.6064286s
-    s1_start = int(round(4.6064286 * SR))
-    len1 = int(round(14.0 * BAR * SR))  # 32.0000s (Bars 1..14 of film)
+    # Exact bar-grid anchor in source: T0 = 0.0350s
+    # Chunk 1A: SrcBar 03..06 (4.6064286s -> 13.7492857s | 4 Bars = 9.142857s)
+    s1a = int(round(4.6064286 * SR))
+    len1a = int(round(4.0 * BAR * SR))
 
-    s2_start = int(round(45.7492857 * SR))
-    len2 = int(round(4.0 * BAR * SR))   #  9.1429s (Bars 15..18 of film: 32.000s -> 41.1429s)
+    # Chunk 1B: SrcBar 11..16 (22.8921429s -> 36.6064286s | 6 Bars = 13.714286s)
+    s1b = int(round(22.8921429 * SR))
+    len1b = int(round(6.0 * BAR * SR))
 
-    s3_start = int(round(86.8921429 * SR))
-    rem = N_SAMPLES - (len1 + len2)     #  7.8571s (41.1429s -> 49.0000s, includes 91.464s button hit & tail!)
+    # Chunk 2:  SrcBar 21..24 (45.7492857s -> 54.8921429s | 4 Bars = 9.142857s)
+    s2 = int(round(45.7492857 * SR))
+    len2 = int(round(4.0 * BAR * SR))
 
-    # Place Chunk 1 (0 .. len1)
-    bed[:len1] = src[s1_start : s1_start + len1]
+    # Chunk 3:  SrcBar 37..41+ (82.3207143s -> 94.8207143s | 4 Bars + 3.3571s tail = 12.5000s)
+    s3 = int(round(82.3207143 * SR))
 
-    # Pre-downbeat crossfade 1 right BEFORE Bar 15.1 (len1 - xf .. len1)
-    bed[len1 - xf : len1] = (
-        bed[len1 - xf : len1] * fade_out_eq
-        + src[s2_start - xf : s2_start] * fade_in_eq
+    p1 = len1a
+    p2 = p1 + len1b
+    p3 = p2 + len2
+    rem3 = N_SAMPLES - p3
+
+    # Place Chunk 1A (0.000s -> 9.143s)
+    bed[:p1] = src[s1a : s1a + len1a]
+
+    # Pre-downbeat crossfade 1 right BEFORE 9.143s (Chord 2 -> Chord 3)
+    bed[p1 - xf : p1] = (
+        bed[p1 - xf : p1] * fade_out_eq
+        + src[s1b - xf : s1b] * fade_in_eq
     )
-    # Place Chunk 2 (len1 .. len1 + len2)
-    p2 = len1 + len2
-    bed[len1:p2] = src[s2_start : s2_start + len2]
+    # Place Chunk 1B (9.143s -> 22.857s)
+    bed[p1:p2] = src[s1b : s1b + len1b]
 
-    # Pre-downbeat crossfade 2 right BEFORE Bar 19.1 (p2 - xf .. p2)
+    # Pre-downbeat crossfade 2 right BEFORE 22.857s (Chorus -> Post-Chorus Melt)
     bed[p2 - xf : p2] = (
         bed[p2 - xf : p2] * fade_out_eq
-        + src[s3_start - xf : s3_start] * fade_in_eq
+        + src[s2 - xf : s2] * fade_in_eq
     )
-    # Place Chunk 3 (p2 .. N_SAMPLES)
-    avail3 = min(rem, len(src) - s3_start)
-    bed[p2 : p2 + avail3] = src[s3_start : s3_start + avail3]
+    # Place Chunk 2 (22.857s -> 32.000s)
+    bed[p2:p3] = src[s2 : s2 + len2]
 
-    # Smooth 45ms opening breath & clean silence tail at 48.2s -> 49.0s
+    # Pre-downbeat crossfade 3 right BEFORE 32.000s (Riser Peak -> Final Supersaw Climax Drop!)
+    bed[p3 - xf : p3] = (
+        bed[p3 - xf : p3] * fade_out_eq
+        + src[s3 - xf : s3] * fade_in_eq
+    )
+    # Place Chunk 3 (32.000s -> 44.500s, Hard-Stop Button Hit lands at 41.1429s!)
+    avail3 = min(rem3, len(src) - s3)
+    bed[p3 : p3 + avail3] = src[s3 : s3 + avail3]
+
+    # Smooth 45ms opening breath & clean reverb fade to silence (43.65s -> 44.50s)
     fi = int(0.045 * SR)
     bed[:fi] *= np.linspace(0.0, 1.0, fi)[:, None]
     fo = int(0.85 * SR)
@@ -168,7 +190,7 @@ def build_sfx_and_mix() -> np.ndarray:
     music = build_music_bed()
     sfx = np.zeros((N_SAMPLES, 2), dtype=np.float64)
 
-    # Load curated Search FX assets
+    # Load 20 curated Search FX assets (staged from licensed NeoMyth Studio Sound Library)
     os_click = load_sfx("SFX01_OS_Cursor_Click.wav", max_dur=0.18)
     hand_pop = load_sfx("SFX02_Hand_Pop.wav", max_dur=0.25)
     micro_pop = load_sfx("SFX03_Micro_Pop.wav", max_dur=0.18)
@@ -178,7 +200,7 @@ def build_sfx_and_mix() -> np.ndarray:
     air_whoosh = load_sfx("SFX07_Smooth_Air_Whoosh.wav", max_dur=0.85)
     sub_drop = load_sfx("SFX08_Sub_Drop_Impact.wav", max_dur=1.60)
     riser = load_sfx("SFX09_PreDrop_Riser.mp3", max_dur=1.50, trim_silence=False)
-    typing = load_sfx("SFX10_Mechanical_Typing.mp3", max_dur=1.08)
+    typing = load_sfx("SFX10_Mechanical_Typing.mp3", max_dur=1.35)
     spacebar = load_sfx("SFX11_Spacebar_Hit.wav", max_dur=0.35)
     paper_slap = load_sfx("SFX12_Paper_Sticky_Slap.mp3", max_dur=0.45)
     shutter = load_sfx("SFX13_Camera_Shutter.wav", max_dur=0.45)
@@ -188,127 +210,131 @@ def build_sfx_and_mix() -> np.ndarray:
     glass_conf = load_sfx("SFX17_Glass_Confirm.wav", max_dur=0.80)
     stutter_cut = load_sfx("SFX18_Stutter_Glitch_Cut.wav", max_dur=0.52)
     wire_swish = load_sfx("SFX19_Short_Wire_Swish.wav", max_dur=0.48)
+    pulse_chime = load_sfx("SFX20_Pulse_Organic_Chime.wav", max_dur=0.86)
 
     # -----------------------------------------------------------------------
-    # ACT 1: INTRO HOOK & CLOCKWORK BOX TWITCHES (0.000s - 4.571s)
+    # SCENE 1: HOOK & DROP 1 -> "MEET CANOPY" + 3 PILLARS (0.000s - 6.857s)
     # -----------------------------------------------------------------------
     for b_i, pan_i in [(1, -0.25), (2, 0.20), (3, -0.15), (4, 0.25), (5, -0.10)]:
         add_stereo(sfx, plastic_tick, b_i * BEAT, gain_db=-14.5, pan=pan_i)
     add_stereo(sfx, riser, 3.08, gain_db=-13.0)
-    add_stereo(sfx, os_click, 4.000, gain_db=-5.5)  # Click right on "CLAP-HEY!"
+    add_stereo(sfx, os_click, 4.000, gain_db=-5.2)  # Cursor clicks right on "CLAP-HEY!"
 
-    # -----------------------------------------------------------------------
-    # ACT 2A: DROP 1 (4.571s) — CRAMPED BOXES EXPLODE -> "MEET CANOPY."
-    # -----------------------------------------------------------------------
+    # 4.571s Drop 1 Slam: Cramped Finder boxes shatter -> Meet Canopy!
     add_stereo(sfx, air_whoosh, 4.520, gain_db=-7.0)
     add_stereo(sfx, sub_drop, 4.571, gain_db=-11.5)
     add_stereo(sfx, glass_conf, 4.600, gain_db=-9.5)
-    # 3 Pills pop on exact syncopated bass stabs & Beat 4 clap!
-    add_stereo(sfx, hand_pop, 5.429, gain_db=-6.0, pan=-0.30)
+    # 3 Pillar Badges pop on exact syncopated bass stabs & Beat 4 clap: Studio / Pulse / Search!
+    add_stereo(sfx, hand_pop, 5.429, gain_db=-6.0, pan=-0.32)
     add_stereo(sfx, hand_pop, 6.000, gain_db=-6.0, pan=0.00)
-    add_stereo(sfx, hand_pop, 6.286, gain_db=-5.5, pan=0.30)
-    add_stereo(sfx, micro_pop, 6.857, gain_db=-9.5)
+    add_stereo(sfx, hand_pop, 6.286, gain_db=-5.5, pan=0.32)
 
     # -----------------------------------------------------------------------
-    # ACT 2B: SPATIAL CANVAS & 90° METRO WIRES (9.143s - 16.000s)
+    # SCENE 2 (SECTION 1A): SPATIAL CANVAS & 90° METRO WIRES (6.857s - 13.714s)
     # -----------------------------------------------------------------------
-    add_stereo(sfx, fast_whoosh, 9.080, gain_db=-7.5)
-    add_stereo(sfx, glitch_tick, 9.143, gain_db=-8.5, pan=-0.25)
+    add_stereo(sfx, fast_whoosh, 6.800, gain_db=-7.5)
+    add_stereo(sfx, glitch_tick, 6.857, gain_db=-8.5, pan=-0.25)
 
-    # Click 1 (10.286s Beat 3) -> Green Metro Wire -> Node 2 pops on 10.857s Clap!
-    add_stereo(sfx, os_click, 10.286, gain_db=-5.0, pan=-0.22)
-    add_stereo(sfx, wire_swish, 10.320, gain_db=-9.5, pan=-0.05)
-    add_stereo(sfx, hand_pop, 10.857, gain_db=-6.0, pan=0.05)
+    # Click 1 (7.429s Beat 2) -> Emerald Metro Wire -> Node 2 pops on 8.000s Beat 3!
+    add_stereo(sfx, os_click, 7.429, gain_db=-5.0, pan=-0.22)
+    add_stereo(sfx, wire_swish, 7.460, gain_db=-9.5, pan=-0.05)
+    add_stereo(sfx, hand_pop, 8.000, gain_db=-6.0, pan=0.05)
 
-    # Click 2 (11.429s Bar 6.1 Kick) -> Cyan Metro Wire -> Node 3 pops on 12.000s Clap!
-    add_stereo(sfx, os_click, 11.429, gain_db=-5.0, pan=-0.22)
-    add_stereo(sfx, wire_swish, 11.465, gain_db=-9.5, pan=-0.05)
-    add_stereo(sfx, hand_pop, 12.000, gain_db=-6.0, pan=0.05)
+    # Click 2 (9.143s Bar 5.1 Kick) -> Cyan Metro Wire -> Archive-as-Folder Node 3 pops on 9.714s Clap!
+    add_stereo(sfx, os_click, 9.143, gain_db=-5.0, pan=-0.22)
+    add_stereo(sfx, wire_swish, 9.175, gain_db=-9.5, pan=-0.05)
+    add_stereo(sfx, hand_pop, 9.714, gain_db=-6.0, pan=0.05)
 
-    # Click 3 (13.143s Beat 4 Clap) -> Violet Metro Wire -> Node 4 pops on 13.714s Kick!
-    add_stereo(sfx, os_click, 13.143, gain_db=-5.0, pan=0.08)
-    add_stereo(sfx, wire_swish, 13.180, gain_db=-9.5, pan=0.20)
-    add_stereo(sfx, hand_pop, 13.714, gain_db=-5.8, pan=0.28)
+    # Click 3 (10.857s Beat 4 Clap) -> Violet Metro Wire -> Node 4 pops on 11.429s Bar 6.1 Kick!
+    add_stereo(sfx, os_click, 10.857, gain_db=-5.0, pan=0.08)
+    add_stereo(sfx, wire_swish, 10.890, gain_db=-9.5, pan=0.20)
+    add_stereo(sfx, hand_pop, 11.429, gain_db=-5.8, pan=0.28)
 
-    # Spatial Sticky Note slaps onto board on 14.571s syncopated stab!
-    add_stereo(sfx, paper_slap, 14.571, gain_db=-6.5, pan=0.26)
-    add_stereo(sfx, ui_notify, 14.595, gain_db=-9.0, pan=0.26)
+    # Spatial Sticky Note slaps onto canvas on 12.286s syncopated stab!
+    add_stereo(sfx, paper_slap, 12.286, gain_db=-6.5, pan=0.26)
+    add_stereo(sfx, ui_notify, 12.310, gain_db=-9.0, pan=0.26)
 
-    # -----------------------------------------------------------------------
-    # ACT 3: CMD+K OFFLINE VAULT + PRE-CHORUS BREATH STOP (16.000s - 22.857s)
-    # -----------------------------------------------------------------------
-    add_stereo(sfx, fast_whoosh, 15.940, gain_db=-7.5)
-    add_stereo(sfx, glitch_tick, 16.571, gain_db=-8.0, pan=-0.28)  # LaCie Offline pulse
-    add_stereo(sfx, typing, 17.143, gain_db=-4.8, pan=0.10)        # Typing "anamorphic"
-    add_stereo(sfx, spacebar, 18.250, gain_db=-6.0, pan=0.12)
-    add_stereo(sfx, glass_conf, 18.286, gain_db=-7.0, pan=0.18)    # 0.8 ms FTS5 pop!
-    for r_i, t_r in enumerate([18.286, 18.571, 18.857, 19.143]):
-        add_stereo(sfx, micro_pop, t_r, gain_db=-8.0 - r_i * 0.5, pan=0.15)
-
-    # Pre-Chorus Breath Gap at 22.286s - 22.857s right before Supersaw Drop!
-    add_stereo(sfx, stutter_cut, 22.340, gain_db=-10.0)
+    # Pre-Chorus Breath-Silence Gap at 13.143s - 13.714s right before Supersaw Chorus Drop!
+    add_stereo(sfx, stutter_cut, 13.185, gain_db=-9.8)
 
     # -----------------------------------------------------------------------
-    # ACT 4: SUPERSAW CHORUS DROP — 5 DESIGN LANGUAGES (22.857s - 32.000s)
-    # 1 Bar (2.286s) per theme slamming on every supersaw wave!
+    # SCENE 3 (SECTION 1B): STUDIO SHOWCASE — 5 DESIGN LANGUAGES & FONTS (13.714s - 18.286s)
+    # Half-bar (1.143s) Supersaw Slams: Frosted Glass Light -> Aurora Dark -> Neo-Brutal -> Bento
     # -----------------------------------------------------------------------
-    add_stereo(sfx, sub_drop, 22.857, gain_db=-11.5)
-    add_stereo(sfx, shutter, 22.857, gain_db=-8.5)
+    add_stereo(sfx, sub_drop, 13.714, gain_db=-11.5)
+    add_stereo(sfx, shutter, 13.714, gain_db=-8.5)
 
-    add_stereo(sfx, air_whoosh, 25.090, gain_db=-8.0)
-    add_stereo(sfx, shutter, 25.143, gain_db=-8.5, pan=-0.15)
+    add_stereo(sfx, fast_whoosh, 14.810, gain_db=-8.5)
+    add_stereo(sfx, shutter, 14.857, gain_db=-8.5, pan=-0.16)
 
-    add_stereo(sfx, fast_whoosh, 27.380, gain_db=-8.0)
-    add_stereo(sfx, paper_slap, 27.429, gain_db=-8.0, pan=0.15)
-    add_stereo(sfx, hand_pop, 27.440, gain_db=-7.5, pan=0.15)
+    add_stereo(sfx, fast_whoosh, 15.950, gain_db=-8.5)
+    add_stereo(sfx, paper_slap, 16.000, gain_db=-8.2, pan=0.16)
+    add_stereo(sfx, hand_pop, 16.015, gain_db=-7.8, pan=0.16)
 
-    add_stereo(sfx, air_whoosh, 29.660, gain_db=-8.0)
-    add_stereo(sfx, shutter, 29.714, gain_db=-8.5)
-
-    # -----------------------------------------------------------------------
-    # ACT 5A: POST-CHORUS MELT — 3 PRO STUDIO BENTO CARDS (32.000s - 36.571s)
-    # -----------------------------------------------------------------------
-    add_stereo(sfx, air_whoosh, 31.950, gain_db=-8.0)
-    add_stereo(sfx, hand_pop, 32.286, gain_db=-6.2, pan=-0.32)
-    add_stereo(sfx, ui_notify, 32.300, gain_db=-10.5, pan=-0.32)
-
-    add_stereo(sfx, hand_pop, 32.857, gain_db=-6.2, pan=0.00)
-    add_stereo(sfx, micro_pop, 32.875, gain_db=-9.0, pan=0.00)
-
-    add_stereo(sfx, hand_pop, 33.714, gain_db=-6.2, pan=0.32)
-    add_stereo(sfx, glass_conf, 33.730, gain_db=-10.0, pan=0.32)
+    add_stereo(sfx, air_whoosh, 17.090, gain_db=-8.5)
+    add_stereo(sfx, shutter, 17.143, gain_db=-8.5)
 
     # -----------------------------------------------------------------------
-    # ACT 5B: QUIET BREAKDOWN -> HUGE RISER: NATIVE SWIFT & 1-CLICK OTA (36.571s - 41.143s)
+    # SCENE 4 (SECTION 2): CANOPY PULSE — COMMAND CENTER & LIVE MENU BAR (18.286s - 29.714s)
+    # Part 4A (18.286s - 22.857s): Studio -> Pulse Mode Switch + 1-Click 18.6 GB Purify!
     # -----------------------------------------------------------------------
-    add_stereo(sfx, fast_whoosh, 36.520, gain_db=-8.5)
-    add_stereo(sfx, plastic_tick, 36.714, gain_db=-7.5, pan=-0.25)
-    add_stereo(sfx, plastic_tick, 37.000, gain_db=-7.5, pan=-0.25)
-    add_stereo(sfx, plastic_tick, 37.286, gain_db=-7.5, pan=-0.25)
-    add_stereo(sfx, ui_notify, 37.571, gain_db=-7.5, pan=0.24)
+    add_stereo(sfx, air_whoosh, 18.230, gain_db=-7.5)
+    add_stereo(sfx, pulse_chime, 18.286, gain_db=-7.8)             # Bespoke Search FX Organic Pulse Chime!
+    add_stereo(sfx, micro_pop, 18.857, gain_db=-8.2, pan=-0.25)    # Drive health matrix pop
+    add_stereo(sfx, micro_pop, 19.429, gain_db=-8.2, pan=0.22)     # App Uninstaller & Space Map pop
 
-    # Cursor clicks "Update & Restart" at 38.286s (Beat 4 pickup into Bar 18 riser) -> 100% READY chime at 40.000s!
-    add_stereo(sfx, os_click, 38.286, gain_db=-4.2, pan=0.24)
-    add_stereo(sfx, hand_pop, 38.305, gain_db=-5.5, pan=0.24)
-    add_stereo(sfx, apple_chime, 40.000, gain_db=-6.5, pan=0.20)  # 100% READY chime (1.14s clean hold before 41.143s drop)!
+    # Cursor clicks "⚡ Purify 18.6 GB" at 20.571s (Bar 10.1 Kick) -> Reclaimed Chime at 21.714s!
+    add_stereo(sfx, os_click, 20.571, gain_db=-4.6, pan=0.24)
+    add_stereo(sfx, hand_pop, 20.590, gain_db=-5.8, pan=0.24)
+    add_stereo(sfx, apple_chime, 21.714, gain_db=-6.8, pan=0.20)
+
+    # Part 4B (22.857s - 29.714s): Post-Chorus Melt -> Live Dual-Pane Menu Bar HUD & Native Swift 0.0% CPU!
+    add_stereo(sfx, air_whoosh, 22.805, gain_db=-7.8)
+    add_stereo(sfx, glass_conf, 22.857, gain_db=-8.8, pan=-0.18)   # Menu Bar popover unfurls
+    add_stereo(sfx, ui_notify, 23.714, gain_db=-10.0, pan=-0.22)   # Dual-pane live telemetry lens
+    # 3 Native Swift cards tick in on the whisper-quiet clockwork breakdown (25.143s, 25.714s, 26.286s)
+    add_stereo(sfx, plastic_tick, 25.143, gain_db=-7.4, pan=0.24)
+    add_stereo(sfx, plastic_tick, 25.714, gain_db=-7.4, pan=0.24)
+    add_stereo(sfx, plastic_tick, 26.286, gain_db=-7.4, pan=0.24)
+    add_stereo(sfx, hand_pop, 27.429, gain_db=-7.2, pan=0.20)      # 2.5 GB/s Drive Benchmark & 16 Tools badge
 
     # -----------------------------------------------------------------------
-    # ACT 6: FINAL SUPERSAW CLIMAX (41.143s) -> HARD-STOP BUTTON HIT (45.714s -> 49.0s)
+    # SCENE 5 (SECTION 3): OMNI SEARCH — ⌘K / ⌥SPACE, OFFLINE VAULT & 24FPS CALC (29.714s - 38.857s)
+    # Part 5A (29.714s - 32.000s): Roaring Riser -> ⌥Space Summon & Rapid Typing "anamorphic"
     # -----------------------------------------------------------------------
-    add_stereo(sfx, air_whoosh, 41.090, gain_db=-7.0)
-    add_stereo(sfx, sub_drop, 41.143, gain_db=-10.5)
-    add_stereo(sfx, hand_pop, 42.857, gain_db=-6.5)               # GitHub CTA pill slam
-    add_stereo(sfx, micro_pop, 43.429, gain_db=-8.5)              # Created by NeoMyth pill
-    # 45.714s = Source 91.464s Hard-Stop Boom-Clap Button Hit!
-    add_stereo(sfx, crystal_win, 45.714, gain_db=-10.5)
+    add_stereo(sfx, fast_whoosh, 29.660, gain_db=-7.5)
+    add_stereo(sfx, glitch_tick, 29.714, gain_db=-7.8, pan=-0.28)  # ⌥Space summon + Unplugged LaCie pulse
+    add_stereo(sfx, typing, 30.180, gain_db=-4.6, pan=0.08)        # Rapid mechanical typing up the riser!
+    add_stereo(sfx, spacebar, 31.880, gain_db=-5.8, pan=0.12)
+
+    # Part 5B (32.000s - 38.857s): FINAL SUPERSAW CLIMAX DROP -> 0.8 ms FTS5 + Apps + 24fps Timecode!
+    add_stereo(sfx, sub_drop, 32.000, gain_db=-10.8)
+    add_stereo(sfx, glass_conf, 32.000, gain_db=-7.2, pan=0.15)
+    for r_i, t_r in enumerate([32.000, 32.286, 32.571, 32.857]):
+        add_stereo(sfx, micro_pop, t_r, gain_db=-8.0 - r_i * 0.4, pan=0.14)
+    # Right-pane Live 24fps Timecode & App Launcher spotlight hits (34.286s & 36.000s)
+    add_stereo(sfx, hand_pop, 34.286, gain_db=-6.2, pan=0.28)
+    add_stereo(sfx, ui_notify, 36.000, gain_db=-8.2, pan=0.26)
 
     # -----------------------------------------------------------------------
-    # INTELLIGENT TACTILE FOLEY POCKET DUCKING ON MUSIC BED
-    # Gently dips music -2.4 dB only during fast keyboard typing (17.1s-18.5s)
-    # and OTA click/chime (38.8s-40.9s) so UI foley sparkles with zero pumping!
+    # SCENE 6: GRAND FINALE END SLATE (38.857s) & 41.143s HARD-STOP BUTTON HIT!
+    # -----------------------------------------------------------------------
+    add_stereo(sfx, air_whoosh, 38.800, gain_db=-7.2)
+    add_stereo(sfx, hand_pop, 38.857, gain_db=-6.5)                # Canopy Emblem & Wordmark slam
+    add_stereo(sfx, micro_pop, 39.714, gain_db=-7.5)               # GitHub Open-Source CTA pill
+    add_stereo(sfx, micro_pop, 40.286, gain_db=-8.2)               # Created by NeoMyth.ai lockup
+    # 41.143s = Source 91.464s Hard-Stop Boom-Clap Button Hit + Reverb Ring-Out to 44.500s!
+    add_stereo(sfx, sub_drop, 41.143, gain_db=-12.0)
+    add_stereo(sfx, crystal_win, 41.143, gain_db=-10.2)
+
+    # -----------------------------------------------------------------------
+    # SUBTLE FOLEY POCKET DUCKING ON MUSIC BED (-2.2 dB ONLY ON DENSE UI MOMENTS)
     # -----------------------------------------------------------------------
     duck = np.ones(N_SAMPLES, dtype=np.float64)
-    for d_start, d_end, depth in [(17.10, 18.60, 0.24), (38.24, 38.65, 0.20), (39.95, 40.45, 0.20)]:
+    for d_start, d_end, depth in [
+        (20.52, 22.05, 0.20),  # Pulse 18.6 GB Purify click + chime
+        (30.14, 31.95, 0.23),  # Omni mechanical keyboard typing burst
+    ]:
         i0 = int(round(d_start * SR))
         i1 = int(round(d_end * SR))
         win = np.ones(i1 - i0, dtype=np.float64) * (1.0 - depth)
@@ -380,7 +406,7 @@ def master_to_house_lufs(raw_wav: Path, master_wav: Path):
 
 
 if __name__ == "__main__":
-    print("Cutting 6-act 105.0 BPM music edit + mixing 19 Search FX studio foley layers...")
+    print(f"Cutting 44.500s (<=45s) 105.0 BPM multi-act music edit + mixing 20 Search FX studio foley layers...")
     mix = build_sfx_and_mix()
     write_wav_24bit(RAW_WAV, mix)
     print(f"Wrote raw 24-bit WAV: {RAW_WAV.name} ({RAW_WAV.stat().st_size / 1e6:.2f} MB)")

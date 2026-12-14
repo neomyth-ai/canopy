@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=1920, height=1080" />
-  <title>Canopy — Native Spatial File Workspace for macOS</title>
+  <title>Canopy — Studio, Pulse &amp; Omni Search for macOS</title>
   <script src="assets/gsap.min.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; -webkit-font-smoothing: antialiased; }
@@ -12,7 +12,7 @@
       height: 1080px;
       overflow: hidden;
       background: #F8FAFC;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
       color: #0F172A;
     }
     #root {
@@ -46,20 +46,32 @@
     .grid-light {
       position: absolute;
       inset: 0;
+      background-color: #F8FAFC;
       background-image:
-        radial-gradient(circle at 18% 20%, rgba(16, 185, 129, 0.14), transparent 42%),
-        radial-gradient(circle at 82% 78%, rgba(56, 189, 248, 0.16), transparent 45%),
-        radial-gradient(rgba(15, 23, 42, 0.09) 1.25px, transparent 1.25px);
+        radial-gradient(circle at 16% 18%, rgba(16, 185, 129, 0.15), transparent 44%),
+        radial-gradient(circle at 84% 80%, rgba(56, 189, 248, 0.17), transparent 46%),
+        radial-gradient(rgba(15, 23, 42, 0.085) 1.25px, transparent 1.25px);
       background-size: 100% 100%, 100% 100%, 36px 36px;
+    }
+    .grid-prism {
+      position: absolute;
+      inset: 0;
+      background-color: #F6F8FC;
+      background-image:
+        radial-gradient(circle at 14% 18%, rgba(253, 224, 71, 0.34), transparent 45%),
+        radial-gradient(circle at 84% 20%, rgba(168, 85, 247, 0.22), transparent 46%),
+        radial-gradient(circle at 76% 84%, rgba(56, 189, 248, 0.24), transparent 48%),
+        radial-gradient(rgba(15, 23, 42, 0.075) 1.2px, transparent 1.2px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px;
     }
     .grid-dark {
       position: absolute;
       inset: 0;
       background-color: #090D16;
       background-image:
-        radial-gradient(circle at 20% 18%, rgba(16, 185, 129, 0.19), transparent 45%),
-        radial-gradient(circle at 82% 80%, rgba(59, 130, 246, 0.19), transparent 46%),
-        radial-gradient(rgba(255, 255, 255, 0.09) 1.2px, transparent 1.2px);
+        radial-gradient(circle at 18% 18%, rgba(16, 185, 129, 0.20), transparent 45%),
+        radial-gradient(circle at 82% 80%, rgba(59, 130, 246, 0.20), transparent 46%),
+        radial-gradient(rgba(255, 255, 255, 0.085) 1.2px, transparent 1.2px);
       background-size: 100% 100%, 100% 100%, 36px 36px;
     }
 
@@ -73,21 +85,20 @@
       margin-left: -130px;
       margin-top: -130px;
       border-radius: 50%;
-      border: 4px solid rgba(16, 185, 129, 0.65);
-      box-shadow: 0 0 60px rgba(56, 189, 248, 0.35);
+      border: 4px solid rgba(16, 185, 129, 0.68);
+      box-shadow: 0 0 64px rgba(56, 189, 248, 0.38);
       pointer-events: none;
       opacity: 0;
-      z-index: 3;
+      z-index: 4;
     }
 
-    /* Eyebrow Pills */
     .eyebrow-pill {
       display: inline-flex;
       align-items: center;
       gap: 10px;
       padding: 10px 22px;
       border-radius: 999px;
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 800;
       letter-spacing: 0.08em;
       text-transform: uppercase;
@@ -97,26 +108,31 @@
       color: #065F46;
       border: 1.5px solid #6EE7B7;
     }
+    .eyebrow-violet {
+      background: #F3E8FF;
+      color: #581C87;
+      border: 1.5px solid #C084FC;
+    }
     .eyebrow-dark {
       background: rgba(16, 185, 129, 0.18);
       color: #6EE7B7;
-      border: 1.5px solid rgba(52, 211, 153, 0.36);
+      border: 1.5px solid rgba(52, 211, 153, 0.38);
     }
 
     /* =====================================================================
-       ACT 1 & 2A (SCENE 1): HOOK & DROP 1 BREAKOUT (0.000s - 9.143s)
+       SCENE 1: HOOK & DROP 1 -> MEET CANOPY + 3 PILLARS (0.000s - 6.857s)
        ===================================================================== */
     #s1 { visibility: visible; opacity: 1; background: #F8FAFC; }
     .s1-top {
       position: absolute;
-      top: 72px;
+      top: 70px;
       left: 0;
       right: 0;
       text-align: center;
       z-index: 5;
     }
     .s1-hook-title {
-      margin-top: 22px;
+      margin-top: 20px;
       font-size: 72px;
       font-weight: 900;
       letter-spacing: -0.035em;
@@ -130,7 +146,7 @@
     }
     .s1-boxes-wrap {
       position: absolute;
-      top: 292px;
+      top: 286px;
       left: 50%;
       width: 1160px;
       height: 540px;
@@ -163,9 +179,9 @@
     .dot-g { background: #34D399; }
     .cw-path {
       margin-left: 12px;
-      font-size: 14px;
+      font-size: 13px;
+      color: #64748B;
       font-weight: 600;
-      color: #475569;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -177,31 +193,26 @@
     }
     .cw-col {
       border-right: 1px solid #E2E8F0;
-      padding: 12px;
+      padding: 14px 12px;
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
     .cw-row {
-      padding: 9px 11px;
-      border-radius: 8px;
+      padding: 9px 12px;
+      border-radius: 9px;
       font-size: 14px;
-      font-weight: 500;
+      font-weight: 600;
       color: #334155;
-      background: #F8FAFC;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      white-space: nowrap;
-      overflow: hidden;
     }
     .cw-row.sel {
-      background: #CBD5E1;
-      color: #0F172A;
-      font-weight: 700;
+      background: #DBEAFE;
+      color: #1D4ED8;
     }
 
-    /* Hero reveal inside Scene 1 */
     .s1-reveal {
       position: absolute;
       inset: 0;
@@ -209,69 +220,349 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding-top: 16px;
-      opacity: 0;
-      visibility: hidden;
-      z-index: 8;
+      text-align: center;
+      padding: 0 80px;
+      z-index: 6;
     }
     .s1-icon-box {
-      width: 180px;
-      height: 180px;
-      background: transparent url("assets/icon_1024.png") center/contain no-repeat;
-      filter: drop-shadow(0 24px 44px rgba(16, 185, 129, 0.30)) drop-shadow(0 8px 18px rgba(15, 23, 42, 0.15));
-      opacity: 0;
-      visibility: hidden;
+      width: 154px;
+      height: 154px;
+      border-radius: 36px;
+      overflow: hidden;
+      box-shadow: 0 28px 60px rgba(16, 185, 129, 0.28), 0 8px 20px rgba(15, 23, 42, 0.12);
+      margin-bottom: 24px;
     }
+    .s1-icon-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .s1-meet {
-      margin-top: 24px;
       font-size: 98px;
       font-weight: 900;
       letter-spacing: -0.04em;
-      color: #0F172A;
       line-height: 1.0;
-      opacity: 0;
-      visibility: hidden;
+      color: #0F172A;
     }
     .s1-meet span {
-      background: linear-gradient(135deg, #059669 0%, #0284C7 55%, #4F46E5 100%);
+      background: linear-gradient(135deg, #059669 0%, #0284C7 55%, #7C3AED 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
     .s1-sub {
       margin-top: 18px;
-      font-size: 30px;
-      font-weight: 600;
+      font-size: 29px;
+      font-weight: 650;
       color: #334155;
-      letter-spacing: -0.01em;
-      opacity: 0;
-      visibility: hidden;
+      letter-spacing: -0.015em;
     }
     .s1-pills {
-      margin-top: 38px;
+      margin-top: 34px;
       display: flex;
       gap: 18px;
+      align-items: center;
+      justify-content: center;
     }
     .g-pill {
       padding: 15px 28px;
       border-radius: 999px;
       background: #FFFFFF;
-      border: 1.5px solid #CBD5E1;
+      border: 2px solid #CBD5E1;
       box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08);
-      font-size: 22px;
+      font-size: 20px;
       font-weight: 800;
       color: #0F172A;
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 10px;
-      opacity: 0;
-      visibility: hidden;
+    }
+    .g-pill .p-num {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 900;
+      background: #DCFCE7;
+      color: #047857;
+    }
+    .g-pill.p-pulse .p-num { background: #F3E8FF; color: #6D28D9; }
+    .g-pill.p-omni .p-num { background: #E0F2FE; color: #0369A1; }
+
+    /* =====================================================================
+       SCENE 2 (SECTION 1A): CANOPY STUDIO — SPATIAL CANVAS (6.857s - 13.714s)
+       ===================================================================== */
+    .s2-header {
+      position: absolute;
+      top: 52px;
+      left: 96px;
+      right: 96px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 6;
+    }
+    .s2-title {
+      margin-top: 12px;
+      font-size: 52px;
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+    }
+    .mode-switch-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1.5px solid rgba(148, 163, 184, 0.28);
+      gap: 6px;
+    }
+    .ms-seg {
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 800;
+      color: #94A3B8;
+    }
+    .ms-seg.on-em {
+      background: #10B981;
+      color: #022C22;
+    }
+    .ms-seg.on-vi {
+      background: #7C3AED;
+      color: #FFFFFF;
+    }
+
+    .s2-board-persp {
+      position: absolute;
+      top: 196px;
+      left: 96px;
+      width: 1728px;
+      height: 824px;
+      perspective: 1700px;
+    }
+    .s2-board {
+      position: relative;
+      width: 1728px;
+      height: 824px;
+      border-radius: 28px;
+      background: rgba(15, 23, 42, 0.76);
+      border: 1.5px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 36px 80px rgba(0, 0, 0, 0.50);
+      overflow: hidden;
+      transform-style: preserve-3d;
+    }
+    .s2-wires {
+      position: absolute;
+      inset: 0;
+      width: 1728px;
+      height: 824px;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .f-node {
+      position: absolute;
+      width: 422px;
+      background: #111827;
+      border: 1.5px solid rgba(148, 163, 184, 0.30);
+      border-radius: 20px;
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.44);
+      padding: 18px;
+      color: #F8FAFC;
+      z-index: 3;
+    }
+    .fn-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 11px;
+    }
+    .fn-title { font-size: 19px; font-weight: 800; letter-spacing: -0.015em; }
+    .fn-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      background: rgba(16, 185, 129, 0.18);
+      color: #6EE7B7;
+    }
+    .spectrum-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      display: flex;
+      overflow: hidden;
+      gap: 2px;
+      margin-bottom: 12px;
+    }
+    .sp-seg { height: 100%; border-radius: 999px; }
+    .fn-chips { display: flex; gap: 7px; margin-bottom: 11px; }
+    .fn-chip {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.07);
+      color: #94A3B8;
+    }
+    .fn-chip.on { background: rgba(16, 185, 129, 0.22); color: #6EE7B7; }
+    .fn-rows { display: flex; flex-direction: column; gap: 7px; }
+    .fn-row {
+      padding: 9px 12px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 14.5px;
+      font-weight: 650;
+      color: #E2E8F0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .fn-row.active-em { background: rgba(16, 185, 129, 0.22); color: #FFFFFF; border: 1px solid rgba(52, 211, 153, 0.45); }
+    .fn-row.active-vi { background: rgba(168, 85, 247, 0.24); color: #FFFFFF; border: 1px solid rgba(192, 132, 252, 0.45); }
+    .fn-meta { font-size: 12.5px; color: #94A3B8; }
+
+    .sticky-note {
+      position: absolute;
+      width: 430px;
+      padding: 20px 22px;
+      border-radius: 18px;
+      background: #FEF08A;
+      color: #1E293B;
+      border: 2px solid #FACC15;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.36);
+      z-index: 4;
+    }
+    .sn-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: #854D0E;
+      margin-bottom: 10px;
+    }
+    .sn-body { font-size: 16.5px; font-weight: 750; line-height: 1.48; color: #0F172A; }
+
+    .hud-dock {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 12px 26px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid rgba(148, 163, 184, 0.30);
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      font-size: 14.5px;
+      font-weight: 750;
+      color: #CBD5E1;
+      z-index: 5;
+      white-space: nowrap;
+    }
+    .hud-pill-active {
+      padding: 5px 13px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      color: #6EE7B7;
     }
 
     /* =====================================================================
-       ACT 2B (SCENE 2): SPATIAL CANVAS & 90° METRO WIRES (9.143s - 16.000s)
+       SCENE 3 (SECTION 1B): STUDIO 5 THEMES & FONTS SHOWCASE (13.714s - 18.286s)
        ===================================================================== */
-    #s2 { color: #F8FAFC; }
-    .s2-header {
+    .s3-bg-layer { position: absolute; inset: 0; }
+    .s3-flash {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.48), transparent 68%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .s3-top {
+      position: absolute;
+      top: 38px;
+      left: 96px;
+      right: 96px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 6;
+    }
+    .s3-headline {
+      font-size: 42px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+    }
+    .s3-theme-badge {
+      padding: 11px 24px;
+      border-radius: 999px;
+      font-size: 17px;
+      font-weight: 850;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.16);
+    }
+    .s3-frame-stage {
+      position: absolute;
+      top: 112px;
+      left: 50%;
+      width: 1424px;
+      height: 876px;
+      margin-left: -712px;
+      perspective: 1600px;
+      z-index: 4;
+    }
+    .s3-mac-window {
+      position: relative;
+      width: 1424px;
+      height: 876px;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 34px 80px rgba(0, 0, 0, 0.36);
+      border: 2px solid rgba(255, 255, 255, 0.26);
+      background: #0B101B;
+    }
+    .theme-slide {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+    }
+    .theme-slide img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .s3-bottom-pills {
+      position: absolute;
+      bottom: 24px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      z-index: 6;
+    }
+    .t-dot-pill {
+      padding: 9px 20px;
+      border-radius: 999px;
+      font-size: 14.5px;
+      font-weight: 800;
+      background: rgba(15, 23, 42, 0.72);
+      color: #E2E8F0;
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+    }
+    .t-dot-pill.active-t {
+      background: #FFFFFF;
+      color: #0F172A;
+      border-color: #FFFFFF;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18);
+    }
+
+    /* =====================================================================
+       SCENE 4 (SECTION 2): CANOPY PULSE — COMMAND CENTER & MENU BAR (18.286s - 29.714s)
+       ===================================================================== */
+    .s4-header {
       position: absolute;
       top: 48px;
       left: 96px;
@@ -281,609 +572,454 @@
       align-items: flex-end;
       z-index: 6;
     }
-    .s2-title {
-      margin-top: 14px;
-      font-size: 54px;
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      color: #FFFFFF;
-    }
-    .s2-board-persp {
-      position: absolute;
-      top: 204px;
-      left: 96px;
-      width: 1728px;
-      height: 794px;
-      perspective: 1800px;
-    }
-    .s2-board {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      border-radius: 28px;
-      background: rgba(15, 23, 42, 0.84);
-      border: 1.5px solid rgba(148, 163, 184, 0.26);
-      box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-      overflow: hidden;
-      transform-style: preserve-3d;
-    }
-    .s2-wires {
-      position: absolute;
-      inset: 0;
-      width: 1728px;
-      height: 794px;
-      pointer-events: none;
-      z-index: 2;
-    }
-    .f-node {
-      position: absolute;
-      width: 416px;
-      background: #111827;
-      border: 1.5px solid rgba(148, 163, 184, 0.30);
-      border-radius: 18px;
-      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
-      overflow: hidden;
-      z-index: 4;
-    }
-    .fn-head {
-      padding: 15px 18px 12px;
-      background: rgba(30, 41, 59, 0.90);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .fn-title {
-      font-size: 19px;
-      font-weight: 700;
-      color: #F8FAFC;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .fn-badge {
-      font-size: 13px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(16, 185, 129, 0.22);
-      color: #6EE7B7;
-    }
-    .spectrum-bar { height: 4px; width: 100%; display: flex; }
-    .sp-seg { height: 100%; }
-    .fn-chips {
-      display: flex;
-      gap: 6px;
-      padding: 10px 16px;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-      background: rgba(15, 23, 42, 0.55);
-    }
-    .fn-chip {
-      font-size: 13px;
-      font-weight: 600;
-      padding: 4px 11px;
-      border-radius: 999px;
-      color: #CBD5E1;
-      background: rgba(255, 255, 255, 0.06);
-    }
-    .fn-chip.on { background: #10B981; color: #022C22; font-weight: 800; }
-    .fn-rows { padding: 10px; display: flex; flex-direction: column; gap: 6px; }
-    .fn-row {
-      padding: 10px 13px;
-      border-radius: 11px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 15px;
-      font-weight: 600;
-      color: #E2E8F0;
-      background: rgba(255, 255, 255, 0.03);
-    }
-    .fn-row.active-em {
-      background: rgba(16, 185, 129, 0.22);
-      border: 1px solid rgba(52, 211, 153, 0.5);
-      color: #FFFFFF;
-      font-weight: 700;
-    }
-    .fn-row.active-vi {
-      background: rgba(168, 85, 247, 0.24);
-      border: 1px solid rgba(192, 132, 252, 0.5);
-      color: #FFFFFF;
-      font-weight: 700;
-    }
-    .fn-meta { font-size: 13px; color: #94A3B8; }
-
-    .sticky-note {
-      position: absolute;
-      width: 370px;
-      padding: 22px 24px;
-      border-radius: 18px;
-      background: linear-gradient(145deg, #FEF08A 0%, #FDE047 100%);
-      color: #422006;
-      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.44);
-      border: 2px solid #EAB308;
-      z-index: 6;
-    }
-    .sn-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 14px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #713F12;
-      margin-bottom: 10px;
-    }
-    .sn-body { font-size: 18px; font-weight: 800; line-height: 1.45; color: #1C1917; }
-
-    .hud-dock {
-      position: absolute;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 12px 24px;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.94);
-      border: 1.5px solid rgba(148, 163, 184, 0.30);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      z-index: 7;
-      font-size: 15px;
-      font-weight: 700;
-      color: #F1F5F9;
-    }
-    .hud-pill-active {
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: rgba(16, 185, 129, 0.24);
-      color: #6EE7B7;
-      border: 1px solid rgba(52, 211, 153, 0.4);
-    }
-
-    /* =====================================================================
-       ACT 3 (SCENE 3): OFFLINE VAULT & BREATH-STOP (16.000s - 22.857s)
-       ===================================================================== */
-    #s3 { background: #F4F7FB; perspective: 1600px; }
-    #s3-stage-wrap { position: absolute; inset: 0; transform-origin: center center; }
-    .s3-header {
-      position: absolute;
-      top: 56px;
-      left: 100px;
-      right: 100px;
-      text-align: center;
-    }
-    .s3-title {
-      margin-top: 16px;
-      font-size: 58px;
+    .s4-title {
+      margin-top: 12px;
+      font-size: 50px;
       font-weight: 900;
       letter-spacing: -0.03em;
       color: #0F172A;
+      line-height: 1.08;
     }
-    .s3-layout {
+
+    /* Part 4A: Pulse Command Deck + Action Purify Workbench */
+    .s4-deck-stage {
       position: absolute;
-      top: 236px;
-      left: 100px;
-      right: 100px;
-      height: 706px;
+      top: 196px;
+      left: 96px;
+      right: 96px;
+      height: 816px;
       display: grid;
-      grid-template-columns: 500px 1fr;
-      gap: 36px;
-      align-items: stretch;
+      grid-template-columns: 1120px 1fr;
+      gap: 28px;
+      align-items: center;
+      z-index: 4;
     }
-    .drives-panel {
+    .pulse-shot-card {
+      width: 1120px;
+      height: 688px;
+      border-radius: 22px;
+      overflow: hidden;
       background: #FFFFFF;
-      border-radius: 26px;
-      border: 1.5px solid #CBD5E1;
-      box-shadow: 0 26px 60px rgba(15, 23, 42, 0.08);
-      padding: 30px;
+      border: 2px solid rgba(124, 58, 237, 0.24);
+      box-shadow: 0 30px 70px rgba(15, 23, 42, 0.15);
+    }
+    .pulse-shot-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .pulse-side-stack {
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      gap: 18px;
     }
-    .dp-label {
-      font-size: 15px;
-      font-weight: 800;
-      letter-spacing: 0.09em;
+    .p-action-card {
+      background: rgba(255, 255, 255, 0.94);
+      border: 1.5px solid #CBD5E1;
+      border-radius: 22px;
+      padding: 22px 24px;
+      box-shadow: 0 18px 44px rgba(15, 23, 42, 0.09);
+    }
+    .pac-kicker {
+      font-size: 12.5px;
+      font-weight: 850;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
+      color: #6D28D9;
+      margin-bottom: 8px;
+    }
+    .pac-title {
+      font-size: 22px;
+      font-weight: 850;
+      color: #0F172A;
+      margin-bottom: 6px;
+    }
+    .pac-sub {
+      font-size: 14.5px;
+      font-weight: 600;
       color: #475569;
+      line-height: 1.4;
+    }
+    .pac-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .pac-chip {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 800;
+      background: #F1F5F9;
+      color: #1E293B;
+    }
+    .pac-chip.ok { background: #DCFCE7; color: #047857; }
+    .purify-meter-bg {
+      margin-top: 14px;
+      height: 11px;
+      border-radius: 999px;
+      background: #E2E8F0;
+      overflow: hidden;
+    }
+    .purify-meter-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #7C3AED, #10B981);
+    }
+    .purify-btn-row {
+      margin-top: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .purify-cta-btn {
+      padding: 12px 22px;
+      border-radius: 13px;
+      background: #7C3AED;
+      color: #FFFFFF;
+      font-size: 15.5px;
+      font-weight: 850;
+      box-shadow: 0 10px 24px rgba(124, 58, 237, 0.30);
+    }
+
+    /* Part 4B: Live Dual-Pane Menu Bar HUD + Native Swift 0.0% CPU */
+    .s4-menubar-stage {
+      position: absolute;
+      top: 196px;
+      left: 96px;
+      right: 96px;
+      height: 816px;
+      display: grid;
+      grid-template-columns: 880px 1fr;
+      gap: 44px;
+      align-items: center;
+      z-index: 5;
+    }
+    .mb-popover-shell {
+      background: rgba(255, 255, 255, 0.95);
+      border: 2px solid #CBD5E1;
+      border-radius: 28px;
+      padding: 24px;
+      box-shadow: 0 32px 72px rgba(15, 23, 42, 0.16);
+    }
+    .mb-top-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 18px;
+      border-radius: 18px;
+      background: #F1F5F9;
       margin-bottom: 18px;
     }
-    .drive-card {
-      padding: 20px;
+    .mb-status-dot {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #10B981;
+      margin-right: 8px;
+    }
+    .mb-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .mb-tile {
+      padding: 18px;
       border-radius: 18px;
       background: #F8FAFC;
       border: 1.5px solid #E2E8F0;
-      margin-bottom: 16px;
     }
-    .drive-card.offline-highlight {
-      background: #FFFBEB;
-      border: 2px solid #D97706;
-      box-shadow: 0 14px 34px rgba(245, 158, 11, 0.16);
+    .mb-tile-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
     }
-    .dc-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .dc-name { font-size: 21px; font-weight: 800; color: #0F172A; }
-    .dc-status-off {
-      padding: 5px 12px;
+    .mb-tile-title { font-size: 17px; font-weight: 850; color: #0F172A; }
+    .mb-mini-btn {
+      padding: 4px 11px;
       border-radius: 999px;
-      background: #FEF3C7;
-      border: 1px solid #D97706;
-      color: #92400E;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 800;
-      letter-spacing: 0.05em;
+      background: #EDE9FE;
+      color: #6D28D9;
     }
-    .dc-status-on {
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: #DCFCE7;
-      color: #166534;
-      font-size: 13px;
-      font-weight: 800;
-    }
-    .gauge-track { height: 8px; border-radius: 999px; background: #E2E8F0; overflow: hidden; margin: 10px 0 8px; }
-    .gauge-fill { height: 100%; border-radius: 999px; }
+    .mb-tile-val { font-size: 24px; font-weight: 900; color: #0F172A; }
+    .mb-tile-sub { font-size: 13px; font-weight: 650; color: #64748B; margin-top: 4px; }
 
-    .omni-card {
-      background: #0F172A;
-      color: #F8FAFC;
-      border-radius: 28px;
-      border: 1.5px solid #334155;
-      box-shadow: 0 34px 80px rgba(15, 23, 42, 0.25);
-      padding: 30px 34px;
+    .swift-cards-stack {
       display: flex;
       flex-direction: column;
+      gap: 16px;
     }
-    .omni-input-bar {
+    .swift-card {
+      background: #FFFFFF;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 20px;
+      padding: 22px 26px;
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      padding: 18px 24px;
-      border-radius: 18px;
-      background: #1E293B;
-      border: 2px solid #38BDF8;
-      box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.14);
-    }
-    .omni-typed-wrap {
-      display: flex;
       align-items: center;
-      gap: 14px;
-      font-size: 32px;
-      font-weight: 700;
-      color: #FFFFFF;
+      box-shadow: 0 14px 34px rgba(15, 23, 42, 0.07);
     }
-    .caret { display: inline-block; width: 3px; height: 34px; background: #38BDF8; vertical-align: middle; }
-    .omni-right-badges { display: flex; align-items: center; gap: 12px; }
-    .kbd-key {
-      padding: 7px 14px;
-      border-radius: 10px;
-      background: #334155;
-      border: 1px solid #475569;
-      font-size: 17px;
-      font-weight: 800;
-      color: #F1F5F9;
-    }
-    .fts-speed {
-      padding: 7px 15px;
-      border-radius: 999px;
-      background: rgba(16, 185, 129, 0.22);
-      border: 1px solid rgba(52, 211, 153, 0.45);
-      color: #6EE7B7;
-      font-size: 16px;
-      font-weight: 800;
-    }
-    .omni-results { margin-top: 22px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
-    .res-item {
-      padding: 16px 20px;
-      border-radius: 16px;
-      background: rgba(30, 41, 59, 0.82);
-      border: 1px solid rgba(148, 163, 184, 0.20);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .res-item.top-hit {
-      background: rgba(16, 185, 129, 0.18);
-      border: 1.5px solid rgba(52, 211, 153, 0.55);
-    }
-    .res-name { font-size: 21px; font-weight: 700; color: #FFFFFF; }
-    .res-path { margin-top: 4px; font-size: 14px; color: #CBD5E1; }
-    .res-tag-off {
-      padding: 7px 15px;
-      border-radius: 999px;
-      background: rgba(245, 158, 11, 0.22);
-      border: 1px solid rgba(251, 191, 36, 0.55);
-      color: #FDE68A;
-      font-size: 14px;
-      font-weight: 800;
-      white-space: nowrap;
-    }
-    .res-tag-on {
-      padding: 7px 15px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.20);
-      color: #BAE6FD;
-      font-size: 14px;
-      font-weight: 800;
-      white-space: nowrap;
-    }
-    .omni-footer {
-      margin-top: 16px;
-      padding: 14px 20px;
-      border-radius: 14px;
-      background: rgba(56, 189, 248, 0.15);
-      color: #E0F2FE;
-      font-size: 18px;
-      font-weight: 700;
-      text-align: center;
+    .sc-title { font-size: 21px; font-weight: 850; color: #0F172A; }
+    .sc-sub { font-size: 15px; font-weight: 600; color: #475569; margin-top: 4px; }
+    .sc-metric {
+      font-size: 38px;
+      font-weight: 900;
+      color: #059669;
+      letter-spacing: -0.03em;
     }
 
     /* =====================================================================
-       ACT 4 (SCENE 5): SUPERSAW CHORUS DROP — 5 DESIGN LANGUAGES (22.857s - 32.000s)
-       Exact 1920:1180 uncropped aspect ratio (1386 x 852)
+       SCENE 5 (SECTION 3): OMNI SEARCH — ⌘K / ⌥SPACE + OFFLINE VAULT (29.714s - 38.857s)
        ===================================================================== */
-    #s5 { background: #0B101B; }
-    .s5-bg-layer { position: absolute; inset: 0; }
-    .s5-flash {
+    .s5-header {
       position: absolute;
-      inset: 0;
-      background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.28), transparent 68%);
-      opacity: 0;
-      pointer-events: none;
-      z-index: 4;
-    }
-    .s5-top {
-      position: absolute;
-      top: 44px;
+      top: 48px;
       left: 96px;
       right: 96px;
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      z-index: 10;
+      align-items: flex-end;
+      z-index: 6;
     }
-    .s5-headline { font-size: 46px; font-weight: 900; letter-spacing: -0.03em; }
-    .s5-theme-badge {
-      padding: 12px 28px;
-      border-radius: 999px;
-      font-size: 21px;
-      font-weight: 800;
-      letter-spacing: 0.02em;
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18);
+    .s5-title {
+      margin-top: 12px;
+      font-size: 50px;
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
     }
-    .s5-frame-stage {
+    .s5-layout {
       position: absolute;
-      top: 132px;
-      left: 267px;
-      width: 1386px;
-      height: 852px;
-      perspective: 1800px;
-      z-index: 8;
+      top: 198px;
+      left: 96px;
+      right: 96px;
+      height: 810px;
+      display: grid;
+      grid-template-columns: 450px 1fr;
+      gap: 28px;
+      align-items: stretch;
+      z-index: 5;
     }
-    .s5-mac-window {
-      position: relative;
-      width: 100%;
-      height: 100%;
+    .vault-sidebar {
+      background: rgba(15, 23, 42, 0.84);
+      border: 1.5px solid rgba(148, 163, 184, 0.26);
       border-radius: 24px;
-      overflow: hidden;
-      box-shadow: 0 42px 95px rgba(0, 0, 0, 0.48);
-      border: 2px solid rgba(255, 255, 255, 0.24);
-      background: #0F172A;
-      transform-origin: center center;
-    }
-    .theme-slide { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-    .theme-slide img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      object-position: center center;
-      display: block;
-    }
-    .s5-bottom-pills {
-      position: absolute;
-      bottom: 24px;
-      left: 0;
-      right: 0;
+      padding: 24px;
       display: flex;
-      justify-content: center;
-      gap: 14px;
-      z-index: 12;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.42);
     }
-    .t-dot-pill {
-      padding: 10px 22px;
+    .vs-label {
+      font-size: 13px;
+      font-weight: 850;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #94A3B8;
+    }
+    .v-drive-card {
+      padding: 18px 20px;
+      border-radius: 18px;
+      background: rgba(30, 41, 59, 0.75);
+      border: 1.5px solid rgba(148, 163, 184, 0.22);
+      color: #F8FAFC;
+    }
+    .v-drive-card.offline-card {
+      background: rgba(120, 53, 15, 0.28);
+      border: 2px solid #F59E0B;
+    }
+    .vdc-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .vdc-name { font-size: 18px; font-weight: 850; }
+    .vdc-pill-off {
+      padding: 4px 10px;
       border-radius: 999px;
-      font-size: 17px;
-      font-weight: 700;
-      background: rgba(15, 23, 42, 0.85);
-      color: #E2E8F0;
-      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      font-size: 11.5px;
+      font-weight: 900;
+      background: #FEF3C7;
+      color: #92400E;
     }
-    .t-dot-pill.active-t {
-      background: #10B981;
-      color: #022C22;
-      border-color: #34D399;
+    .vdc-pill-on {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 900;
+      background: rgba(16, 185, 129, 0.22);
+      color: #6EE7B7;
+    }
+    .vdc-bar {
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.10);
+      margin: 10px 0 8px;
+      overflow: hidden;
+    }
+    .vdc-fill { height: 100%; border-radius: 999px; }
+
+    .omni-deck {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid rgba(56, 189, 248, 0.36);
+      border-radius: 26px;
+      box-shadow: 0 34px 80px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .omni-search-bar {
+      height: 86px;
+      padding: 0 28px;
+      border-bottom: 1.5px solid rgba(148, 163, 184, 0.20);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(2, 6, 23, 0.45);
+    }
+    .omni-query-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 28px;
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+    .omni-caret {
+      display: inline-block;
+      width: 3px;
+      height: 32px;
+      background: #38BDF8;
+      border-radius: 2px;
+    }
+    .omni-badges { display: flex; align-items: center; gap: 10px; }
+    .fts-pill {
+      padding: 7px 15px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1.5px solid rgba(52, 211, 153, 0.45);
+      color: #6EE7B7;
+      font-size: 14px;
+      font-weight: 850;
+    }
+    .kbd-pill {
+      padding: 7px 14px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      color: #E2E8F0;
+      font-size: 14px;
       font-weight: 800;
     }
 
-    /* =====================================================================
-       ACT 5A (SCENE 4): POST-CHORUS MELT — 3 PRO BENTO CARDS (32.000s - 36.571s)
-       ===================================================================== */
-    #s4 { background: #FFFDF9; }
-    .s4-header {
-      position: absolute;
-      top: 62px;
-      left: 100px;
-      right: 100px;
-      text-align: center;
-    }
-    .s4-title {
-      margin-top: 16px;
-      font-size: 58px;
-      font-weight: 900;
-      letter-spacing: -0.03em;
-      color: #0F172A;
-    }
-    .bento-grid {
-      position: absolute;
-      top: 258px;
-      left: 100px;
-      right: 100px;
-      height: 694px;
+    .omni-split {
+      flex: 1;
       display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 32px;
+      grid-template-columns: 1.25fr 0.85fr;
     }
-    .bento-card {
-      border-radius: 32px;
-      padding: 42px 38px;
+    .omni-hits-col {
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      border-right: 1.5px solid rgba(148, 163, 184, 0.18);
+    }
+    .omni-hit {
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: rgba(30, 41, 59, 0.65);
+      border: 1.5px solid rgba(148, 163, 184, 0.18);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      color: #F8FAFC;
+    }
+    .omni-hit.active-hit {
+      background: rgba(14, 165, 233, 0.18);
+      border-color: #38BDF8;
+    }
+    .oh-title { font-size: 17.5px; font-weight: 800; color: #FFFFFF; }
+    .oh-sub { font-size: 13px; color: #94A3B8; margin-top: 4px; }
+    .oh-tag-off {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 850;
+      background: #FEF3C7;
+      color: #92400E;
+      white-space: nowrap;
+    }
+    .oh-tag-app {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 850;
+      background: rgba(16, 185, 129, 0.22);
+      color: #6EE7B7;
+      white-space: nowrap;
+    }
+    .oh-tag-calc {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 850;
+      background: rgba(168, 85, 247, 0.26);
+      color: #E9D5FF;
+      white-space: nowrap;
+    }
+
+    .omni-inspector-col {
+      padding: 26px 26px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      border: 2px solid rgba(15, 23, 42, 0.09);
-      box-shadow: 0 26px 60px rgba(15, 23, 42, 0.07);
+      background: rgba(2, 6, 23, 0.32);
+      position: relative;
     }
-    .bc-1 { background: linear-gradient(160deg, #ECFEFF 0%, #D1FAE5 100%); }
-    .bc-2 { background: linear-gradient(160deg, #F5F3FF 0%, #EDE9FE 100%); }
-    .bc-3 { background: linear-gradient(160deg, #FFF7ED 0%, #FFEDD5 100%); }
-    .bc-icon-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 82px;
-      height: 82px;
-      border-radius: 24px;
-      background: #FFFFFF;
-      box-shadow: 0 12px 26px rgba(15, 23, 42, 0.08);
-      font-size: 40px;
-    }
-    .bc-stat { margin-top: 28px; font-size: 58px; font-weight: 900; letter-spacing: -0.04em; color: #0F172A; }
-    .bc-heading { margin-top: 12px; font-size: 34px; font-weight: 800; letter-spacing: -0.02em; color: #0F172A; line-height: 1.15; }
-    .bc-desc { margin-top: 16px; font-size: 26px; font-weight: 600; line-height: 1.38; color: #1E293B; }
-    .bc-tags { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
-    .bc-tag {
-      padding: 9px 18px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.90);
-      font-size: 16px;
-      font-weight: 800;
-      color: #0F172A;
-    }
-
-    /* =====================================================================
-       ACT 5B (SCENE 6): BREAKDOWN HUSH -> RISER: SWIFT & OTA (36.571s - 41.143s)
-       ===================================================================== */
-    #s6 { color: #F8FAFC; }
-    #s6-stage-wrap { position: absolute; inset: 0; transform-origin: center center; }
-    .s6-header {
-      position: absolute;
-      top: 60px;
-      left: 100px;
-      right: 100px;
-      text-align: center;
-    }
-    .s6-title {
-      margin-top: 16px;
-      font-size: 56px;
-      font-weight: 900;
-      letter-spacing: -0.03em;
-      color: #FFFFFF;
-    }
-    .s6-grid {
-      position: absolute;
-      top: 254px;
-      left: 100px;
-      right: 100px;
-      height: 682px;
-      display: grid;
-      grid-template-columns: 1.05fr 0.95fr;
-      gap: 40px;
-      align-items: center;
-    }
-    .perf-stack { display: flex; flex-direction: column; gap: 22px; }
-    .perf-card {
-      padding: 28px 34px;
-      border-radius: 24px;
+    .oi-card {
+      padding: 22px;
+      border-radius: 20px;
       background: rgba(30, 41, 59, 0.78);
-      border: 1.5px solid rgba(148, 163, 184, 0.25);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.35);
+      border: 1.5px solid rgba(148, 163, 184, 0.24);
+      color: #F8FAFC;
     }
-    .perf-num {
-      font-size: 56px;
-      font-weight: 900;
-      letter-spacing: -0.04em;
-      background: linear-gradient(135deg, #34D399 0%, #38BDF8 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .perf-label-title { font-size: 26px; font-weight: 800; color: #FFFFFF; }
-    .perf-label-sub { margin-top: 4px; font-size: 18px; color: #CBD5E1; }
-
-    .ota-card {
-      padding: 40px;
-      border-radius: 30px;
-      background: linear-gradient(160deg, #111827 0%, #1E293B 100%);
-      border: 2px solid rgba(52, 211, 153, 0.48);
-      box-shadow: 0 34px 80px rgba(0, 0, 0, 0.55), 0 0 60px rgba(16, 185, 129, 0.16);
-    }
-    .ota-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 18px;
-      border-radius: 999px;
-      background: rgba(16, 185, 129, 0.22);
-      color: #6EE7B7;
-      font-size: 15px;
-      font-weight: 800;
+    .oi-kicker {
+      font-size: 12px;
+      font-weight: 850;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-    }
-    .ota-heading { margin-top: 20px; font-size: 40px; font-weight: 800; letter-spacing: -0.02em; color: #FFFFFF; }
-    .ota-sub { margin-top: 10px; font-size: 22px; line-height: 1.42; color: #E2E8F0; }
-    .ota-progress-wrap {
-      margin-top: 28px;
-      padding: 18px 20px;
-      border-radius: 16px;
-      background: rgba(15, 23, 42, 0.80);
-      border: 1px solid rgba(148, 163, 184, 0.24);
-    }
-    .ota-prog-top {
-      display: flex;
-      justify-content: space-between;
-      font-size: 17px;
-      font-weight: 700;
-      color: #F1F5F9;
+      color: #38BDF8;
       margin-bottom: 10px;
     }
-    .ota-bar-bg { height: 12px; border-radius: 999px; background: #1E293B; overflow: hidden; }
-    .ota-bar-fill {
-      height: 100%;
-      width: 0%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #10B981 0%, #38BDF8 100%);
-    }
-    .ota-btn-row { margin-top: 26px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .ota-btn {
-      flex: 1;
-      padding: 18px 28px;
-      border-radius: 16px;
-      background: linear-gradient(135deg, #34D399 0%, #10B981 100%);
-      color: #022C22;
-      font-size: 22px;
+    .oi-bignum {
+      font-size: 40px;
       font-weight: 900;
-      text-align: center;
-      box-shadow: 0 14px 30px rgba(16, 185, 129, 0.32);
+      color: #FFFFFF;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+    .oi-desc {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: #CBD5E1;
+      line-height: 1.45;
     }
 
     /* =====================================================================
-       ACT 6 (SCENE 7): FINAL SUPERSAW CLIMAX & 45.714s BUTTON HIT (41.143s - 49.000s)
+       SCENE 6: GRAND FINALE END SLATE & 41.143s BUTTON HIT (38.857s - 44.500s)
        ===================================================================== */
-    #s7 { background: #F8FAFC; }
-    .s7-center {
+    .s6-center {
       position: absolute;
       inset: 0;
       display: flex;
@@ -891,103 +1027,95 @@
       align-items: center;
       justify-content: center;
       text-align: center;
-      z-index: 5;
+      z-index: 6;
     }
-    .s7-logo {
-      width: 186px;
-      height: 186px;
-      filter: drop-shadow(0 26px 48px rgba(16, 185, 129, 0.32)) drop-shadow(0 10px 20px rgba(15, 23, 42, 0.16));
+    .s6-logo {
+      width: 164px;
+      height: 164px;
+      border-radius: 38px;
+      overflow: hidden;
+      box-shadow: 0 30px 68px rgba(16, 185, 129, 0.28), 0 10px 24px rgba(15, 23, 42, 0.12);
+      margin-bottom: 22px;
     }
-    .s7-logo img { width: 100%; height: 100%; display: block; }
-    .s7-wordmark {
-      margin-top: 24px;
-      font-size: 98px;
+    .s6-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .s6-wordmark {
+      font-size: 96px;
       font-weight: 900;
-      letter-spacing: -0.045em;
+      letter-spacing: -0.04em;
+      line-height: 1.0;
       color: #0F172A;
-      line-height: 1;
     }
-    .s7-tagline {
+    .s6-tagline {
       margin-top: 16px;
-      font-size: 32px;
-      font-weight: 600;
+      font-size: 28px;
+      font-weight: 700;
       color: #334155;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
     }
-    .s7-cta {
-      margin-top: 36px;
-      padding: 20px 42px;
+    .s6-cta {
+      margin-top: 30px;
+      padding: 18px 36px;
       border-radius: 999px;
       background: #0F172A;
       color: #FFFFFF;
-      font-size: 26px;
+      font-size: 22px;
       font-weight: 800;
       display: inline-flex;
       align-items: center;
-      gap: 16px;
-      box-shadow: 0 22px 50px rgba(15, 23, 42, 0.22);
+      gap: 14px;
+      box-shadow: 0 22px 50px rgba(15, 23, 42, 0.24);
     }
-    .s7-cta-url { color: #34D399; }
-    .s7-specs {
+    .s6-cta-url { color: #34D399; }
+    .s6-specs {
       margin-top: 18px;
-      font-size: 20px;
+      font-size: 16.5px;
       font-weight: 700;
-      color: #334155;
-      letter-spacing: 0.01em;
+      color: #475569;
     }
-    .s7-neomyth {
-      margin-top: 40px;
-      padding: 14px 32px;
+    .s6-neomyth {
+      margin-top: 28px;
+      padding: 10px 22px;
       border-radius: 999px;
-      background: #111827;
-      border: 1.5px solid #334155;
-      box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16);
+      background: #0F172A;
+      color: #94A3B8;
       display: inline-flex;
       align-items: center;
-      gap: 16px;
+      gap: 12px;
+      font-size: 12.5px;
+      font-weight: 850;
+      letter-spacing: 0.12em;
     }
-    .s7-neomyth span {
-      font-size: 14px;
-      font-weight: 800;
-      letter-spacing: 0.15em;
-      color: #CBD5E1;
-    }
-    .s7-neomyth img { height: 32px; width: auto; display: block; }
+    .s6-neomyth img { height: 22px; width: auto; object-fit: contain; display: block; }
 
-    /* =====================================================================
-       GLOBAL VECTOR MACOS CURSOR & CLICK RIPPLE
-       ===================================================================== */
+    /* Global Vector macOS Pointer + Click Ripple */
     #mac-cursor {
       position: absolute;
       top: 0;
       left: 0;
-      width: 42px;
-      height: 42px;
+      width: 36px;
+      height: 36px;
       pointer-events: none;
-      z-index: 100;
-      opacity: 0;
-      visibility: hidden;
+      z-index: 60;
     }
     #cursor-ripple {
       position: absolute;
-      top: -18px;
-      left: -18px;
-      width: 52px;
-      height: 52px;
+      top: -16px;
+      left: -16px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
       border: 3px solid #10B981;
-      background: rgba(16, 185, 129, 0.26);
       opacity: 0;
-      transform: scale(0.3);
     }
   </style>
 </head>
 <body>
-  <div id="root" data-composition-id="main" data-start="0" data-duration="49" data-width="1920" data-height="1080" data-fps="30">
-    <div id="stage" class="clip stage-clip" data-start="0" data-duration="49" data-track-index="1" data-track-kind="graphics">
+  <div id="root" data-composition-id="main" data-start="0" data-duration="44.5" data-width="1920" data-height="1080" data-fps="30">
+    <audio id="score-track" src="audio_master.wav" data-start="0" data-duration="44.5" data-track-index="2" data-track-kind="audio"></audio>
+    <div id="stage" class="clip stage-clip" data-start="0" data-duration="44.5" data-track-index="1" data-track-kind="graphics">
 
       <!-- ===============================================================
-           ACT 1 & 2A (SCENE 1): HOOK & DROP 1 BREAKOUT (0.000s - 9.143s)
+           SCENE 1: HOOK & DROP 1 -> MEET CANOPY + 3 PILLARS (0.000s - 6.857s)
            =============================================================== -->
       <section id="s1" class="scene">
         <div class="grid-light"></div>
@@ -995,15 +1123,15 @@
 
         <div id="s1-hook-group">
           <div class="s1-top">
-            <div class="eyebrow-pill eyebrow-light">✦ Canopy v2.1 for macOS</div>
-            <h1 class="s1-hook-title">Lost in <span>tiny folder boxes?</span></h1>
+            <div class="eyebrow-pill eyebrow-light">✦ Canopy for macOS · 10× Beyond Finder</div>
+            <h1 class="s1-hook-title">Still trapped in <span>tiny folder boxes?</span></h1>
           </div>
 
           <div id="s1-boxes-wrap" class="s1-boxes-wrap" data-layout-ignore>
             <div id="cw1" class="cramped-win" style="left: 90px; top: 30px; transform: rotate(-2.5deg);">
               <div class="cw-bar">
                 <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
-                <span class="cw-path mono">/Volumes/Studio_RAID/Films/2026_Prod/Day_04/Cam_A/...</span>
+                <span class="cw-path mono">/Volumes/Samsung_T9/Films/2026_Prod/Day_04/Cam_A/...</span>
               </div>
               <div class="cw-cols">
                 <div class="cw-col">
@@ -1053,7 +1181,7 @@
             <div id="cw3" class="cramped-win" style="left: 390px; top: 162px; transform: rotate(-1.1deg);">
               <div class="cw-bar">
                 <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
-                <span class="cw-path mono">Where was that anamorphic take? (Drive Unplugged...)</span>
+                <span class="cw-path mono">Where is that anamorphic take? (RAID Drive Unplugged...)</span>
               </div>
               <div class="cw-cols">
                 <div class="cw-col">
@@ -1075,47 +1203,50 @@
         </div>
 
         <div id="s1-reveal" class="s1-reveal">
-          <div id="s1-icon" class="s1-icon-box"></div>
+          <div id="s1-icon" class="s1-icon-box"><img src="assets/icon_1024.png" alt="Canopy" /></div>
           <div id="s1-meet" class="s1-meet">Meet <span>Canopy.</span></div>
-          <div id="s1-sub" class="s1-sub">Every drive &amp; cloud folder — mapped on one infinite canvas.</div>
-          <div class="s1-pills">
-            <div id="s1-p1" class="g-pill">🧭 Infinite 2D Canvas</div>
-            <div id="s1-p2" class="g-pill">⚡ Offline Drive Vault</div>
-            <div id="s1-p3" class="g-pill">🎨 5 Themes × Dark &amp; Light</div>
+          <div id="s1-sub" class="s1-sub">Three pillars. Zero friction.</div>
+          <div class="s1-pills" data-layout-ignore>
+            <div id="s1-p1" class="g-pill"><span class="p-num">01</span> Studio Canvas</div>
+            <div id="s1-p2" class="g-pill p-pulse"><span class="p-num">02</span> Canopy Pulse</div>
+            <div id="s1-p3" class="g-pill p-omni"><span class="p-num">03</span> Omni Search</div>
           </div>
         </div>
       </section>
 
       <!-- ===============================================================
-           ACT 2B (SCENE 2): SPATIAL CANVAS & 90° METRO WIRES (9.143s - 16.000s)
+           SCENE 2 (SECTION 1A): CANOPY STUDIO — SPATIAL CANVAS (6.857s - 13.714s)
            =============================================================== -->
       <section id="s2" class="scene">
         <div class="grid-dark"></div>
         <div class="s2-header">
           <div>
-            <div class="eyebrow-pill eyebrow-dark">✦ 90° Metro Circuit Traces</div>
-            <h2 class="s2-title">Unfurl folders side-by-side. Follow every trace.</h2>
+            <div class="eyebrow-pill eyebrow-dark">01 / Canopy Studio · Infinite 2D Spatial Canvas</div>
+            <h2 class="s2-title">Unfurl folders, ZIPs &amp; cloud drives side-by-side.</h2>
           </div>
-          <div class="eyebrow-pill eyebrow-dark mono" data-layout-ignore>HORIZON FEATURE FILM</div>
+          <div class="mode-switch-pill" data-layout-ignore>
+            <span class="ms-seg on-em">⬡ Studio</span>
+            <span class="ms-seg">⚡ Pulse</span>
+          </div>
         </div>
 
         <div class="s2-board-persp" data-layout-ignore>
           <div id="s2-board" class="s2-board">
-            <svg class="s2-wires" viewBox="0 0 1728 794" fill="none">
-              <path id="wire1" d="M 526 188 L 578 188 L 578 126 L 630 126" stroke="#10B981" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="280" stroke-dashoffset="280" />
+            <svg class="s2-wires" viewBox="0 0 1728 824" fill="none">
+              <path id="wire1" d="M 522 188 L 576 188 L 576 126 L 630 126" stroke="#10B981" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="280" stroke-dashoffset="280" />
               <circle id="w1-dot" cx="630" cy="126" r="6" fill="#34D399" opacity="0" />
 
-              <path id="wire2" d="M 526 282 L 572 282 L 572 506 L 630 506" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="440" stroke-dashoffset="440" />
-              <circle id="w2-dot" cx="630" cy="506" r="6" fill="#38BDF8" opacity="0" />
+              <path id="wire2" d="M 522 282 L 572 282 L 572 512 L 630 512" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="450" stroke-dashoffset="450" />
+              <circle id="w2-dot" cx="630" cy="512" r="6" fill="#38BDF8" opacity="0" />
 
-              <path id="wire3" d="M 1046 284 L 1098 284 L 1098 156 L 1150 156" stroke="#A855F7" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="340" stroke-dashoffset="340" />
-              <circle id="w3-dot" cx="1150" cy="156" r="6" fill="#C084FC" opacity="0" />
+              <path id="wire3" d="M 1052 284 L 1102 284 L 1102 156 L 1154 156" stroke="#A855F7" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="340" stroke-dashoffset="340" />
+              <circle id="w3-dot" cx="1154" cy="156" r="6" fill="#C084FC" opacity="0" />
             </svg>
 
-            <div id="node1" class="f-node" style="left: 110px; top: 70px;">
+            <div id="node1" class="f-node" style="left: 100px; top: 68px;">
               <div class="fn-head">
                 <div class="fn-title">🎬 Horizon_Feature_Film</div>
-                <div class="fn-badge">Samsung T9 4TB</div>
+                <div class="fn-badge mono">⎇ main · 4TB</div>
               </div>
               <div class="spectrum-bar">
                 <div class="sp-seg" style="width: 52%; background: #10B981;"></div>
@@ -1127,18 +1258,18 @@
                 <span class="fn-chip on">All 5</span>
                 <span class="fn-chip">Folders</span>
                 <span class="fn-chip">Media</span>
-                <span class="fn-chip">Docs</span>
+                <span class="fn-chip">Archives</span>
               </div>
               <div class="fn-rows">
                 <div id="n1-r1" class="fn-row active-em"><span>📁 01_RAW_Footage</span><span class="fn-meta mono">1.8 TB ›</span></div>
                 <div class="fn-row"><span>📁 02_Editorial_Cuts</span><span class="fn-meta mono">84 GB ›</span></div>
-                <div id="n1-r3" class="fn-row"><span>📁 03_Sound_Design</span><span class="fn-meta mono">46 GB ›</span></div>
-                <div class="fn-row"><span>📁 04_Color_VFX_Pulls</span><span class="fn-meta mono">312 GB ›</span></div>
+                <div id="n1-r3" class="fn-row"><span>📦 Rushes_Bundle.zip</span><span class="fn-meta mono">OPEN ›</span></div>
+                <div class="fn-row"><span>☁️ Studio_Cloud_Proxy</span><span class="fn-meta mono">0 B Stub</span></div>
                 <div class="fn-row"><span>📄 Production_Bible_v4.pdf</span><span class="fn-meta mono">14 MB</span></div>
               </div>
             </div>
 
-            <div id="node2" class="f-node" style="left: 630px; top: 56px;">
+            <div id="node2" class="f-node" style="left: 630px; top: 54px;">
               <div class="fn-head">
                 <div class="fn-title">🎥 01_RAW_Footage</div>
                 <div class="fn-badge">6K ProRes</div>
@@ -1150,7 +1281,7 @@
               <div class="fn-chips">
                 <span class="fn-chip">All</span>
                 <span class="fn-chip on">Media 4</span>
-                <span class="fn-chip">Audio</span>
+                <span class="fn-chip">LUTs</span>
               </div>
               <div class="fn-rows">
                 <div class="fn-row"><span>🎞️ A001_Harbor_Dawn_6K.mov</span><span class="fn-meta mono">18.4 GB</span></div>
@@ -1160,26 +1291,26 @@
               </div>
             </div>
 
-            <div id="node3" class="f-node" style="left: 630px; top: 446px;">
+            <div id="node3" class="f-node" style="left: 630px; top: 448px;">
               <div class="fn-head">
-                <div class="fn-title">🎧 03_Sound_Design</div>
-                <div class="fn-badge" style="background: rgba(56,189,248,0.20); color:#7DD3FC;">48 kHz WAV</div>
+                <div class="fn-title">📦 Rushes_Bundle.zip</div>
+                <div class="fn-badge" style="background: rgba(56,189,248,0.22); color:#7DD3FC;">Inline Archive</div>
               </div>
               <div class="spectrum-bar">
-                <div class="sp-seg" style="width: 90%; background: #38BDF8;"></div>
-                <div class="sp-seg" style="width: 10%; background: #A855F7;"></div>
+                <div class="sp-seg" style="width: 88%; background: #38BDF8;"></div>
+                <div class="sp-seg" style="width: 12%; background: #A855F7;"></div>
               </div>
               <div class="fn-rows">
                 <div class="fn-row"><span>🔊 Foley_Harbor_Waves_24b.wav</span><span class="fn-meta mono">184 MB</span></div>
                 <div class="fn-row"><span>🎼 Score_Main_Stem_105bpm.wav</span><span class="fn-meta mono">310 MB</span></div>
-                <div class="fn-row"><span>🎙️ ADR_Hero_Bridge_Take3.wav</span><span class="fn-meta mono">62 MB</span></div>
+                <div class="fn-row"><span>🎬 Master_Timeline_24fps.xml</span><span class="fn-meta mono">420 KB</span></div>
               </div>
             </div>
 
-            <div id="node4" class="f-node" style="left: 1150px; top: 76px; width: 440px;">
+            <div id="node4" class="f-node" style="left: 1154px; top: 72px; width: 454px;">
               <div class="fn-head">
                 <div class="fn-title">✨ Scene_04_Selects</div>
-                <div class="fn-badge" style="background: rgba(168,85,247,0.22); color:#D8B4FE;">Circle Takes</div>
+                <div class="fn-badge" style="background: rgba(168,85,247,0.24); color:#D8B4FE;">Circle Takes</div>
               </div>
               <div class="spectrum-bar">
                 <div class="sp-seg" style="width: 100%; background: #A855F7;"></div>
@@ -1187,163 +1318,56 @@
               <div class="fn-rows">
                 <div class="fn-row active-vi"><span>⭐ Sc04_Tk03_CloseUp_Hero.mov</span><span class="fn-meta mono">6.2 GB</span></div>
                 <div class="fn-row"><span>⭐ Sc04_Tk05_Wide_Crane.mov</span><span class="fn-meta mono">9.8 GB</span></div>
-                <div class="fn-row"><span>🖼️ Sc04_Lighting_Ref_Stills.png</span><span class="fn-meta mono">24 MB</span></div>
+                <div class="fn-row"><span>🖼️ Sc04_Lighting_Ref_Plate.png</span><span class="fn-meta mono">24 MB</span></div>
               </div>
             </div>
 
-            <div id="sticky1" class="sticky-note" style="left: 1185px; top: 444px;">
+            <div id="sticky1" class="sticky-note" style="left: 1178px; top: 448px;">
               <div class="sn-top"><span>📌 SPATIAL STICKY NOTE</span><span class="mono">⌥⌘N</span></div>
               <div class="sn-body">
-                ✓ Harbor Dawn grade locked<br/>
-                ✓ 48 kHz foley stems synced
+                ✓ Browse ZIP/TAR archives without extracting<br/>
+                ✓ ⌘Z multi-step undo &amp; 0-Byte cloud shield
               </div>
             </div>
 
             <div id="s2-dock" class="hud-dock">
-              <span>🔍 100%</span>
+              <span>🔒 Lock Canvas</span>
               <span>·</span>
               <span class="hud-pill-active">⮑ 90° Metro Wires</span>
               <span>·</span>
+              <span>↩ ⌘Z Undo Stack</span>
+              <span>·</span>
               <span>📌 Sticky Notes</span>
               <span>·</span>
-              <span>✨ Auto-Tidy</span>
-              <span>·</span>
-              <span>🧺 Drop Basket (4)</span>
+              <span>🧺 Drop Basket</span>
             </div>
           </div>
         </div>
       </section>
 
       <!-- ===============================================================
-           ACT 3 (SCENE 3): OFFLINE DRIVE VAULT & BREATH-STOP (16.000s - 22.857s)
+           SCENE 3 (SECTION 1B): STUDIO 5 THEMES & FONTS SHOWCASE (13.714s - 18.286s)
            =============================================================== -->
       <section id="s3" class="scene">
-        <div class="grid-light"></div>
-        <div id="s3-stage-wrap">
-          <div class="s3-header">
-            <div class="eyebrow-pill eyebrow-light">⚡ SQLite FTS5 Offline Drive Vault</div>
-            <h2 class="s3-title">Hard drive unplugged? Still 100% searchable.</h2>
+        <div id="s3-bg" class="s3-bg-layer" style="background: #E2E8F0;"></div>
+        <div id="s3-flash" class="s3-flash"></div>
+
+        <div class="s3-top">
+          <div id="s3-head-text" class="s3-headline" style="color: #0F172A;">
+            01 / Studio · 5 Design Languages × 5 Paired Fonts
           </div>
-
-          <div class="s3-layout" data-layout-ignore>
-            <div id="s3-drives" class="drives-panel">
-              <div>
-                <div class="dp-label">Drives &amp; Offline Vaults</div>
-
-                <div id="lacie-card" class="drive-card offline-highlight">
-                  <div class="dc-top">
-                    <div class="dc-name">🗄️ LaCie 8TB RAID</div>
-                    <div class="dc-status-off">● OFFLINE VAULT</div>
-                  </div>
-                  <div style="font-size: 15px; font-weight: 700; color: #92400E;">
-                    Physically unplugged · Full file tree cached locally
-                  </div>
-                  <div class="gauge-track">
-                    <div class="gauge-fill" style="width: 82%; background: #D97706;"></div>
-                  </div>
-                  <div class="mono" style="font-size: 13px; font-weight: 700; color: #78350F;">
-                    142,800 entries indexed · 6.5 TB / 8.0 TB
-                  </div>
-                </div>
-
-                <div class="drive-card">
-                  <div class="dc-top">
-                    <div class="dc-name">⚡ Samsung T9 4TB</div>
-                    <div class="dc-status-on">● MOUNTED</div>
-                  </div>
-                  <div class="gauge-track">
-                    <div class="gauge-fill" style="width: 64%; background: #10B981;"></div>
-                  </div>
-                  <div class="mono" style="font-size: 13px; color: #475569;">2.5 TB / 4.0 TB · USB 3.2 Gen2</div>
-                </div>
-
-                <div class="drive-card" style="margin-bottom: 0;">
-                  <div class="dc-top">
-                    <div class="dc-name">☁️ Studio Cloud Drive</div>
-                    <div class="dc-status-on" style="background:#E0F2FE; color:#0369A1;">🛡️ 0 B SHIELD</div>
-                  </div>
-                  <div class="mono" style="font-size: 13px; color: #475569;">Stub-safe browsing · Zero auto-hydration</div>
-                </div>
-              </div>
-            </div>
-
-            <div id="s3-omni" class="omni-card">
-              <div class="omni-input-bar">
-                <div class="omni-typed-wrap">
-                  <span style="color:#38BDF8;">🔍</span>
-                  <span id="typed-query" class="mono"></span><span class="caret"></span>
-                </div>
-                <div class="omni-right-badges">
-                  <span id="fts-badge" class="fts-speed mono" style="opacity:0;">⚡ 0.8 ms FTS5</span>
-                  <span class="kbd-key mono">⌘K</span>
-                </div>
-              </div>
-
-              <div class="omni-results">
-                <div id="res1" class="res-item top-hit">
-                  <div>
-                    <div class="res-name">🎬 A014_Anamorphic_Flare_Test_6K.mov</div>
-                    <div class="res-path mono">/Volumes/LaCie_8TB_RAID/Camera_Tests/65mm_Prime/ · 4.2 GB</div>
-                  </div>
-                  <span class="res-tag-off">🗄️ LaCie 8TB · OFFLINE</span>
-                </div>
-
-                <div id="res2" class="res-item">
-                  <div>
-                    <div class="res-name">🎬 B009_Night_Rain_Anamorphic_2x.mov</div>
-                    <div class="res-path mono">/Volumes/LaCie_8TB_RAID/Shoot_Day_09/B_Cam/ · 2.8 GB</div>
-                  </div>
-                  <span class="res-tag-off">🗄️ LaCie 8TB · OFFLINE</span>
-                </div>
-
-                <div id="res3" class="res-item">
-                  <div>
-                    <div class="res-name">📄 Anamorphic_Framing_Chart_239.pdf</div>
-                    <div class="res-path mono">/Volumes/Samsung_T9/Horizon_Feature_Film/00_Prep/ · 18.4 MB</div>
-                  </div>
-                  <span class="res-tag-on">⚡ Samsung T9 · LIVE</span>
-                </div>
-
-                <div id="res4" class="res-item">
-                  <div>
-                    <div class="res-name">🎨 Anamorphic_ShowLUT_Rec709.cube</div>
-                    <div class="res-path mono">/Users/studio/Color_Pipeline/Master_LUTs/ · 1.2 MB</div>
-                  </div>
-                  <span class="res-tag-on">💻 Creator Mac · LIVE</span>
-                </div>
-              </div>
-
-              <div id="s3-foot" class="omni-footer">
-                ✦ Instant path lookup across every unplugged SSD &amp; archive RAID.
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===============================================================
-           ACT 4 (SCENE 5): SUPERSAW CHORUS DROP — 5 DESIGN LANGUAGES (22.857s - 32.000s)
-           =============================================================== -->
-      <section id="s5" class="scene">
-        <div id="s5-bg" class="s5-bg-layer" style="background: #0B101B;"></div>
-        <div id="s5-flash" class="s5-flash"></div>
-
-        <div class="s5-top">
-          <div id="s5-head-text" class="s5-headline" style="color: #FFFFFF;">
-            5 Design Languages · Dark &amp; Light
-          </div>
-          <div id="s5-active-badge" class="s5-theme-badge" style="background:#34D399; color:#022C22;">
-            01 / Canopy Aurora · Dark
+          <div id="s3-active-badge" class="s3-theme-badge" style="background:#7C3AED; color:#FFFFFF;">
+            Frosted Glass · SF Rounded · Aurora Sky
           </div>
         </div>
 
-        <div class="s5-frame-stage" data-layout-ignore>
-          <div id="s5-win" class="s5-mac-window">
+        <div class="s3-frame-stage" data-layout-ignore>
+          <div id="s3-win" class="s3-mac-window">
             <div id="ts1" class="theme-slide" style="opacity:1;">
-              <img src="assets/hero-aurora-dark.png" alt="Canopy Aurora Dark" />
+              <img src="assets/theme-frosted-glass.png" alt="Frosted Glass Light Default" />
             </div>
             <div id="ts2" class="theme-slide">
-              <img src="assets/theme-frosted-glass.png" alt="Frosted Glassmorphism" />
+              <img src="assets/hero-aurora-dark.png" alt="Canopy Aurora Dark" />
             </div>
             <div id="ts3" class="theme-slide">
               <img src="assets/theme-neobrutalism.png" alt="Neo-Brutalism Light" />
@@ -1354,152 +1378,292 @@
           </div>
         </div>
 
-        <div class="s5-bottom-pills" data-layout-ignore>
-          <div id="tp1" class="t-dot-pill active-t">Canopy Aurora</div>
-          <div id="tp2" class="t-dot-pill">Frosted Glass + Custom Wallpapers</div>
-          <div id="tp3" class="t-dot-pill">Neo-Brutalism</div>
-          <div id="tp4" class="t-dot-pill">Editorial Bento</div>
-          <div class="t-dot-pill">+ Cinema Console · 10 Variants</div>
+        <div class="s3-bottom-pills" data-layout-ignore>
+          <div id="tp1" class="t-dot-pill active-t">Frosted Glass · SF Rounded ★</div>
+          <div id="tp2" class="t-dot-pill">Canopy Aurora · Avenir Next</div>
+          <div id="tp3" class="t-dot-pill">Neo-Brutalism · SF Mono</div>
+          <div id="tp4" class="t-dot-pill">Editorial Bento · Helvetica Neue</div>
+          <div class="t-dot-pill">+ Cinema Console · New York Serif</div>
         </div>
       </section>
 
       <!-- ===============================================================
-           ACT 5A (SCENE 4): POST-CHORUS MELT — 3 PRO BENTO CARDS (32.000s - 36.571s)
+           SCENE 4 (SECTION 2): CANOPY PULSE — COMMAND CENTER & MENU BAR (18.286s - 29.714s)
            =============================================================== -->
       <section id="s4" class="scene">
-        <div class="grid-light"></div>
+        <div class="grid-prism"></div>
+
         <div class="s4-header">
-          <div class="eyebrow-pill eyebrow-light">✦ Built For Creative Pipelines</div>
-          <h2 class="s4-title">Smart with cloud drives. Effortless with pro apps.</h2>
+          <div>
+            <div class="eyebrow-pill eyebrow-violet">02 / Canopy Pulse · Storage, Silicon &amp; Menu Bar Command Center</div>
+            <h2 id="s4-main-title" class="s4-title">Every drive &amp; system vital — mastered in one visual deck.</h2>
+          </div>
+          <div class="mode-switch-pill" style="background:#FFFFFF; border-color:#CBD5E1;" data-layout-ignore>
+            <span id="p-tab-studio" class="ms-seg" style="color:#64748B;">⬡ Studio</span>
+            <span id="p-tab-pulse" class="ms-seg on-vi">⚡ Pulse</span>
+          </div>
         </div>
 
-        <div class="bento-grid">
-          <div id="bc1" class="bento-card bc-1">
-            <div>
-              <div class="bc-icon-pill">🛡️</div>
-              <div class="bc-stat">0 Bytes</div>
-              <div class="bc-heading">Cloud Stub Shield</div>
-              <div class="bc-desc">Browse Google Drive &amp; iCloud with zero accidental downloads.</div>
+        <!-- Part 4A (18.286s - 22.857s): Full Pulse Overview + 1-Click Purify Action -->
+        <div id="s4-part-a" class="s4-deck-stage" data-layout-ignore>
+          <div id="s4-pulse-win" class="pulse-shot-card">
+            <img src="assets/feature-pulse-overview.png" alt="Canopy Pulse Overview" />
+          </div>
+
+          <div class="pulse-side-stack">
+            <div id="pac1" class="p-action-card">
+              <div class="pac-kicker">Unified Volume Matrix</div>
+              <div class="pac-title">Internal · External · 0 B Cloud</div>
+              <div class="pac-sub">Inspect space maps across SSDs, Google Drive, iCloud &amp; OneDrive without triggering cloud downloads.</div>
+              <div class="pac-chips">
+                <span class="pac-chip ok">✓ Macintosh HD</span>
+                <span class="pac-chip ok">✓ Samsung T9 4TB</span>
+                <span class="pac-chip ok">🛡️ 0 B Cloud Shield</span>
+              </div>
             </div>
-            <div class="bc-tags" data-layout-ignore>
-              <span class="bc-tag">Google Drive</span>
-              <span class="bc-tag">OneDrive</span>
-              <span class="bc-tag">iCloud</span>
+
+            <div id="pac2" class="p-action-card">
+              <div class="pac-kicker">Complete App Uninstaller</div>
+              <div class="pac-title">94 Apps · Zero Leftover Junk</div>
+              <div class="pac-sub">Sweeps orphaned ~/Library caches, containers &amp; forgotten .dmg installers cleanly to macOS Trash.</div>
+            </div>
+
+            <div id="pac3" class="p-action-card" style="border-color:#C084FC;">
+              <div class="pac-kicker">Verified Disk Reclamation</div>
+              <div id="purify-head" class="pac-title">18.6 GB Ready to Purify</div>
+              <div class="purify-meter-bg">
+                <div id="purify-fill" class="purify-meter-fill"></div>
+              </div>
+              <div class="purify-btn-row">
+                <span id="purify-sub" class="mono" style="font-size:13px; font-weight:750; color:#475569;">7 .dmg installers · 24 scratch caches</span>
+                <div id="purify-btn" class="purify-cta-btn">⚡ Purify 18.6 GB</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Part 4B (22.857s - 29.714s): Live Dual-Pane Menu Bar HUD + Native Swift 0.0% Idle CPU -->
+        <div id="s4-part-b" class="s4-menubar-stage" data-layout-ignore>
+          <div id="mb-shell" class="mb-popover-shell">
+            <div class="mb-top-strip">
+              <div style="font-size:20px; font-weight:900; color:#0F172A;">
+                <span class="mb-status-dot"></span>Canopy Pulse · Menu Bar HUD
+              </div>
+              <span class="mono" style="font-size:13px; font-weight:800; color:#6D28D9; background:#EDE9FE; padding:6px 12px; border-radius:999px;">Apple M4 Pro · Optimal</span>
+            </div>
+
+            <div class="mb-grid">
+              <div class="mb-tile">
+                <div class="mb-tile-top">
+                  <span class="mb-tile-title">💾 Macintosh HD</span>
+                  <span class="mb-mini-btn">Sweep</span>
+                </div>
+                <div class="mb-tile-val">342 GB Free</div>
+                <div class="mb-tile-sub mono">1.0 TB APFS · 0 B Purgeable</div>
+              </div>
+
+              <div class="mb-tile">
+                <div class="mb-tile-top">
+                  <span class="mb-tile-title">⚡ Unified RAM</span>
+                  <span class="mb-mini-btn">Purify</span>
+                </div>
+                <div class="mb-tile-val">51% · Optimal</div>
+                <div class="mb-tile-sub mono">17.6 GB Available · Swap 0 B</div>
+              </div>
+
+              <div class="mb-tile">
+                <div class="mb-tile-top">
+                  <span class="mb-tile-title">🌡️ Silicon &amp; Thermal</span>
+                  <span class="mb-mini-btn" style="background:#DCFCE7; color:#047857;">Cool</span>
+                </div>
+                <div class="mb-tile-val">8% CPU</div>
+                <div class="mb-tile-sub mono">10P + 4E Cores · Avg 1.42</div>
+              </div>
+
+              <div class="mb-tile">
+                <div class="mb-tile-top">
+                  <span class="mb-tile-title">🛜 Wi-Fi 6E · Drives</span>
+                  <span class="mb-mini-btn">Eject ⏏</span>
+                </div>
+                <div class="mb-tile-val">↓ 148 MB/s</div>
+                <div class="mb-tile-sub mono">Samsung T9 4TB · Mounted</div>
+              </div>
             </div>
           </div>
 
-          <div id="bc2" class="bento-card bc-2">
-            <div>
-              <div class="bc-icon-pill">🧺</div>
-              <div class="bc-stat">SHA-256</div>
-              <div class="bc-heading">Drop Basket &amp; Diff</div>
-              <div class="bc-desc">Shelf files across drives &amp; verify exact backup folders.</div>
+          <div class="swift-cards-stack">
+            <div id="sw1" class="swift-card">
+              <div>
+                <div class="sc-title">Steady-State Idle CPU</div>
+                <div class="sc-sub">100% Native Swift + WKWebView · Full macOS App Nap</div>
+              </div>
+              <div class="sc-metric mono">0.0%</div>
             </div>
-            <div class="bc-tags" data-layout-ignore>
-              <span class="bc-tag">Multi-Drive Shelf</span>
-              <span class="bc-tag">Hash Compare</span>
-            </div>
-          </div>
 
-          <div id="bc3" class="bento-card bc-3">
-            <div>
-              <div class="bc-icon-pill">🎬</div>
-              <div class="bc-stat">⌘ + Drag</div>
-              <div class="bc-heading">Pro App Handoff</div>
-              <div class="bc-desc">Drag selects straight into Premiere, DaVinci &amp; Logic.</div>
+            <div id="sw2" class="swift-card">
+              <div>
+                <div class="sc-title">Feather-Light Memory</div>
+                <div class="sc-sub">Zero Electron bloat · Instant 32 ms APFS bulk directory reads</div>
+              </div>
+              <div class="sc-metric mono">~85 MB</div>
             </div>
-            <div class="bc-tags" data-layout-ignore>
-              <span class="bc-tag">Premiere Pro</span>
-              <span class="bc-tag">DaVinci Resolve</span>
-              <span class="bc-tag">Finder Tags</span>
+
+            <div id="sw3" class="swift-card">
+              <div>
+                <div class="sc-title">16 Built-In Pro Utilities</div>
+                <div class="sc-sub">Drive Speed Benchmark, SHA-256 Sync, Lock Unlocker &amp; 1-Click OTA</div>
+              </div>
+              <div class="sc-metric mono" style="color:#7C3AED;">2.5 GB/s</div>
             </div>
           </div>
         </div>
       </section>
 
       <!-- ===============================================================
-           ACT 5B (SCENE 6): BREAKDOWN HUSH -> RISER: SWIFT & OTA (36.571s - 41.143s)
+           SCENE 5 (SECTION 3): OMNI SEARCH — ⌘K / ⌥SPACE + OFFLINE VAULT (29.714s - 38.857s)
+           =============================================================== -->
+      <section id="s5" class="scene">
+        <div class="grid-dark"></div>
+        <div id="s5-stage-wrap" style="position:absolute; inset:0;">
+          <div class="s5-header">
+            <div>
+              <div class="eyebrow-pill eyebrow-dark">03 / Omni Search · ⌘K In-App &amp; Global ⌥Space Launcher</div>
+              <h2 class="s5-title">Launch apps, run 24fps math &amp; search unplugged drives.</h2>
+            </div>
+            <div class="eyebrow-pill eyebrow-dark mono" data-layout-ignore>⌥SPACE · SYSTEM-WIDE</div>
+          </div>
+
+          <div class="s5-layout" data-layout-ignore>
+            <div id="s5-vault" class="vault-sidebar">
+              <div class="vs-label">Indexed Volumes &amp; Offline Vaults</div>
+
+              <div id="raid-card" class="v-drive-card offline-card">
+                <div class="vdc-top">
+                  <span class="vdc-name">🗄️ LaCie 8TB RAID</span>
+                  <span class="vdc-pill-off">● UNPLUGGED</span>
+                </div>
+                <div style="font-size:14px; font-weight:700; color:#FDE68A;">
+                  Physically disconnected · Full file tree indexed locally
+                </div>
+                <div class="vdc-bar">
+                  <div class="vdc-fill" style="width:78%; background:#F59E0B;"></div>
+                </div>
+                <div class="mono" style="font-size:12.5px; color:#FCD34D;">142,800 entries · Searchable offline</div>
+              </div>
+
+              <div class="v-drive-card">
+                <div class="vdc-top">
+                  <span class="vdc-name">⚡ Samsung T9 4TB</span>
+                  <span class="vdc-pill-on">● ONLINE</span>
+                </div>
+                <div class="vdc-bar">
+                  <div class="vdc-fill" style="width:62%; background:#10B981;"></div>
+                </div>
+                <div class="mono" style="font-size:12.5px; color:#94A3B8;">2.8 TB Free · USB 3.2 Gen 2</div>
+              </div>
+
+              <div class="v-drive-card">
+                <div class="vdc-top">
+                  <span class="vdc-name">🚀 140+ macOS Apps</span>
+                  <span class="vdc-pill-on" style="color:#7DD3FC; background:rgba(56,189,248,0.18);">INSTANT</span>
+                </div>
+                <div class="mono" style="font-size:12.5px; color:#94A3B8;">Apps · System Settings · Clipboard · zsh</div>
+              </div>
+            </div>
+
+            <div id="s5-omni" class="omni-deck">
+              <div class="omni-search-bar">
+                <div class="omni-query-box">
+                  <span style="color:#38BDF8;">🔍</span>
+                  <span id="omni-typed" class="mono"></span><span class="omni-caret"></span>
+                </div>
+                <div class="omni-badges">
+                  <span id="omni-fts" class="fts-pill mono">⚡ 0.8 ms SQLite FTS5</span>
+                  <span class="kbd-pill mono">⌘K</span>
+                  <span class="kbd-pill mono">⌥Space</span>
+                </div>
+              </div>
+
+              <div class="omni-split">
+                <div class="omni-hits-col">
+                  <div id="oh1" class="omni-hit active-hit">
+                    <div>
+                      <div class="oh-title">🎬 A014_Anamorphic_Flare_Test_6K.mov</div>
+                      <div class="oh-sub mono">/Volumes/LaCie_8TB_RAID/Camera_Tests/65mm_Prime · 4.2 GB</div>
+                    </div>
+                    <span class="oh-tag-off">🗄️ LaCie 8TB · OFFLINE</span>
+                  </div>
+
+                  <div id="oh2" class="omni-hit">
+                    <div>
+                      <div class="oh-title">🚀 DaVinci Resolve Studio.app</div>
+                      <div class="oh-sub mono">Launch macOS Application · Acronym &amp; Fuzzy Match</div>
+                    </div>
+                    <span class="oh-tag-app">Launch ↵</span>
+                  </div>
+
+                  <div id="oh3" class="omni-hit">
+                    <div>
+                      <div class="oh-title">🎞️ 360 frames @ 24fps → 00:00:15:00</div>
+                      <div class="oh-sub mono">SMPTE Timecode · Storage Units (245 GB → 0.245 TB) · Math</div>
+                    </div>
+                    <span class="oh-tag-calc">Copy ↵</span>
+                  </div>
+
+                  <div id="oh4" class="omni-hit">
+                    <div>
+                      <div class="oh-title">&gt;_ Quick zsh Shell &amp; Clipboard History</div>
+                      <div class="oh-sub mono">Run terminal commands &amp; smart-paste JSON/text straight to disk</div>
+                    </div>
+                    <span class="oh-tag-app">Action ↵</span>
+                  </div>
+                </div>
+
+                <div class="omni-inspector-col">
+                  <div id="oi-vault-card" class="oi-card">
+                    <div id="oi-kicker" class="oi-kicker">OFFLINE VAULT INSPECTOR</div>
+                    <div id="oi-bignum" class="oi-bignum mono">LaCie 8TB</div>
+                    <div id="oi-desc" class="oi-desc">
+                      Know the exact drive, folder path &amp; file size before plugging a single cable into your Mac.
+                    </div>
+                  </div>
+
+                  <div id="oi-calc-card" class="oi-card" style="border-color: rgba(168,85,247,0.48);">
+                    <div class="oi-kicker" style="color:#D8B4FE;">BUILT-IN CREATOR CALCULATOR</div>
+                    <div class="oi-bignum mono" style="color:#6EE7B7;">00:00:15:00</div>
+                    <div class="oi-desc mono" style="font-size:13px;">
+                      360f @ 24.000 fps · 245 GB = 0.245 TB
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           SCENE 6: GRAND FINALE END SLATE & 41.143s BUTTON HIT (38.857s - 44.500s)
            =============================================================== -->
       <section id="s6" class="scene">
-        <div class="grid-dark"></div>
-        <div id="s6-stage-wrap">
-          <div class="s6-header">
-            <div class="eyebrow-pill eyebrow-dark">⚡ Native Swift + WKWebView · Zero Electron</div>
-            <h2 class="s6-title">Feather-light on battery. Updates in one click.</h2>
-          </div>
-
-          <div class="s6-grid" data-layout-ignore>
-            <div class="perf-stack">
-              <div id="pf1" class="perf-card">
-                <div>
-                  <div class="perf-label-title">Steady-State Idle CPU</div>
-                  <div class="perf-label-sub">Full macOS App Nap &amp; timer suspension</div>
-                </div>
-                <div class="perf-num mono">0.0%</div>
-              </div>
-
-              <div id="pf2" class="perf-card">
-                <div>
-                  <div class="perf-label-title">Tiny Memory Footprint</div>
-                  <div class="perf-label-sub">10× lighter than Electron file managers</div>
-                </div>
-                <div class="perf-num mono">~85 MB</div>
-              </div>
-
-              <div id="pf3" class="perf-card">
-                <div>
-                  <div class="perf-label-title">Universal macOS App</div>
-                  <div class="perf-label-sub">Native Apple Silicon &amp; Intel binary</div>
-                </div>
-                <div class="perf-num mono">1.7 MB</div>
-              </div>
-            </div>
-
-            <div id="ota-box" class="ota-card">
-              <div class="ota-badge">🔔 In-App GitHub Updater</div>
-              <div class="ota-heading">Canopy Update Ready</div>
-              <div class="ota-sub">Instant notifications when new releases drop — install &amp; relaunch in one click.</div>
-
-              <div class="ota-progress-wrap">
-                <div class="ota-prog-top">
-                  <span id="ota-status-txt">Ready to install latest release</span>
-                  <span id="ota-pct-txt" class="mono">v2.1.0 → Latest</span>
-                </div>
-                <div class="ota-bar-bg">
-                  <div id="ota-bar-fill" class="ota-bar-fill"></div>
-                </div>
-              </div>
-
-              <div class="ota-btn-row">
-                <div id="ota-btn" class="ota-btn">⚡ Update &amp; Restart</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===============================================================
-           ACT 6 (SCENE 7): FINAL SUPERSAW CLIMAX & 45.714s BUTTON HIT (41.143s - 49.000s)
-           =============================================================== -->
-      <section id="s7" class="scene">
         <div class="grid-light"></div>
-        <div id="s7-boom-ring" class="sonic-ring"></div>
+        <div id="s6-boom-ring" class="sonic-ring"></div>
 
-        <div class="s7-center">
-          <div id="s7-logo" class="s7-logo">
+        <div class="s6-center">
+          <div id="s6-logo" class="s6-logo">
             <img src="assets/icon_1024.png" alt="Canopy" />
           </div>
-          <div id="s7-wordmark" class="s7-wordmark">Canopy</div>
-          <div id="s7-tagline" class="s7-tagline">Your spatial file workspace &amp; offline drive vault for macOS.</div>
+          <div id="s6-wordmark" class="s6-wordmark">Canopy</div>
+          <div id="s6-tagline" class="s6-tagline">Studio Canvas · Canopy Pulse · Omni Search — 10× Beyond Finder.</div>
 
-          <div id="s7-cta" class="s7-cta">
+          <div id="s6-cta" class="s6-cta">
             <span>↓ Free &amp; Open Source</span>
             <span>·</span>
-            <span class="s7-cta-url mono">github.com/neomyth-ai/canopy</span>
+            <span class="s6-cta-url mono">github.com/neomyth-ai/canopy</span>
           </div>
-          <div id="s7-specs" class="s7-specs">macOS 13+ · Universal Apple Silicon &amp; Intel · MIT License</div>
+          <div id="s6-specs" class="s6-specs">macOS 13+ · Native Swift Universal Binary (Apple Silicon &amp; Intel) · MIT License</div>
 
-          <div id="s7-neomyth" class="s7-neomyth">
+          <div id="s6-neomyth" class="s6-neomyth">
             <span>CREATED BY</span>
             <img src="assets/neomyth_dark.png" alt="NeoMyth.ai" />
           </div>
@@ -1524,24 +1688,24 @@
     const BEAT = 60.0 / BPM;        // 0.5714286s
     const BAR = 4.0 * BEAT;         // 2.2857143s
 
-    // Immediate deterministic Frame 0 states (outside paused timeline)
+    // Deterministic Frame-0 state
     gsap.set('#s1', { autoAlpha: 1 });
-    gsap.set(['#s2', '#s3', '#s4', '#s5', '#s6', '#s7'], { autoAlpha: 0 });
+    gsap.set(['#s2', '#s3', '#s4', '#s5', '#s6'], { autoAlpha: 0 });
     gsap.set('#s1-reveal', { autoAlpha: 0 });
-    gsap.set(['#s1-icon', '#s1-meet', '#s1-sub', '#s1-p1', '#s1-p2', '#s1-p3'], { y: 36, autoAlpha: 0 });
+    gsap.set(['#s1-icon', '#s1-meet', '#s1-sub', '#s1-p1', '#s1-p2', '#s1-p3'], { y: 34, autoAlpha: 0 });
     gsap.set('#mac-cursor', { x: 1320, y: 780, autoAlpha: 0, scale: 1 });
-    gsap.set(['#s1-drop-ring', '#s7-boom-ring'], { scale: 0.25, autoAlpha: 0 });
+    gsap.set(['#s1-drop-ring', '#s6-boom-ring'], { scale: 0.25, autoAlpha: 0 });
 
     const allImgs = Array.from(document.querySelectorAll('img'));
     Promise.all(allImgs.map(img => img.decode ? img.decode().catch(() => null) : Promise.resolve())).then(() => {
       const tl = gsap.timeline({ paused: true });
 
       function cursorClick(t) {
-        tl.to('#mac-cursor', { scale: 0.82, duration: 0.07, ease: 'power2.in' }, t);
-        tl.to('#mac-cursor', { scale: 1.0, duration: 0.16, ease: 'back.out(2.2)' }, t + 0.07);
+        tl.to('#mac-cursor', { scale: 0.80, duration: 0.07, ease: 'power2.in' }, t);
+        tl.to('#mac-cursor', { scale: 1.00, duration: 0.16, ease: 'back.out(2.2)' }, t + 0.07);
         tl.fromTo('#cursor-ripple',
           { opacity: 0.96, scale: 0.25 },
-          { opacity: 0, scale: 1.85, duration: 0.40, ease: 'power2.out' },
+          { opacity: 0, scale: 1.85, duration: 0.40, ease: 'power2.out', immediateRender: false },
           t
         );
       }
@@ -1549,15 +1713,17 @@
       function shockwave(sel, t) {
         tl.fromTo(sel,
           { scale: 0.25, autoAlpha: 0.92 },
-          { scale: 6.4, autoAlpha: 0, duration: 0.85, ease: 'expo.out' },
+          { scale: 6.6, autoAlpha: 0, duration: 0.86, ease: 'expo.out', immediateRender: false },
           t
         );
       }
 
       // ===================================================================
-      // ACT 1: DREAMY INTRO + CLOCKWORK BOX TWITCHES (0.000s - 4.571s)
+      // SCENE 1: HOOK INTRO + DROP 1 -> MEET CANOPY (0.000s - 6.857s)
       // ===================================================================
-      // Cramped boxes twitch rhythmically on every 105 BPM clockwork tick!
+      // Continuous subtle float from Frame 0 so zero adjacent frames are ever identical!
+      tl.to('#s1-boxes-wrap', { y: -8, duration: 3.95, ease: 'sine.inOut' }, 0.000);
+
       const twitches = [
         [1 * BEAT, -14, -8, -3.4,  12, -5,  2.5,  16, 10, -2.0],
         [2 * BEAT,  -6,  4, -2.1,  -8,  6,  1.2,   8, -4, -0.6],
@@ -1566,307 +1732,299 @@
         [5 * BEAT, -16, -6, -3.6,  14, -6,  2.8,  18,  8, -1.9]
       ];
       twitches.forEach(([t, x1, y1, r1, x2, y2, r2, x3, y3, r3]) => {
-        tl.to('#cw1', { x: x1, y: y1, rotation: r1, duration: 0.22, ease: 'back.out(2)' }, t);
-        tl.to('#cw2', { x: x2, y: y2, rotation: r2, duration: 0.22, ease: 'back.out(2)' }, t);
-        tl.to('#cw3', { x: x3, y: y3, rotation: r3, duration: 0.22, ease: 'back.out(2)' }, t);
+        tl.to('#cw1', { x: x1, y: y1, rotation: r1, duration: 0.24, ease: 'back.out(2)' }, t);
+        tl.to('#cw2', { x: x2, y: y2, rotation: r2, duration: 0.24, ease: 'back.out(2)' }, t);
+        tl.to('#cw3', { x: x3, y: y3, rotation: r3, duration: 0.24, ease: 'back.out(2)' }, t);
       });
 
-      // Cursor glides center stage on Beat 6 (3.429s) & clicks right on "CLAP-HEY!" (4.000s)!
-      tl.to('#mac-cursor', { autoAlpha: 1, x: 960, y: 540, duration: 0.52, ease: 'power3.out' }, 3.38);
+      // Cursor enters & clicks right on "CLAP-HEY!" (4.000s), coiling stack for Drop 1!
+      tl.to('#mac-cursor', { autoAlpha: 1, x: 960, y: 540, duration: 0.56, ease: 'power3.out' }, 3.360);
       cursorClick(4.000);
+      tl.to('#s1-boxes-wrap', { scale: 0.87, duration: 0.54, ease: 'power2.in' }, 4.000);
+      tl.to('.s1-top', { scale: 0.95, y: 12, duration: 0.54, ease: 'power2.in' }, 4.000);
 
-      // Spring-coil compression during 4.000s -> 4.550s right before DROP 1!
-      tl.to('#s1-boxes-wrap', { scale: 0.87, duration: 0.52, ease: 'power2.in' }, 4.000);
-      tl.to('.s1-top', { scale: 0.95, y: 12, duration: 0.52, ease: 'power2.in' }, 4.000);
-
-      // ===================================================================
-      // ACT 2A: DROP 1 SLAM AT 4.571s — "MEET CANOPY." + SYNCOPATED PILLS!
-      // ===================================================================
+      // 4.571s: DROP 1 SLAM -> "MEET CANOPY." + 3 PILLAR PILLS!
       shockwave('#s1-drop-ring', 4.571);
-      tl.to('#cw1', { x: -820, y: -260, rotation: -28, scale: 0.65, autoAlpha: 0, duration: 0.42, ease: 'expo.out' }, 4.571);
-      tl.to('#cw2', { x:   80, y: -480, rotation:  18, scale: 0.65, autoAlpha: 0, duration: 0.42, ease: 'expo.out' }, 4.571);
-      tl.to('#cw3', { x:  840, y:  280, rotation:  25, scale: 0.65, autoAlpha: 0, duration: 0.42, ease: 'expo.out' }, 4.571);
+      tl.to('#cw1', { x: -840, y: -260, rotation: -28, scale: 0.64, autoAlpha: 0, duration: 0.42, ease: 'expo.out' }, 4.571);
+      tl.to('#cw2', { x:   80, y: -480, rotation:  18, scale: 0.64, autoAlpha: 0, duration: 0.42, ease: 'expo.out' }, 4.571);
+      tl.to('#cw3', { x:  860, y:  280, rotation:  25, scale: 0.64, autoAlpha: 0, duration: 0.42, ease: 'expo.out' }, 4.571);
       tl.to('.s1-top', { y: -70, autoAlpha: 0, duration: 0.28, ease: 'expo.out' }, 4.571);
       tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.18 }, 4.571);
 
       tl.set('#s1-reveal', { autoAlpha: 1 }, 4.571);
       tl.fromTo('#s1-icon',
-        { scale: 0.35, y: 44, autoAlpha: 0, rotation: -12 },
-        { scale: 1.0, y: 0, autoAlpha: 1, rotation: 0, duration: 0.52, ease: 'back.out(1.85)' },
+        { scale: 0.36, y: 42, autoAlpha: 0, rotation: -10 },
+        { scale: 1.00, y: 0, autoAlpha: 1, rotation: 0, duration: 0.50, ease: 'back.out(1.85)' },
         4.571
       );
       tl.fromTo('#s1-meet',
-        { scale: 0.86, y: 32, autoAlpha: 0 },
-        { scale: 1.0, y: 0, autoAlpha: 1, duration: 0.46, ease: 'expo.out' },
-        4.660
+        { scale: 0.86, y: 30, autoAlpha: 0 },
+        { scale: 1.00, y: 0, autoAlpha: 1, duration: 0.44, ease: 'expo.out' },
+        4.650
       );
-      tl.to('#s1-sub', { y: 0, autoAlpha: 1, duration: 0.42, ease: 'power3.out' }, 4.920);
+      tl.to('#s1-sub', { y: 0, autoAlpha: 1, duration: 0.36, ease: 'power3.out' }, 4.680);
 
-      // 3 Feature Pills slam on the exact syncopated bass stabs (+0.857s, +1.429s) & Beat 4 Clap (+1.714s)!
-      tl.fromTo('#s1-p1', { scale: 0.78, y: 28, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.36, ease: 'back.out(2.0)' }, 5.429);
-      tl.fromTo('#s1-p2', { scale: 0.78, y: 28, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.36, ease: 'back.out(2.0)' }, 6.000);
-      tl.fromTo('#s1-p3', { scale: 0.78, y: 28, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.36, ease: 'back.out(2.0)' }, 6.286);
+      // 01 Studio Canvas (5.429s) · 02 Canopy Pulse (6.000s) · 03 Omni Search (6.286s)
+      tl.fromTo('#s1-p1', { scale: 0.78, y: 26, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.34, ease: 'back.out(2.0)' }, 5.429);
+      tl.fromTo('#s1-p2', { scale: 0.78, y: 26, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.34, ease: 'back.out(2.0)' }, 6.000);
+      tl.fromTo('#s1-p3', { scale: 0.78, y: 26, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.34, ease: 'back.out(2.0)' }, 6.286);
+      tl.to('#s1-icon', { y: -9, scale: 1.03, duration: 0.80, ease: 'sine.inOut' }, 6.050);
 
-      // Bar 4 Groove Ride (6.857s - 9.143s): Icon & pills pulse subtly on kicks & claps!
-      tl.to('#s1-icon', { scale: 1.06, y: -8, duration: 0.18, ease: 'power2.out' }, 6.857);
-      tl.to('#s1-icon', { scale: 1.00, y: -3, duration: 0.36, ease: 'sine.inOut' }, 7.040);
-      tl.to('#s1-p1', { y: -7, duration: 0.22, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 7.429);
-      tl.to('#s1-p2', { y: -7, duration: 0.22, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 7.714);
-      tl.to('#s1-p3', { y: -7, duration: 0.22, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 8.000);
-      tl.to('#s1-icon', { y: -10, duration: 0.90, ease: 'sine.inOut' }, 8.100);
-
-      // Beat-locked cut into Scene 2 at Bar 5.1 (9.143s)
-      tl.to('#s1', { autoAlpha: 0, duration: 0.14, ease: 'power2.in' }, 9.000);
-      tl.to('#root', { backgroundColor: '#090D16', duration: 0.14, ease: 'power2.inOut' }, 9.000);
+      tl.to('#s1', { autoAlpha: 0, duration: 0.14, ease: 'power2.in' }, 6.720);
+      tl.to('#root', { backgroundColor: '#090D16', duration: 0.14, ease: 'power2.inOut' }, 6.720);
 
       // ===================================================================
-      // ACT 2B (SCENE 2): SPATIAL CANVAS — KICK-CLICK, CLAP-UNFURL! (9.143s - 16.000s)
+      // SCENE 2 (SECTION 1A): CANOPY STUDIO — SPATIAL CANVAS (6.857s - 13.714s)
       // ===================================================================
-      tl.set(['#node2', '#node3', '#node4', '#sticky1'], { autoAlpha: 0, scale: 0.86, y: 24 }, 9.100);
-      tl.set('#node1', { autoAlpha: 0, scale: 0.88, x: -34 }, 9.100);
-      tl.set('#s2-dock', { autoAlpha: 0, y: 28 }, 9.100);
-      tl.set('#s2-board', { rotationX: 4.5, rotationY: -3.5, scale: 0.97 }, 9.100);
+      tl.set(['#node2', '#node3', '#node4', '#sticky1'], { autoAlpha: 0, scale: 0.86, y: 24 }, 6.820);
+      tl.set('#node1', { autoAlpha: 0, scale: 0.88, x: -34 }, 6.820);
+      tl.set('#s2-dock', { autoAlpha: 0, y: 26 }, 6.820);
+      tl.set('#s2-board', { rotationX: 4.2, rotationY: -3.4, scale: 0.975 }, 6.820);
 
-      tl.to('#s2', { autoAlpha: 1, duration: 0.16, ease: 'power2.out' }, 9.143);
-      tl.to('#node1', { autoAlpha: 1, scale: 1, x: 0, duration: 0.42, ease: 'back.out(1.6)' }, 9.143);
-      tl.to('#s2-dock', { autoAlpha: 1, y: 0, duration: 0.38, ease: 'expo.out' }, 9.280);
+      tl.to('#s2', { autoAlpha: 1, duration: 0.15, ease: 'power2.out' }, 6.857);
+      tl.to('#node1', { autoAlpha: 1, scale: 1, x: 0, duration: 0.40, ease: 'back.out(1.6)' }, 6.857);
+      tl.to('#s2-dock', { autoAlpha: 1, y: 0, duration: 0.36, ease: 'expo.out' }, 6.980);
+      // Continuous 3D spatial camera glide across 6.857s -> 13.143s
+      tl.to('#s2-board', { rotationX: 1.4, rotationY: 3.6, scale: 1.01, duration: 6.28, ease: 'sine.inOut' }, 6.857);
 
-      // Click 1 on Beat 3 (10.286s) -> Green Metro Wire -> Node 2 slams open on Beat 4 CLAP (10.857s)!
-      tl.set('#mac-cursor', { x: 300, y: 580 }, 9.650);
-      tl.to('#mac-cursor', { autoAlpha: 1, x: 404, y: 468, duration: 0.55, ease: 'power3.out' }, 9.700);
-      cursorClick(10.286);
-      tl.to('#wire1', { strokeDashoffset: 0, duration: 0.50, ease: 'power2.inOut' }, 10.310);
-      tl.to('#w1-dot', { opacity: 1, duration: 0.12 }, 10.780);
-      tl.to('#node2', { autoAlpha: 1, scale: 1, y: 0, duration: 0.40, ease: 'back.out(1.7)' }, 10.857);
+      // Click 1 (7.429s) -> Emerald Metro Wire -> 01_RAW_Footage pops on 8.000s!
+      tl.set('#mac-cursor', { x: 280, y: 560 }, 7.020);
+      tl.to('#mac-cursor', { autoAlpha: 1, x: 396, y: 468, duration: 0.38, ease: 'power3.out' }, 7.040);
+      cursorClick(7.429);
+      tl.to('#wire1', { strokeDashoffset: 0, duration: 0.48, ease: 'power2.inOut' }, 7.450);
+      tl.to('#w1-dot', { opacity: 1, duration: 0.12 }, 7.920);
+      tl.to('#node2', { autoAlpha: 1, scale: 1, y: 0, duration: 0.38, ease: 'back.out(1.7)' }, 8.000);
 
-      // Click 2 on Bar 6.1 KICK (11.429s) -> Cyan Metro Wire -> Node 3 slams open on Beat 2 CLAP (12.000s)!
-      tl.to('#mac-cursor', { x: 404, y: 565, duration: 0.44, ease: 'power2.inOut' }, 10.960);
-      cursorClick(11.429);
-      tl.to('#n1-r3', { backgroundColor: 'rgba(56, 189, 248, 0.24)', color: '#FFFFFF', duration: 0.18 }, 11.429);
-      tl.to('#wire2', { strokeDashoffset: 0, duration: 0.50, ease: 'power2.inOut' }, 11.455);
-      tl.to('#w2-dot', { opacity: 1, duration: 0.12 }, 11.920);
-      tl.to('#node3', { autoAlpha: 1, scale: 1, y: 0, duration: 0.40, ease: 'back.out(1.7)' }, 12.000);
+      // Click 2 (9.143s Bar 5.1 Kick) -> Cyan Wire -> Rushes_Bundle.zip Archive-as-Folder pops on 9.714s!
+      tl.to('#mac-cursor', { x: 396, y: 564, duration: 0.52, ease: 'power2.inOut' }, 8.560);
+      cursorClick(9.143);
+      tl.to('#n1-r3', { backgroundColor: 'rgba(56, 189, 248, 0.24)', color: '#FFFFFF', duration: 0.18 }, 9.143);
+      tl.to('#wire2', { strokeDashoffset: 0, duration: 0.48, ease: 'power2.inOut' }, 9.165);
+      tl.to('#w2-dot', { opacity: 1, duration: 0.12 }, 9.640);
+      tl.to('#node3', { autoAlpha: 1, scale: 1, y: 0, duration: 0.38, ease: 'back.out(1.7)' }, 9.714);
 
-      // Click 3 on Beat 4 CLAP (13.143s) -> Violet Metro Wire -> Node 4 slams open on Bar 7.1 KICK (13.714s)!
-      tl.to('#mac-cursor', { x: 917, y: 515, duration: 0.55, ease: 'power2.inOut' }, 12.520);
-      cursorClick(13.143);
-      tl.to('#n2-r3', { backgroundColor: 'rgba(168, 85, 247, 0.26)', color: '#FFFFFF', duration: 0.18 }, 13.143);
-      tl.to('#wire3', { strokeDashoffset: 0, duration: 0.50, ease: 'power2.inOut' }, 13.170);
-      tl.to('#w3-dot', { opacity: 1, duration: 0.12 }, 13.640);
-      tl.to('#node4', { autoAlpha: 1, scale: 1, y: 0, duration: 0.42, ease: 'back.out(1.7)' }, 13.714);
-      // Continuous 3D camera groove right through 15.86s (zero frozen frames!)
-      tl.to('#s2-board', { rotationX: 1.5, rotationY: 3.8, scale: 1.01, duration: 2.70, ease: 'sine.inOut' }, 13.143);
+      // Click 3 (10.857s Beat 4 Clap) -> Violet Wire -> Scene_04_Selects pops on 11.429s!
+      tl.to('#mac-cursor', { x: 920, y: 514, duration: 0.55, ease: 'power2.inOut' }, 10.260);
+      cursorClick(10.857);
+      tl.to('#n2-r3', { backgroundColor: 'rgba(168, 85, 247, 0.26)', color: '#FFFFFF', duration: 0.18 }, 10.857);
+      tl.to('#wire3', { strokeDashoffset: 0, duration: 0.48, ease: 'power2.inOut' }, 10.880);
+      tl.to('#w3-dot', { opacity: 1, duration: 0.12 }, 11.350);
+      tl.to('#node4', { autoAlpha: 1, scale: 1, y: 0, duration: 0.40, ease: 'back.out(1.7)' }, 11.429);
+      tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.22 }, 11.650);
 
-      // Spatial Sticky Note slaps onto canvas on syncopated bass stab (14.571s)!
+      // Spatial Sticky Note slaps onto canvas on 12.286s syncopated stab!
       tl.fromTo('#sticky1',
-        { autoAlpha: 0, scale: 1.24, rotation: -9, y: -24 },
-        { autoAlpha: 1, scale: 1.0, rotation: -1.8, y: 0, duration: 0.38, ease: 'back.out(2.0)' },
-        14.571
+        { autoAlpha: 0, scale: 1.24, rotation: -8, y: -22 },
+        { autoAlpha: 1, scale: 1.00, rotation: -1.6, y: 0, duration: 0.36, ease: 'back.out(2.0)' },
+        12.286
       );
-      tl.to('#sticky1', { y: -7, rotation: -0.8, duration: 1.05, ease: 'sine.inOut' }, 14.960);
-      tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.22 }, 13.800);
+      tl.to('#sticky1', { y: -6, rotation: -0.8, duration: 0.82, ease: 'sine.inOut' }, 12.660);
 
-      tl.to('#s2', { autoAlpha: 0, duration: 0.14, ease: 'power2.in' }, 15.860);
-      tl.to('#root', { backgroundColor: '#F4F7FB', duration: 0.14, ease: 'power2.inOut' }, 15.860);
-
-      // ===================================================================
-      // ACT 3 (SCENE 3): CMD+K OFFLINE VAULT + 22.286s PRE-CHORUS BREATH COIL!
-      // (16.000s - 22.857s)
-      // ===================================================================
-      tl.set(['#s3-drives', '#s3-omni'], { y: 32, autoAlpha: 0 }, 15.960);
-      tl.set(['#res1', '#res2', '#res3', '#res4', '#s3-foot'], { y: 16, autoAlpha: 0 }, 15.960);
-      tl.set('#typed-query', { textContent: '' }, 15.960);
-      tl.set('#fts-badge', { autoAlpha: 0, scale: 0.78 }, 15.960);
-      tl.set('#s3-stage-wrap', { scale: 1, rotationX: 0 }, 15.960);
-
-      tl.to('#s3', { autoAlpha: 1, duration: 0.16, ease: 'power2.out' }, 16.000);
-      tl.to('#s3-drives', { y: 0, autoAlpha: 1, duration: 0.40, ease: 'expo.out' }, 16.000);
-      tl.to('#s3-omni', { y: 0, autoAlpha: 1, duration: 0.42, ease: 'expo.out' }, 16.120);
-
-      // Beat 2 Clap (16.571s): Unplugged LaCie 8TB card punches forward!
-      tl.fromTo('#lacie-card', { scale: 0.94 }, { scale: 1.03, duration: 0.18, ease: 'power2.out' }, 16.571);
-      tl.to('#lacie-card', { scale: 1.00, duration: 0.26, ease: 'back.out(2)' }, 16.751);
-
-      // Rapid rhythmic typing of "anamorphic" (17.143s - 18.18s)
-      const word = 'anamorphic';
-      for (let i = 1; i <= word.length; i++) {
-        tl.set('#typed-query', { textContent: word.slice(0, i) }, 17.04 + i * 0.108);
-      }
-
-      // Bar 9.1 KICK (18.286s): 0.8 ms FTS5 badge + 4 hits cascade on 8th-note grid!
-      tl.to('#fts-badge', { autoAlpha: 1, scale: 1, duration: 0.28, ease: 'back.out(2.0)' }, 18.286);
-      tl.to('#res1', { y: 0, autoAlpha: 1, duration: 0.32, ease: 'back.out(1.4)' }, 18.286);
-      tl.to('#res2', { y: 0, autoAlpha: 1, duration: 0.32, ease: 'back.out(1.4)' }, 18.571);
-      tl.to('#res3', { y: 0, autoAlpha: 1, duration: 0.32, ease: 'back.out(1.4)' }, 18.857);
-      tl.to('#res4', { y: 0, autoAlpha: 1, duration: 0.32, ease: 'back.out(1.4)' }, 19.143);
-      tl.to('#s3-foot', { y: 0, autoAlpha: 1, duration: 0.36, ease: 'power2.out' }, 19.714);
-
-      // Continuous caret blink & rhythmic float (19.5s - 22.28s)
-      for (let bt = 18.30; bt < 22.25; bt += BEAT) {
-        tl.to('.caret', { opacity: 0.15, duration: 0.22 }, bt);
-        tl.to('.caret', { opacity: 1.00, duration: 0.22 }, bt + 0.28);
-      }
-      tl.to('#s3-omni', { y: -8, duration: 2.40, ease: 'sine.inOut' }, 19.800);
-      tl.to('#s3-drives', { y: -5, duration: 2.40, ease: 'sine.inOut' }, 19.800);
-
-      // 22.286s - 22.857s: THE PRE-CHORUS BREATH-SILENCE COIL!
-      tl.to('#s3-stage-wrap', { scale: 0.91, y: 14, duration: 0.52, ease: 'power3.in' }, 22.286);
-      tl.to('#s3', { autoAlpha: 0, duration: 0.12, ease: 'power2.in' }, 22.735);
-      tl.to('#root', { backgroundColor: '#0B101B', duration: 0.12, ease: 'power2.inOut' }, 22.735);
+      // 13.143s - 13.714s: PRE-CHORUS BREATH-SILENCE COIL!
+      tl.to('#s2-board', { scale: 0.91, y: 14, duration: 0.52, ease: 'power3.in' }, 13.143);
+      tl.to('#s2', { autoAlpha: 0, duration: 0.12, ease: 'power2.in' }, 13.595);
+      tl.to('#root', { backgroundColor: '#E2E8F0', duration: 0.12, ease: 'power2.inOut' }, 13.595);
 
       // ===================================================================
-      // ACT 4 (SCENE 5): SUPERSAW CHORUS DROP — 5 DESIGN LANGUAGES!
-      // 4 x 1-Bar (2.2857s) Supersaw Slams: 22.857s, 25.143s, 27.429s, 29.714s
+      // SCENE 3 (SECTION 1B): STUDIO 5 THEMES & FONTS SHOWCASE (13.714s - 18.286s)
+      // 4 Half-Bar (1.1429s) Supersaw Slams: 13.714s, 14.857s, 16.000s, 17.143s
       // ===================================================================
-      tl.set('#ts1', { autoAlpha: 1 }, 22.820);
-      tl.set(['#ts2', '#ts3', '#ts4'], { autoAlpha: 0 }, 22.820);
-      tl.set('#s5-head-text', { color: '#FFFFFF' }, 22.820);
-      tl.set('#s5-active-badge', { textContent: '01 / Canopy Aurora · Dark', backgroundColor: '#34D399', color: '#022C22' }, 22.820);
-      tl.set('#tp1', { className: 't-dot-pill active-t' }, 22.820);
-      tl.set(['#tp2', '#tp3', '#tp4'], { className: 't-dot-pill' }, 22.820);
+      tl.set('#ts1', { autoAlpha: 1 }, 13.690);
+      tl.set(['#ts2', '#ts3', '#ts4'], { autoAlpha: 0 }, 13.690);
+      tl.set('#s3-bg', { backgroundColor: '#E2E8F0' }, 13.690);
+      tl.set('#s3-head-text', { color: '#0F172A' }, 13.690);
+      tl.set('#s3-active-badge', { textContent: 'Frosted Glass · SF Rounded ★ · Aurora Sky', backgroundColor: '#7C3AED', color: '#FFFFFF' }, 13.690);
+      tl.set('#tp1', { className: 't-dot-pill active-t' }, 13.690);
+      tl.set(['#tp2', '#tp3', '#tp4'], { className: 't-dot-pill' }, 13.690);
 
-      function themeChorusBar(tBar) {
-        // Big Supersaw Downbeat Slam + syncopated +0.857s and +1.429s chord pulses!
-        tl.fromTo('#s5-flash', { opacity: 0.85 }, { opacity: 0, duration: 0.48, ease: 'power2.out' }, tBar);
-        tl.fromTo('#s5-win',
-          { scale: 0.92, y: 18 },
-          { scale: 1.012, y: 0, duration: 0.34, ease: 'back.out(1.6)' },
-          tBar
+      function themeHalfBar(tHit, rotDir) {
+        tl.fromTo('#s3-flash', { opacity: 0.80 }, { opacity: 0, duration: 0.42, ease: 'power2.out', immediateRender: false }, tHit);
+        tl.fromTo('#s3-win',
+          { scale: 0.935, y: 14, rotationY: -rotDir * 1.4 },
+          { scale: 1.008, y: 0, rotationY: rotDir * 1.1, duration: 0.34, ease: 'back.out(1.6)', immediateRender: false },
+          tHit
         );
-        tl.to('#s5-win', { scale: 1.000, duration: 0.45, ease: 'sine.out' }, tBar + 0.35);
-        // Syncopated synth stab micro-grooves
-        tl.to('#s5-win', { y: -7, rotationY: 1.6, duration: 0.24, ease: 'power2.out' }, tBar + 0.857);
-        tl.to('#s5-win', { y: 0, rotationY: -1.4, duration: 0.30, ease: 'power2.out' }, tBar + 1.429);
-        tl.to('#s5-win', { rotationY: 0, duration: 0.50, ease: 'sine.inOut' }, tBar + 1.730);
+        tl.to('#s3-win', { scale: 0.996, y: -5, rotationY: 0, duration: 0.78, ease: 'sine.inOut' }, tHit + 0.35);
       }
 
-      // Bar 11 (22.857s): 01 / Canopy Aurora Dark
-      tl.to('#s5', { autoAlpha: 1, duration: 0.12, ease: 'power2.out' }, 22.857);
-      themeChorusBar(22.857);
+      // 13.714s: 01 / Frosted Glass Light (Signature Default)
+      tl.to('#s3', { autoAlpha: 1, duration: 0.12, ease: 'power2.out' }, 13.714);
+      themeHalfBar(13.714, 1);
 
-      // Bar 12 (25.143s): 02 / Frosted Glassmorphism + Custom Wallpapers
-      tl.to('#ts2', { autoAlpha: 1, duration: 0.20, ease: 'power2.out' }, 25.143);
-      tl.to('#s5-bg', { backgroundColor: '#131C31', duration: 0.20 }, 25.143);
-      tl.set('#s5-active-badge', { textContent: '02 / Frosted Glass · Custom Wallpaper', backgroundColor: '#38BDF8', color: '#082F49' }, 25.143);
-      tl.set('#tp1', { className: 't-dot-pill' }, 25.143);
-      tl.set('#tp2', { className: 't-dot-pill active-t' }, 25.143);
-      themeChorusBar(25.143);
+      // 14.857s: 02 / Canopy Aurora Dark + Avenir Next
+      tl.to('#ts2', { autoAlpha: 1, duration: 0.16, ease: 'power2.out' }, 14.857);
+      tl.to('#s3-bg', { backgroundColor: '#0B101B', duration: 0.16 }, 14.857);
+      tl.to('#s3-head-text', { color: '#FFFFFF', duration: 0.16 }, 14.857);
+      tl.set('#s3-active-badge', { textContent: 'Canopy Aurora · Avenir Next · Dark', backgroundColor: '#34D399', color: '#022C22' }, 14.857);
+      tl.set('#tp1', { className: 't-dot-pill' }, 14.857);
+      tl.set('#tp2', { className: 't-dot-pill active-t' }, 14.857);
+      themeHalfBar(14.857, -1);
 
-      // Bar 13 (27.429s): 03 / Neo-Brutalism Light
-      tl.to('#ts3', { autoAlpha: 1, duration: 0.20, ease: 'power2.out' }, 27.429);
-      tl.to('#s5-bg', { backgroundColor: '#FEF3C7', duration: 0.20 }, 27.429);
-      tl.to('#s5-head-text', { color: '#0F172A', duration: 0.18 }, 27.429);
-      tl.set('#s5-active-badge', { textContent: '03 / Neo-Brutalism · Bold Ink & Pop', backgroundColor: '#FACC15', color: '#0F172A' }, 27.429);
-      tl.set('#tp2', { className: 't-dot-pill' }, 27.429);
-      tl.set('#tp3', { className: 't-dot-pill active-t' }, 27.429);
-      themeChorusBar(27.429);
+      // 16.000s: 03 / Neo-Brutalism Light + SF Mono
+      tl.to('#ts3', { autoAlpha: 1, duration: 0.16, ease: 'power2.out' }, 16.000);
+      tl.to('#s3-bg', { backgroundColor: '#FEF3C7', duration: 0.16 }, 16.000);
+      tl.to('#s3-head-text', { color: '#0F172A', duration: 0.16 }, 16.000);
+      tl.set('#s3-active-badge', { textContent: 'Neo-Brutalism · SF Mono · Bold Ink', backgroundColor: '#FACC15', color: '#0F172A' }, 16.000);
+      tl.set('#tp2', { className: 't-dot-pill' }, 16.000);
+      tl.set('#tp3', { className: 't-dot-pill active-t' }, 16.000);
+      themeHalfBar(16.000, 1);
 
-      // Bar 14 (29.714s): 04 / Editorial Bento Swiss Light
-      tl.to('#ts4', { autoAlpha: 1, duration: 0.20, ease: 'power2.out' }, 29.714);
-      tl.to('#s5-bg', { backgroundColor: '#F3F4F6', duration: 0.20 }, 29.714);
-      tl.set('#s5-active-badge', { textContent: '04 / Editorial Bento · Swiss Palette', backgroundColor: '#FB923C', color: '#0F172A' }, 29.714);
-      tl.set('#tp3', { className: 't-dot-pill' }, 29.714);
-      tl.set('#tp4', { className: 't-dot-pill active-t' }, 29.714);
-      themeChorusBar(29.714);
+      // 17.143s: 04 / Editorial Bento + Helvetica Neue
+      tl.to('#ts4', { autoAlpha: 1, duration: 0.16, ease: 'power2.out' }, 17.143);
+      tl.to('#s3-bg', { backgroundColor: '#F1F5F9', duration: 0.16 }, 17.143);
+      tl.set('#s3-active-badge', { textContent: 'Editorial Bento · Helvetica Neue · Swiss', backgroundColor: '#FB923C', color: '#0F172A' }, 17.143);
+      tl.set('#tp3', { className: 't-dot-pill' }, 17.143);
+      tl.set('#tp4', { className: 't-dot-pill active-t' }, 17.143);
+      themeHalfBar(17.143, -1);
 
-      tl.to('#s5', { autoAlpha: 0, duration: 0.15, ease: 'power2.in' }, 31.850);
-      tl.to('#root', { backgroundColor: '#FFFDF9', duration: 0.15, ease: 'power2.inOut' }, 31.850);
-
-      // ===================================================================
-      // ACT 5A (SCENE 4): POST-CHORUS MELT — 3 PRO BENTO CARDS (32.000s - 36.571s)
-      // ===================================================================
-      tl.set(['#bc1', '#bc2', '#bc3'], { y: 56, scale: 0.92, autoAlpha: 0 }, 31.960);
-      tl.to('#s4', { autoAlpha: 1, duration: 0.18, ease: 'power2.out' }, 32.000);
-
-      tl.to('#bc1', { y: 0, scale: 1, autoAlpha: 1, duration: 0.46, ease: 'back.out(1.5)' }, 32.286);
-      tl.to('#bc2', { y: 0, scale: 1, autoAlpha: 1, duration: 0.46, ease: 'back.out(1.5)' }, 32.857);
-      tl.to('#bc3', { y: 0, scale: 1, autoAlpha: 1, duration: 0.46, ease: 'back.out(1.5)' }, 33.714);
-
-      // Lush floating glide across the dreamy filter melt (34.2s - 36.4s)
-      tl.to('#bc1', { y: -10, duration: 2.1, ease: 'sine.inOut' }, 34.200);
-      tl.to('#bc2', { y: -10, duration: 2.0, ease: 'sine.inOut' }, 34.350);
-      tl.to('#bc3', { y: -10, duration: 1.9, ease: 'sine.inOut' }, 34.500);
-
-      tl.to('#s4', { autoAlpha: 0, duration: 0.15, ease: 'power2.in' }, 36.420);
-      tl.to('#root', { backgroundColor: '#090D16', duration: 0.15, ease: 'power2.inOut' }, 36.420);
+      tl.to('#s3', { autoAlpha: 0, duration: 0.14, ease: 'power2.in' }, 18.145);
+      tl.to('#root', { backgroundColor: '#F6F8FC', duration: 0.14, ease: 'power2.inOut' }, 18.145);
 
       // ===================================================================
-      // ACT 5B (SCENE 6): WHISPER HUSH -> ROARING RISER: SWIFT & OTA
-      // (36.571s - 41.143s)
+      // SCENE 4 (SECTION 2): CANOPY PULSE — COMMAND CENTER & MENU BAR (18.286s - 29.714s)
       // ===================================================================
-      tl.set(['#pf1', '#pf2', '#pf3'], { x: -36, autoAlpha: 0 }, 36.530);
-      tl.set('#ota-box', { x: 36, scale: 0.94, autoAlpha: 0 }, 36.530);
-      tl.set('#ota-bar-fill', { width: '0%' }, 36.530);
-      tl.set('#s6-stage-wrap', { scale: 1 }, 36.530);
+      tl.set('#s4-part-a', { autoAlpha: 1 }, 18.250);
+      tl.set('#s4-part-b', { autoAlpha: 0, y: 24 }, 18.250);
+      tl.set('#s4-pulse-win', { x: -34, scale: 0.95, autoAlpha: 0 }, 18.250);
+      tl.set(['#pac1', '#pac2', '#pac3'], { x: 34, autoAlpha: 0 }, 18.250);
+      tl.set('#purify-fill', { width: '100%' }, 18.250);
+      tl.set('#purify-head', { textContent: '18.6 GB Ready to Purify' }, 18.250);
+      tl.set('#purify-sub', { textContent: '7 .dmg installers · 24 scratch caches' }, 18.250);
+      tl.set('#purify-btn', { textContent: '⚡ Purify 18.6 GB', backgroundColor: '#7C3AED' }, 18.250);
+      tl.set('#s4-main-title', { textContent: 'Every drive & system vital — mastered in one visual deck.' }, 18.250);
 
-      tl.to('#s6', { autoAlpha: 1, duration: 0.16, ease: 'power2.out' }, 36.571);
-      // Cards tick in cleanly on the quiet clockwork half-beats!
-      tl.to('#pf1', { x: 0, autoAlpha: 1, duration: 0.36, ease: 'expo.out' }, 36.714);
-      tl.to('#pf2', { x: 0, autoAlpha: 1, duration: 0.36, ease: 'expo.out' }, 37.000);
-      tl.to('#pf3', { x: 0, autoAlpha: 1, duration: 0.36, ease: 'expo.out' }, 37.286);
-      tl.to('#ota-box', { x: 0, scale: 1, autoAlpha: 1, duration: 0.44, ease: 'back.out(1.5)' }, 37.571);
+      // Part 4A (18.286s - 22.857s): Pulse Overview + 1-Click 18.6 GB Purify!
+      tl.to('#s4', { autoAlpha: 1, duration: 0.15, ease: 'power2.out' }, 18.286);
+      tl.to('#s4-pulse-win', { x: 0, scale: 1, autoAlpha: 1, duration: 0.44, ease: 'back.out(1.45)' }, 18.286);
+      tl.to('#s4-pulse-win', { y: -8, duration: 4.35, ease: 'sine.inOut' }, 18.400);
 
-      // Cursor enters & clicks "Update & Restart" at 38.286s -> fills to 100% at 40.000s (1.14s readable hold before 41.143s drop!)
-      tl.set('#mac-cursor', { x: 1580, y: 920 }, 37.700);
-      tl.to('#mac-cursor', { autoAlpha: 1, x: 1365, y: 785, duration: 0.54, ease: 'power3.out' }, 37.740);
-      cursorClick(38.286);
+      tl.to('#pac1', { x: 0, autoAlpha: 1, duration: 0.38, ease: 'expo.out' }, 18.857);
+      tl.to('#pac2', { x: 0, autoAlpha: 1, duration: 0.38, ease: 'expo.out' }, 19.429);
+      tl.to('#pac3', { x: 0, autoAlpha: 1, duration: 0.38, ease: 'expo.out' }, 19.850);
 
-      // Progress bar & subtle camera push accelerate directly with the roaring riser!
-      tl.set('#ota-status-txt', { textContent: 'Downloading & installing update...' }, 38.330);
-      tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.22 }, 38.550);
-      tl.to('#ota-bar-fill', { width: '100%', duration: 1.65, ease: 'power2.inOut' }, 38.330);
-      tl.to('#s6-stage-wrap', { scale: 1.045, duration: 2.65, ease: 'power2.in' }, 38.350);
+      // Cursor clicks "⚡ Purify 18.6 GB" at 20.571s -> Sweeps clean -> Confirmed at 21.714s!
+      tl.set('#mac-cursor', { x: 1840, y: 940 }, 19.980);
+      tl.to('#mac-cursor', { autoAlpha: 1, x: 1712, y: 836, duration: 0.54, ease: 'power3.out' }, 20.020);
+      cursorClick(20.571);
+      tl.to('#mac-cursor', { autoAlpha: 0, duration: 0.22 }, 20.820);
+      tl.to('#purify-fill', { width: '8%', duration: 1.08, ease: 'power2.inOut' }, 20.600);
+      tl.set('#purify-head', { textContent: '✓ 18.6 GB Reclaimed to Trash' }, 21.714);
+      tl.set('#purify-sub', { textContent: 'Disk optimal · Reversible in macOS Trash' }, 21.714);
+      tl.to('#purify-btn', { backgroundColor: '#059669', duration: 0.22 }, 21.714);
+      tl.set('#purify-btn', { textContent: '✓ System Clean' }, 21.714);
+      tl.fromTo('#pac3', { scale: 1.03 }, { scale: 1.00, duration: 0.42, ease: 'back.out(2)', immediateRender: false }, 21.714);
 
-      tl.set('#ota-status-txt', { textContent: '✓ Updated cleanly — Relaunching Canopy!' }, 40.000);
-      tl.set('#ota-pct-txt', { textContent: '100% READY' }, 40.000);
-      tl.set('#ota-btn', { textContent: '✓ Up to Date · Relaunched' }, 40.000);
+      // Part 4B (22.857s - 29.714s): Morph to Live Menu Bar HUD & Native Swift 0.0% Idle CPU!
+      tl.to('#s4-part-a', { autoAlpha: 0, y: -22, duration: 0.24, ease: 'power2.in' }, 22.620);
+      tl.set('#s4-main-title', { textContent: 'Lives in your macOS Menu Bar. Zero battery drain.' }, 22.857);
+      tl.set('#mb-shell', { y: 28, scale: 0.94, autoAlpha: 0 }, 22.840);
+      tl.set(['#sw1', '#sw2', '#sw3'], { x: 36, autoAlpha: 0 }, 22.840);
+      tl.set('#s4-part-b', { autoAlpha: 1, y: 0 }, 22.857);
 
-      tl.to('#s6', { autoAlpha: 0, duration: 0.12, ease: 'power2.in' }, 41.020);
-      tl.to('#root', { backgroundColor: '#F8FAFC', duration: 0.12, ease: 'power2.inOut' }, 41.020);
+      tl.to('#mb-shell', { y: 0, scale: 1, autoAlpha: 1, duration: 0.48, ease: 'back.out(1.5)' }, 22.857);
+      tl.to('#mb-shell', { y: -10, duration: 6.60, ease: 'sine.inOut' }, 23.000);
+
+      // Whisper-quiet clockwork breakdown ticks (25.143s, 25.714s, 26.286s) + 27.429s bounce!
+      tl.to('#sw1', { x: 0, autoAlpha: 1, duration: 0.40, ease: 'expo.out' }, 25.143);
+      tl.to('#sw2', { x: 0, autoAlpha: 1, duration: 0.40, ease: 'expo.out' }, 25.714);
+      tl.to('#sw3', { x: 0, autoAlpha: 1, duration: 0.40, ease: 'expo.out' }, 26.286);
+      tl.fromTo('#sw3', { scale: 1.035 }, { scale: 1.00, duration: 0.45, ease: 'back.out(2)', immediateRender: false }, 27.429);
+      tl.to(['#sw1', '#sw2', '#sw3'], { y: -7, duration: 2.10, stagger: 0.10, ease: 'sine.inOut' }, 27.450);
+
+      tl.to('#s4', { autoAlpha: 0, duration: 0.14, ease: 'power2.in' }, 29.575);
+      tl.to('#root', { backgroundColor: '#090D16', duration: 0.14, ease: 'power2.inOut' }, 29.575);
 
       // ===================================================================
-      // ACT 6 (SCENE 7): FINAL SUPERSAW CLIMAX (41.143s) + 45.714s BUTTON HIT!
+      // SCENE 5 (SECTION 3): OMNI SEARCH — ⌘K / ⌥SPACE + OFFLINE VAULT (29.714s - 38.857s)
+      // Part 5A (29.714s - 32.000s): Roaring Riser -> ⌥Space Summon & Typing "anamorphic"
+      // Part 5B (32.000s - 38.857s): Climax Drop -> 0.8 ms FTS5 + Apps + 24fps Timecode!
       // ===================================================================
-      tl.set(['#s7-logo', '#s7-wordmark', '#s7-tagline', '#s7-cta', '#s7-specs', '#s7-neomyth'], { y: 30, autoAlpha: 0 }, 41.100);
+      tl.set(['#s5-vault', '#s5-omni'], { y: 30, autoAlpha: 0 }, 29.680);
+      tl.set(['#oh1', '#oh2', '#oh3', '#oh4', '#oi-vault-card', '#oi-calc-card'], { y: 18, autoAlpha: 0 }, 29.680);
+      tl.set('#omni-typed', { textContent: '' }, 29.680);
+      tl.set('#omni-fts', { autoAlpha: 0, scale: 0.78 }, 29.680);
+      tl.set('#s5-stage-wrap', { scale: 0.975 }, 29.680);
 
-      // 41.143s: FINAL SUPERSAW CLIMAX SLAM!
-      tl.to('#s7', { autoAlpha: 1, duration: 0.14, ease: 'power2.out' }, 41.143);
-      tl.fromTo('#s7-logo',
-        { scale: 0.42, y: 36, autoAlpha: 0 },
-        { scale: 1.0, y: 0, autoAlpha: 1, duration: 0.50, ease: 'back.out(1.85)' },
+      tl.to('#s5', { autoAlpha: 1, duration: 0.15, ease: 'power2.out' }, 29.714);
+      tl.to('#s5-vault', { y: 0, autoAlpha: 1, duration: 0.38, ease: 'expo.out' }, 29.714);
+      tl.to('#s5-omni', { y: 0, autoAlpha: 1, duration: 0.40, ease: 'expo.out' }, 29.820);
+      // Camera pushes smoothly up the 2.28s white-noise riser right into the 32.000s Climax Drop!
+      tl.to('#s5-stage-wrap', { scale: 1.008, duration: 2.26, ease: 'power2.in' }, 29.720);
+      tl.fromTo('#raid-card', { scale: 0.94 }, { scale: 1.03, duration: 0.22, yoyo: true, repeat: 1, ease: 'power2.out', immediateRender: false }, 29.950);
+
+      const queryWord = 'anamorphic';
+      for (let i = 1; i <= queryWord.length; i++) {
+        tl.set('#omni-typed', { textContent: queryWord.slice(0, i) }, 30.14 + i * 0.155);
+      }
+
+      // 32.000s: FINAL SUPERSAW CLIMAX DROP SLAM -> 0.8 ms FTS5 + 4 Omni Capabilities!
+      tl.fromTo('#s5-stage-wrap', { scale: 1.022 }, { scale: 1.000, duration: 0.42, ease: 'back.out(1.8)', immediateRender: false }, 32.000);
+      tl.to('#omni-fts', { autoAlpha: 1, scale: 1, duration: 0.28, ease: 'back.out(2.0)' }, 32.000);
+      tl.to('#oh1', { y: 0, autoAlpha: 1, duration: 0.32, ease: 'back.out(1.4)' }, 32.000);
+      tl.to('#oi-vault-card', { y: 0, autoAlpha: 1, duration: 0.36, ease: 'back.out(1.5)' }, 32.100);
+      tl.to('#oh2', { y: 0, autoAlpha: 1, duration: 0.32, ease: 'back.out(1.4)' }, 32.286);
+      tl.to('#oh3', { y: 0, autoAlpha: 1, duration: 0.32, ease: 'back.out(1.4)' }, 32.571);
+      tl.to('#oh4', { y: 0, autoAlpha: 1, duration: 0.32, ease: 'back.out(1.4)' }, 32.857);
+
+      // 34.286s (Bar 16.1 Kick): Spotlight 24fps Cinema Timecode & Storage Calculator card!
+      tl.to('#oi-calc-card', { y: 0, autoAlpha: 1, duration: 0.42, ease: 'back.out(1.7)' }, 34.286);
+      tl.to('#oh1', { borderColor: 'rgba(148,163,184,0.18)', backgroundColor: 'rgba(30,41,59,0.65)', duration: 0.20 }, 34.286);
+      tl.to('#oh3', { borderColor: '#C084FC', backgroundColor: 'rgba(168,85,247,0.20)', duration: 0.22 }, 34.286);
+
+      // 36.000s: Highlight Instant App Launcher & Quick zsh Shell!
+      tl.to('#oh2', { borderColor: '#34D399', backgroundColor: 'rgba(16,185,129,0.18)', duration: 0.24 }, 36.000);
+
+      // Continuous caret pulse & float across 32.0s -> 38.72s (zero frozen frames!)
+      for (let bt = 30.00; bt < 38.65; bt += BEAT) {
+        tl.to('.omni-caret', { opacity: 0.18, duration: 0.24 }, bt);
+        tl.to('.omni-caret', { opacity: 1.00, duration: 0.24 }, bt + 0.28);
+      }
+      tl.to('#s5-omni', { y: -8, duration: 6.40, ease: 'sine.inOut' }, 32.200);
+      tl.to('#s5-vault', { y: -6, duration: 6.40, ease: 'sine.inOut' }, 32.200);
+
+      tl.to('#s5', { autoAlpha: 0, duration: 0.14, ease: 'power2.in' }, 38.720);
+      tl.to('#root', { backgroundColor: '#F8FAFC', duration: 0.14, ease: 'power2.inOut' }, 38.720);
+
+      // ===================================================================
+      // SCENE 6: GRAND FINALE END SLATE (38.857s) & 41.143s BUTTON HIT -> 44.500s
+      // ===================================================================
+      tl.set(['#s6-logo', '#s6-wordmark', '#s6-tagline', '#s6-cta', '#s6-specs', '#s6-neomyth'], { y: 28, autoAlpha: 0 }, 38.820);
+
+      tl.to('#s6', { autoAlpha: 1, duration: 0.14, ease: 'power2.out' }, 38.857);
+      tl.fromTo('#s6-logo',
+        { scale: 0.42, y: 34, autoAlpha: 0 },
+        { scale: 1.00, y: 0, autoAlpha: 1, duration: 0.48, ease: 'back.out(1.85)' },
+        38.857
+      );
+      tl.fromTo('#s6-wordmark',
+        { scale: 0.88, y: 24, autoAlpha: 0 },
+        { scale: 1.00, y: 0, autoAlpha: 1, duration: 0.40, ease: 'expo.out' },
+        38.940
+      );
+      tl.to('#s6-tagline', { y: 0, autoAlpha: 1, duration: 0.36, ease: 'power3.out' }, 39.320);
+      tl.fromTo('#s6-cta', { scale: 0.88, y: 22, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.38, ease: 'back.out(1.8)' }, 39.714);
+      tl.to('#s6-specs', { y: 0, autoAlpha: 1, duration: 0.34, ease: 'power2.out' }, 40.050);
+      tl.fromTo('#s6-neomyth', { scale: 0.88, y: 18, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.38, ease: 'back.out(1.8)' }, 40.286);
+
+      // Pre-button coil float (40.50s -> 41.14s)
+      tl.to('#s6-logo', { y: -6, duration: 0.62, ease: 'sine.inOut' }, 40.500);
+
+      // 41.143s (Source 91.464s): THE TRACK'S HARD-STOP BOOM-CLAP BUTTON HIT!!
+      shockwave('#s6-boom-ring', 41.143);
+      tl.fromTo('#s6-logo',
+        { scale: 1.14, y: -11 },
+        { scale: 1.00, y: 0, duration: 0.66, ease: 'elastic.out(1.15, 0.45)', immediateRender: false },
         41.143
       );
-      tl.fromTo('#s7-wordmark',
-        { scale: 0.88, y: 26, autoAlpha: 0 },
-        { scale: 1.0, y: 0, autoAlpha: 1, duration: 0.42, ease: 'expo.out' },
-        41.240
-      );
-      // Syncopated Stab (+0.857s = 42.000s): Tagline
-      tl.to('#s7-tagline', { y: 0, autoAlpha: 1, duration: 0.38, ease: 'power3.out' }, 42.000);
-      // Beat 4 Clap (42.857s): GitHub CTA pill slams in!
-      tl.fromTo('#s7-cta', { scale: 0.88, y: 24, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.40, ease: 'back.out(1.8)' }, 42.857);
-      // Bar 20.1 Kick (43.429s): Universal Specs + Created by NeoMyth.ai dark pill!
-      tl.to('#s7-specs', { y: 0, autoAlpha: 1, duration: 0.36, ease: 'power2.out' }, 43.429);
-      tl.fromTo('#s7-neomyth', { scale: 0.88, y: 20, autoAlpha: 0 }, { scale: 1, y: 0, autoAlpha: 1, duration: 0.40, ease: 'back.out(1.8)' }, 43.714);
-
-      // Subtle pre-button groove
-      tl.to('#s7-logo', { y: -5, duration: 1.1, ease: 'sine.inOut' }, 44.400);
-
-      // 45.714s (Source 91.464s): THE TRACK'S HARD-STOP BOOM-CLAP BUTTON HIT!!
-      shockwave('#s7-boom-ring', 45.714);
-      tl.fromTo('#s7-logo',
-        { scale: 1.13, y: -10 },
-        { scale: 1.00, y: 0, duration: 0.65, ease: 'elastic.out(1.15, 0.45)' },
-        45.714
-      );
-      tl.fromTo('#s7-cta',
-        { scale: 1.045 },
-        { scale: 1.000, duration: 0.45, ease: 'back.out(2)' },
-        45.714
+      tl.fromTo('#s6-cta',
+        { scale: 1.048 },
+        { scale: 1.000, duration: 0.46, ease: 'back.out(2)', immediateRender: false },
+        41.143
       );
 
-      // Majestic natural reverb ring-out drift to 49.000s
-      tl.to('#s7-logo', { y: -7, duration: 2.5, ease: 'sine.inOut' }, 46.400);
+      // Continuous natural reverb ring-out float right through frame 1,335 (44.500s)!
+      tl.to('#s6-logo', { y: -9, scale: 1.015, duration: 2.70, ease: 'sine.inOut' }, 41.820);
+      tl.to('#s6-cta', { y: -4, duration: 2.70, ease: 'sine.inOut' }, 41.820);
 
       window.__timelines["main"] = tl;
       tl.seek(0);
