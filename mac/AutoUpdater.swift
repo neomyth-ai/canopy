@@ -28,7 +28,7 @@ final class AutoUpdater: NSObject, URLSessionDownloadDelegate {
     var onEvent: (([String: Any]) -> Void)?
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.6.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.7.0"
     }
 
     func statusDict() -> [String: Any] {
@@ -58,7 +58,7 @@ final class AutoUpdater: NSObject, URLSessionDownloadDelegate {
                 emit(
                     state: "up_to_date",
                     progress: 1,
-                    message: "Running Local Canopy Test (\(cur)) — GitHub OTA paused while v2.4.0 stays live."
+                    message: "Running Local Canopy Test (\(cur)) — GitHub OTA paused in test build."
                 )
             }
             return

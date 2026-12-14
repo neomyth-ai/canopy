@@ -185,7 +185,7 @@ window.AppState = {
   navForwardStack: [],
   _suppressNavPush: false,
   indexStatus: { isIndexing: false, currentTarget: "", totalEntries: 0 },
-  updateStatus: { currentVersion: "2.6.0", available: false, latestVersion: "2.6.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
+  updateStatus: { currentVersion: "2.7.0", available: false, latestVersion: "2.7.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
 
   cards: [],
   notes: [],
@@ -2674,16 +2674,16 @@ window.bootstrapCanopy = async function() {
     if (lockup && !lockup.querySelector(".brand-test-badge")) {
       const badge = document.createElement("span");
       badge.className = "brand-test-badge";
-      badge.title = "Local Studio Test Build — Isolated workspaces-test.json · GitHub pinned at v2.4.0";
+      badge.title = "Local Studio Test Build — Isolated workspaces-test.json";
       badge.textContent = "TEST";
       lockup.appendChild(badge);
     }
     const editionPill = document.querySelector(".unlocked-pill");
     if (editionPill) {
-      const ver = (AppState.updateStatus && AppState.updateStatus.currentVersion) || "2.6.0-test";
+      const ver = (AppState.updateStatus && AppState.updateStatus.currentVersion) || "2.7.0-test";
       editionPill.textContent = `Local Studio Test · v${String(ver).replace(/^v/i, "")}`;
       editionPill.classList.add("is-test-build");
-      editionPill.title = "Local test build on studio-test branch — GitHub stays live at v2.4.0";
+      editionPill.title = "Local test build using isolated workspaces-test.json";
     }
   }
 

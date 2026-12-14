@@ -7,10 +7,10 @@ set -euo pipefail
 #
 # Usage:
 #   ./release.sh                 # Build DMG + OTA Auto-Update ZIP locally
-#   ./release.sh v2.2.0 --push   # Build + publish GitHub Release via gh CLI (notifies all users in-app!)
+#   ./release.sh v2.7.0 --push   # Build + publish GitHub Release via gh CLI (notifies all users in-app!)
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-RAW_TAG="${1:-v2.1.0}"
+RAW_TAG="${1:-v2.7.0}"
 VER="${RAW_TAG#v}"
 DO_PUSH="${2:-}"
 
@@ -24,10 +24,13 @@ if [ "$DO_PUSH" = "--push" ]; then
     echo "Error: gh CLI not found."
     exit 1
   fi
+  ASSETS=("$ROOT/build/Canopy-${VER}.dmg" "$ROOT/build/Canopy.app.zip")
+  if [ -f "$ROOT/promo/Canopy_Launch_Film_1080p.mp4" ]; then
+    ASSETS+=("$ROOT/promo/Canopy_Launch_Film_1080p.mp4")
+  fi
   echo "==> 2. Publishing GitHub Release ${RAW_TAG} to neomyth-ai/canopy..."
   gh release create "$RAW_TAG" \
-    "$ROOT/build/Canopy-${VER}.dmg" \
-    "$ROOT/build/Canopy.app.zip" \
+    "${ASSETS[@]}" \
     --repo "neomyth-ai/canopy" \
     --title "Canopy ${RAW_TAG}" \
     --generate-notes
