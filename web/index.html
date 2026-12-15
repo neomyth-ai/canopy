@@ -140,11 +140,16 @@
             <button id="btn-studio-rescan" type="button" class="lx-top-action-btn" title="Refresh Mac Health, Drives &amp; Cloud Telemetry" aria-label="Refresh Pulse">↻ Refresh</button>
           </div>
 
-          <!-- Canopy Pulse Pillar Switch, Drop Basket, Compare, Share, Inspector & More -->
+          <!-- Canopy Pulse Pillar Switch, AI Agent Hub, Drop Basket, Compare, Share, Inspector & More -->
           <div class="pill-group" role="group" aria-label="Studio Drawers">
             <button id="btn-storage-center" class="pill-btn studio-top-btn" title="Switch between Studio &amp; Pulse (⇧⌘I)" aria-label="Canopy Pulse">
               <span id="icon-top-studio" class="btn-svg-wrap"></span>
               <span class="studio-top-label">Pulse</span>
+            </button>
+            <button id="btn-ai-agents" class="pill-btn ai-agent-top-btn" title="AI Agent Hub — Connect Claude, ChatGPT &amp; Gemini via MCP, CLI &amp; Local OpenAPI (⇧⌘M)" aria-label="AI Agent Hub">
+              <span id="icon-ai-agent-slot" class="btn-svg-wrap"></span>
+              <span class="ai-agent-top-label">AI</span>
+              <span id="ai-agent-live-dot" class="ai-agent-live-dot" title="Local Loopback AI Bridge Ready (127.0.0.1)"></span>
             </button>
             <button id="btn-toggle-shelf" class="pill-btn shelf-toggle-btn" title="Toggle Drop Basket / Shelf — Multi-Drive Staging (⇧⌘B)" aria-label="Toggle Drop Basket">
               <span id="icon-shelf-slot" class="btn-svg-wrap"></span>
@@ -203,13 +208,89 @@
 
           <!-- Transformed World Layer -->
           <div id="canvas-world">
+            <div id="groups-layer"></div>
             <svg id="wires-svg" xmlns="http://www.w3.org/2000/svg"></svg>
             <div id="cards-layer"></div>
+            <div id="snap-guides-layer" aria-hidden="true"></div>
+            <div id="marquee-lasso" class="marquee-lasso hidden" aria-hidden="true"></div>
           </div>
         </div>
 
         <!-- FIXED VIEWPORT HUD OVERLAY (100% IMMUNE TO WORLD BOUNDS OR SCROLLING) -->
         <div id="canvas-hud">
+          <!-- UNIFIED ZERO-OVERLAP TOP HUD RAIL (Group Jump Strip · Multi-Select Bar · Activity & OTA Stack) -->
+          <div id="canvas-top-hud-rail" class="canvas-top-hud-rail">
+            <!-- Quick Spatial Group Jump Strip (Appears when 1+ groups exist on canvas) -->
+            <div id="group-jump-strip" class="group-jump-strip hidden" role="navigation" aria-label="Spatial Groups"></div>
+
+            <!-- Multi-Folder Selection Floating Action Bar (⌘+Click headers or Shift+Drag lasso) -->
+            <div id="multi-card-bar" class="multi-card-bar hidden" role="toolbar" aria-label="Selected Folders Actions">
+              <span id="multi-card-count" class="mcb-count">2 Folders</span>
+              <button type="button" id="btn-mcb-group" class="primary-btn sm mcb-btn" title="Wrap selected folders into a movable Spatial Group (⌥⌘G)">⬚ Group</button>
+              <button type="button" id="btn-mcb-row" class="secondary-btn sm mcb-btn" title="Align selected folders in a neat horizontal row">↔ Row</button>
+              <button type="button" id="btn-mcb-grid" class="secondary-btn sm mcb-btn" title="Arrange selected folders in a compact grid">⊞ Grid</button>
+              <button type="button" id="btn-mcb-pin" class="secondary-btn sm mcb-btn" title="Pin / Unpin selected folders in spot (⇧⌘L)">📌 Lock Spot</button>
+              <button type="button" id="btn-mcb-clear" class="icon-btn subtle" title="Clear multi-folder selection (Esc)">×</button>
+            </div>
+
+            <!-- LIVE FILE TRANSFER, CLOUD SYNC & OTA UPDATE STACK (NEVER COLLIDES WITH GROUPS OR INSPECTOR) -->
+            <div id="activity-hud-stack" class="activity-hud-stack">
+              <!-- FLOATING IN-APP OTA UPDATE NOTIFICATION POP-UP CARD -->
+              <div id="update-banner-card" class="update-popup-card hidden" role="status" aria-live="polite">
+                <div class="update-popup-top">
+                  <div class="update-popup-brand">
+                    <span id="update-popup-logo-slot" class="brand-logo"></span>
+                    <div>
+                      <span class="update-popup-pill">NEW UPDATE AVAILABLE</span>
+                      <div id="update-banner-title" class="update-banner-title">Canopy Update Ready</div>
+                    </div>
+                  </div>
+                  <button id="btn-banner-close-x" class="icon-btn subtle" title="Dismiss for now">×</button>
+                </div>
+                <div id="update-banner-sub" class="update-banner-sub">A newer version of Canopy is available on NeoMyth GitHub. Click below to install &amp; restart automatically.</div>
+                <div id="update-banner-prog-wrap" class="update-prog-track hidden">
+                  <div id="update-banner-prog-fill" class="update-prog-fill" style="width:0%"></div>
+                </div>
+                <div class="update-popup-actions">
+                  <button id="btn-banner-install-update" class="primary-btn sm" style="flex:1">Update &amp; Restart</button>
+                  <button id="btn-banner-dismiss-update" class="secondary-btn sm">Later</button>
+                </div>
+              </div>
+
+              <div id="transfer-hud-card" class="activity-hud-card hidden" role="status" aria-live="polite">
+                <div class="act-hud-top">
+                  <span id="transfer-hud-title" class="act-hud-title">Copying files…</span>
+                  <span id="transfer-hud-pct" class="act-hud-pct">0%</span>
+                </div>
+                <div id="transfer-hud-sub" class="act-hud-sub">Preparing transfer…</div>
+                <div class="act-prog-track">
+                  <div id="transfer-hud-fill" class="act-prog-fill" style="width:0%"></div>
+                </div>
+                <div id="transfer-hud-controls" class="act-hud-controls hidden">
+                  <span id="transfer-hud-mode-badge" class="act-hud-badge">SSD Parallel</span>
+                  <div style="display:flex;gap:5px">
+                    <button type="button" id="btn-transfer-pause" class="secondary-btn sm act-ctrl-btn">⏸ Pause</button>
+                    <button type="button" id="btn-transfer-cancel" class="secondary-btn sm act-ctrl-btn">✕ Cancel</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="cloud-hud-card" class="activity-hud-card cloud-card hidden" role="status" aria-live="polite">
+                <div class="act-hud-top">
+                  <span id="cloud-hud-title" class="act-hud-title">Syncing to Cloud…</span>
+                  <div class="act-hud-top-right">
+                    <span id="cloud-hud-pct" class="act-hud-pct">0%</span>
+                    <button type="button" id="btn-dismiss-cloud-hud" class="act-hud-dismiss" title="Hide floating card (continues quietly in Sidebar)">×</button>
+                  </div>
+                </div>
+                <div id="cloud-hud-sub" class="act-hud-sub">Uploading changes…</div>
+                <div class="act-prog-track">
+                  <div id="cloud-hud-fill" class="act-prog-fill cloud-fill" style="width:0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Empty Canvas Welcome Card -->
           <div id="empty-canvas-hint" class="empty-hint hidden">
             <div class="empty-hint-card">
@@ -249,28 +330,6 @@
             </div>
           </div>
 
-          <!-- FLOATING IN-APP OTA UPDATE NOTIFICATION POP-UP CARD -->
-          <div id="update-banner-card" class="update-popup-card hidden" role="status" aria-live="polite">
-            <div class="update-popup-top">
-              <div class="update-popup-brand">
-                <span id="update-popup-logo-slot" class="brand-logo"></span>
-                <div>
-                  <span class="update-popup-pill">NEW UPDATE AVAILABLE</span>
-                  <div id="update-banner-title" class="update-banner-title">Canopy Update Ready</div>
-                </div>
-              </div>
-              <button id="btn-banner-close-x" class="icon-btn subtle" title="Dismiss for now">×</button>
-            </div>
-            <div id="update-banner-sub" class="update-banner-sub">A newer version of Canopy is available on NeoMyth GitHub. Click below to install &amp; restart automatically.</div>
-            <div id="update-banner-prog-wrap" class="update-prog-track hidden">
-              <div id="update-banner-prog-fill" class="update-prog-fill" style="width:0%"></div>
-            </div>
-            <div class="update-popup-actions">
-              <button id="btn-banner-install-update" class="primary-btn sm" style="flex:1">Update &amp; Restart</button>
-              <button id="btn-banner-dismiss-update" class="secondary-btn sm">Later</button>
-            </div>
-          </div>
-
           <!-- RIGHT DYNAMIC INSPECTOR DRAWER -->
           <aside id="inspector-drawer" class="inspector-panel hidden">
             <div class="fp-header">
@@ -282,38 +341,6 @@
             </div>
           </aside>
 
-          <!-- LIVE FILE TRANSFER & CLOUD SYNC PROGRESS HUD CARDS -->
-          <div id="activity-hud-stack" class="activity-hud-stack">
-            <div id="transfer-hud-card" class="activity-hud-card hidden" role="status" aria-live="polite">
-              <div class="act-hud-top">
-                <span id="transfer-hud-title" class="act-hud-title">Copying files…</span>
-                <span id="transfer-hud-pct" class="act-hud-pct">0%</span>
-              </div>
-              <div id="transfer-hud-sub" class="act-hud-sub">Preparing transfer…</div>
-              <div class="act-prog-track">
-                <div id="transfer-hud-fill" class="act-prog-fill" style="width:0%"></div>
-              </div>
-              <div id="transfer-hud-controls" class="act-hud-controls hidden">
-                <span id="transfer-hud-mode-badge" class="act-hud-badge">SSD Parallel</span>
-                <div style="display:flex;gap:5px">
-                  <button type="button" id="btn-transfer-pause" class="secondary-btn sm act-ctrl-btn">⏸ Pause</button>
-                  <button type="button" id="btn-transfer-cancel" class="secondary-btn sm act-ctrl-btn">✕ Cancel</button>
-                </div>
-              </div>
-            </div>
-
-            <div id="cloud-hud-card" class="activity-hud-card cloud-card hidden" role="status" aria-live="polite">
-              <div class="act-hud-top">
-                <span id="cloud-hud-title" class="act-hud-title">Syncing to Cloud…</span>
-                <span id="cloud-hud-pct" class="act-hud-pct">0%</span>
-              </div>
-              <div id="cloud-hud-sub" class="act-hud-sub">Uploading changes…</div>
-              <div class="act-prog-track">
-                <div id="cloud-hud-fill" class="act-prog-fill cloud-fill" style="width:0%"></div>
-              </div>
-            </div>
-          </div>
-
           <!-- BOTTOM-LEFT ARCHITECTURAL "CREATED BY NEOMYTH.AI" WATERMARK -->
           <div id="neomyth-watermark" class="neomyth-canvas-watermark" role="link" tabindex="0" title="Visit github.com/neomyth-ai">
             <span class="nm-wm-prefix">CREATED BY</span>
@@ -323,6 +350,14 @@
 
           <!-- FLOATING BOTTOM-CENTER SPATIAL HUD DOCK -->
           <div id="spatial-dock" class="spatial-dock" role="toolbar" aria-label="Spatial Canvas Controls">
+            <!-- Instant Spatial & File Undo / Redo (⌘Z · ⇧⌘Z) -->
+            <div class="dock-cluster">
+              <button id="btn-dock-undo" class="pill-btn dock-undo-btn" title="Nothing to Undo (⌘Z)" aria-label="Undo" disabled></button>
+              <button id="btn-dock-redo" class="pill-btn dock-undo-btn" title="Nothing to Redo (⇧⌘Z)" aria-label="Redo" disabled></button>
+            </div>
+
+            <span class="dock-sep"></span>
+
             <!-- Canvas Lock, Navigation & Auto-Chain -->
             <div class="dock-cluster">
               <button id="btn-canvas-lock" class="pill-btn dock-labeled-btn" title="Lock Canvas Movement — Scroll Hovered or Selected Folder Without Moving Canvas (⌘L)" aria-label="Lock Canvas">
@@ -359,8 +394,12 @@
 
             <span class="dock-sep"></span>
 
-            <!-- Spatial Sticky Note, New Folder, Recent & Center -->
+            <!-- Spatial Group, Sticky Note, New Folder, Recent & Center -->
             <div class="dock-cluster">
+              <button id="btn-add-group" class="pill-btn dock-labeled-btn dock-group-btn" title="Group Selected Folders or Create Spatial Group Container (⌥⌘G)">
+                <span id="icon-group-box-slot" class="btn-svg-wrap"></span>
+                <span>Group</span>
+              </button>
               <button id="btn-add-note" class="pill-btn dock-labeled-btn dock-accent-btn" title="Drop a Spatial Sticky Note or Zone Header onto Canvas (⌥⌘N)">
                 <span id="icon-note-slot" class="btn-svg-wrap"></span>
                 <span>Note</span>

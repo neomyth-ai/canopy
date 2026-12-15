@@ -4,7 +4,7 @@ set -e
 setopt null_glob
 cd "$(dirname "$0")"
 
-VER=${VER:-2.7.0}
+VER=${VER:-2.8.0}
 TEST_BUILD=${TEST_BUILD:-0}
 if [ "$TEST_BUILD" = "1" ]; then
   APP_DISPLAY_NAME="Canopy Test"

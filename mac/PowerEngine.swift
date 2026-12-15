@@ -5,6 +5,7 @@ import AVFoundation
 import PDFKit
 import ImageIO
 import DiskArbitration
+import IOKit
 
 // ============================================================================
 // MARK: - 1. ARCHIVES AS FOLDERS (VIRTUAL BROWSING & ON-DEMAND EXTRACTION)
@@ -2236,6 +2237,22 @@ final class PowerTransferController {
         return paused
     }
 
+    var isCancelled: Bool {
+        cond.lock()
+        defer { cond.unlock() }
+        return cancelled
+    }
+
+    /// Non-throwing C-callback friendly pause/cancel gate: blocks while paused, returns `true` if cancelled.
+    func waitIfPausedOrReturnCancelled() -> Bool {
+        cond.lock()
+        defer { cond.unlock() }
+        while paused && !cancelled {
+            cond.wait()
+        }
+        return cancelled
+    }
+
     /// Blocks cleanly inside background transfer worker while paused; throws NSError code 499 if cancelled.
     func waitIfPausedOrThrowIfCancelled() throws {
         cond.lock()
@@ -2248,24 +2265,64 @@ final class PowerTransferController {
         }
     }
 
-    /// Detects whether a destination path resides on a rotational HDD or external USB/network mount so Canopy
-    /// automatically switches from multi-file parallel SSD mode to head-safe serial 1-file-at-a-time mode!
+    private static let serialDriveCacheLock = NSLock()
+    private static var serialDriveCache: [String: Bool] = [:]
+
+    /// Queries IOKit & DiskArbitration to distinguish Solid-State NVMe/USB4 SSDs (6-lane parallel kernel I/O)
+    /// from Rotational spinning HDDs, SMB network shares, and Cloud fileprovider mounts (1-lane head-safe serial mode).
     static func prefersSerialDriveMode(for path: String) -> Bool {
         if FSInspector.isCloudPath(path) { return true }
         let u = URL(fileURLWithPath: path)
-        if let rv = try? u.resourceValues(forKeys: [.volumeIsInternalKey, .volumeIsLocalKey]) {
-            if rv.volumeIsLocal == false { return true }
-            if rv.volumeIsInternal == false {
-                // Check DiskArbitration protocol: Thunderbolt/NVMe can parallelize, USB/SMB stays serial
-                if let session = DASessionCreate(kCFAllocatorDefault),
-                   let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, u as CFURL),
-                   let desc = DADiskCopyDescription(disk) as? [String: Any] {
-                    let proto = (desc[kDADiskDescriptionBusNameKey as String] as? String ?? "").lowercased()
-                    if proto.contains("usb") { return true }
+        let rv = try? u.resourceValues(forKeys: [.volumeURLKey, .volumeIsInternalKey, .volumeIsLocalKey])
+        if rv?.volumeIsLocal == false { return true }
+
+        let volURL = rv?.volume ?? u
+        let volKey = volURL.path
+        serialDriveCacheLock.lock()
+        if let cached = serialDriveCache[volKey] {
+            serialDriveCacheLock.unlock()
+            return cached
+        }
+        serialDriveCacheLock.unlock()
+
+        var isSerial = false
+        if let session = DASessionCreate(kCFAllocatorDefault),
+           let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, volURL as CFURL) {
+            let ioMedia = DADiskCopyIOMedia(disk)
+            var foundMediumType = false
+            if ioMedia != 0 {
+                defer { IOObjectRelease(ioMedia) }
+                if let chars = IORegistryEntrySearchCFProperty(
+                    ioMedia,
+                    kIOServicePlane,
+                    "Device Characteristics" as CFString,
+                    kCFAllocatorDefault,
+                    IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)
+                ) as? [String: Any],
+                   let medium = (chars["Medium Type"] as? String)?.lowercased() {
+                    foundMediumType = true
+                    if medium.contains("rotational") {
+                        isSerial = true
+                    } else if medium.contains("solid state") {
+                        isSerial = false
+                    }
+                }
+            }
+            if !foundMediumType && rv?.volumeIsInternal == false {
+                if let desc = DADiskCopyDescription(disk) as? [String: Any] {
+                    let bus = (desc[kDADiskDescriptionBusNameKey as String] as? String ?? "").lowercased()
+                    let proto = (desc[kDADiskDescriptionDeviceProtocolKey as String] as? String ?? "").lowercased()
+                    if bus.contains("usb") || proto.contains("usb") {
+                        isSerial = true
+                    }
                 }
             }
         }
-        return false
+
+        serialDriveCacheLock.lock()
+        serialDriveCache[volKey] = isSerial
+        serialDriveCacheLock.unlock()
+        return isSerial
     }
 
     static func preflightConflicts(sources: [String], destDirPath: String) -> [[String: Any]] {
@@ -2344,7 +2401,7 @@ enum PowerSyncAndBench {
                 try fm.trashItem(at: dstURL, resultingItemURL: nil)
                 didReplace = true
             }
-            try fm.copyItem(at: srcURL, to: dstURL)
+            try FileOps.fastKernelCopyItem(from: srcURL, to: dstURL)
             if verifyChecksum {
                 if PowerHashEngine.quickSHA256(srcURL.path) != PowerHashEngine.quickSHA256(dstURL.path) {
                     try? fm.removeItem(at: dstURL)

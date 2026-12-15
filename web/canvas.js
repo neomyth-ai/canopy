@@ -185,13 +185,17 @@ window.AppState = {
   navForwardStack: [],
   _suppressNavPush: false,
   indexStatus: { isIndexing: false, currentTarget: "", totalEntries: 0 },
-  updateStatus: { currentVersion: "2.7.0", available: false, latestVersion: "2.7.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
+  updateStatus: { currentVersion: "2.8.0", available: false, latestVersion: "2.8.0", repo: "neomyth-ai/canopy", state: "idle", progress: 0, message: "" },
 
   cards: [],
   notes: [],
+  groups: [],
   scratchCards: [],
   scratchNotes: [],
+  scratchGroups: [],
   activeCardId: null,
+  activeGroupId: null,
+  selectedCardIds: new Set(),
   selectedPaths: new Set(),
   lastClickedPath: null,
   panX: 32,
@@ -201,6 +205,7 @@ window.AppState = {
 
 const cardDOMMap = new Map();
 const noteDOMMap = new Map();
+const groupDOMMap = new Map();
 const newlyConnectedChildIds = new Set();
 let wireRafPending = false;
 let panIdleTimer = null;
@@ -506,6 +511,8 @@ function serializeCardArray() {
       path: c.path,
       name: c.name,
       parentId: c.parentId || null,
+      groupId: c.groupId || null,
+      pinned: !!c.pinned,
       rootColor: c.rootColor,
       customColor: c.customColor || null,
       x: Math.round(c.x),
@@ -527,6 +534,7 @@ function serializeNoteArray() {
     body: n.body || "",
     color: n.color || "#fde047",
     style: n.style === "zone" ? "zone" : "note",
+    groupId: n.groupId || null,
     x: Math.round(n.x),
     y: Math.round(n.y),
     w: Math.round(n.w),
@@ -534,13 +542,32 @@ function serializeNoteArray() {
   }));
 }
 
+function serializeGroupArray() {
+  return (AppState.groups || []).map(g => ({
+    id: g.id,
+    title: g.title || "Folder Group",
+    color: g.color || "#38bdf8",
+    x: Math.round(g.x),
+    y: Math.round(g.y),
+    w: Math.round(g.w || 580),
+    h: Math.round(g.h || 390),
+    locked: !!g.locked,
+    collapsed: !!g.collapsed,
+    savedW: Math.round(g.savedW || g.w || 580),
+    savedH: Math.round(g.savedH || g.h || 390),
+    collapsedOffsets: g.collapsedOffsets || null
+  }));
+}
+
 function serializeActiveWorkspace() {
   const serializedCards = serializeCardArray();
   const serializedNotes = serializeNoteArray();
+  const serializedGroups = serializeGroupArray();
   const ws = AppState.workspaces.find(w => w.id === AppState.activeWorkspaceId);
   if (!ws) {
     AppState.scratchCards = serializedCards;
     AppState.scratchNotes = serializedNotes;
+    AppState.scratchGroups = serializedGroups;
     return;
   }
   ws.panX = snapPx(AppState.panX);
@@ -550,7 +577,297 @@ function serializeActiveWorkspace() {
   ws.activeCardId = AppState.activeCardId;
   ws.cards = serializedCards;
   ws.notes = serializedNotes;
+  ws.groups = serializedGroups;
 }
+
+/* ==================== UNIFIED SPATIAL CANVAS UNDO / REDO HISTORY ENGINE ==================== */
+const __canvasHistoryStacks = new Map(); // workspaceKey -> { undo: [{label, before, after}], redo: [] }
+const __cardEntriesMemory = new Map();   // path -> { entries, gitStatus }
+window.__canvasUndoSuppressDepth = 0;
+window.__unifiedUndoTimeline = [];       // chronological tokens: "canvas" | "disk"
+window.__unifiedRedoTimeline = [];
+
+function getActiveCanvasHistoryBucket() {
+  const key = AppState.activeWorkspaceId || "__scratch__";
+  if (!__canvasHistoryStacks.has(key)) {
+    __canvasHistoryStacks.set(key, { undo: [], redo: [] });
+  }
+  return __canvasHistoryStacks.get(key);
+}
+
+window.captureCanvasSnapshot = function() {
+  for (const c of (AppState.cards || [])) {
+    if (c && c.path && Array.isArray(c.entries) && c.entries.length > 0) {
+      __cardEntriesMemory.set(c.path, { entries: c.entries, gitStatus: c.gitStatus || null });
+    }
+  }
+  return {
+    workspaceKey: AppState.activeWorkspaceId || "__scratch__",
+    layoutMode: AppState.layoutMode || "right",
+    wireStyle: AppState.wireStyle || "metro",
+    canvasSurface: AppState.canvasSurface || "crosshairs",
+    viewMode: AppState.viewMode || "list",
+    activeCardId: AppState.activeCardId || null,
+    activeGroupId: AppState.activeGroupId || null,
+    groups: (AppState.groups || []).map(g => ({
+      id: g.id,
+      title: g.title || "Group",
+      color: g.color || "#38bdf8",
+      x: snapPx(g.x || 0),
+      y: snapPx(g.y || 0),
+      w: snapPx(g.w || 560),
+      h: snapPx(g.h || 380),
+      savedW: snapPx(g.savedW || g.w || 560),
+      savedH: snapPx(g.savedH || g.h || 380),
+      locked: !!g.locked,
+      collapsed: !!g.collapsed,
+      collapsedOffsets: g.collapsedOffsets ? JSON.parse(JSON.stringify(g.collapsedOffsets)) : null
+    })),
+    cards: (AppState.cards || []).map(c => ({
+      id: c.id,
+      path: c.path,
+      name: c.name,
+      parentId: c.parentId || null,
+      rootColor: c.rootColor || "#10b981",
+      x: snapPx(c.x || 0),
+      y: snapPx(c.y || 0),
+      w: snapPx(c.w || 288),
+      h: snapPx(c.h || 336),
+      pinned: !!c.pinned,
+      groupId: c.groupId || null,
+      sortBy: c.sortBy || "name",
+      sortAsc: c.sortAsc !== false,
+      groupBy: c.groupBy || "none",
+      showFilterBar: !!c.showFilterBar,
+      quickFilter: c.quickFilter || "all"
+    })),
+    notes: (AppState.notes || []).map(n => ({
+      id: n.id,
+      title: n.title || "",
+      body: n.body || "",
+      color: n.color || "#fde047",
+      style: n.style || "note",
+      x: snapPx(n.x || 0),
+      y: snapPx(n.y || 0),
+      w: snapPx(n.w || 252),
+      h: snapPx(n.h || 176),
+      groupId: n.groupId || null
+    }))
+  };
+};
+
+function canvasSnapshotSignature(snap) {
+  if (!snap) return "";
+  return JSON.stringify({
+    layoutMode: snap.layoutMode,
+    wireStyle: snap.wireStyle,
+    canvasSurface: snap.canvasSurface,
+    viewMode: snap.viewMode,
+    groups: snap.groups,
+    cards: snap.cards,
+    notes: snap.notes
+  });
+}
+
+window.commitCanvasUndoSnapshot = function(label, beforeSnap) {
+  if (!beforeSnap || window.__canvasUndoSuppressDepth > 0) return false;
+  const curKey = AppState.activeWorkspaceId || "__scratch__";
+  if (beforeSnap.workspaceKey !== curKey) return false;
+  const afterSnap = window.captureCanvasSnapshot();
+  if (canvasSnapshotSignature(beforeSnap) === canvasSnapshotSignature(afterSnap)) {
+    return false;
+  }
+  const bucket = getActiveCanvasHistoryBucket();
+  bucket.undo.push({ label: label || "Canvas Change", before: beforeSnap, after: afterSnap });
+  if (bucket.undo.length > 60) bucket.undo.shift();
+  bucket.redo.length = 0;
+
+  window.__unifiedUndoTimeline.push("canvas");
+  if (window.__unifiedUndoTimeline.length > 120) window.__unifiedUndoTimeline.shift();
+  window.__unifiedRedoTimeline = window.__unifiedRedoTimeline.filter(k => k !== "canvas");
+
+  if (typeof window.syncUndoStatusUI === "function") {
+    window.syncUndoStatusUI(AppState.undoStatus);
+  }
+  return true;
+};
+
+window.runCanvasUndoBatch = function(label, fn) {
+  if (window.__canvasUndoSuppressDepth > 0) {
+    return fn();
+  }
+  const before = window.captureCanvasSnapshot();
+  window.__canvasUndoSuppressDepth++;
+  let res;
+  try {
+    res = fn();
+  } finally {
+    window.__canvasUndoSuppressDepth--;
+  }
+  if (res && typeof res.then === "function") {
+    return res.then((val) => {
+      window.commitCanvasUndoSnapshot(label, before);
+      return val;
+    });
+  }
+  window.commitCanvasUndoSnapshot(label, before);
+  return res;
+};
+
+window.getCanvasUndoStatus = function() {
+  const bucket = getActiveCanvasHistoryBucket();
+  return {
+    canUndo: bucket.undo.length > 0,
+    undoLabel: bucket.undo.length > 0 ? bucket.undo[bucket.undo.length - 1].label : "",
+    undoCount: bucket.undo.length,
+    canRedo: bucket.redo.length > 0,
+    redoLabel: bucket.redo.length > 0 ? bucket.redo[bucket.redo.length - 1].label : "",
+    redoCount: bucket.redo.length
+  };
+};
+
+window.clearCanvasUndoHistoryForWorkspace = function(wsId) {
+  __canvasHistoryStacks.delete(wsId || "__scratch__");
+  if (typeof window.syncUndoStatusUI === "function") window.syncUndoStatusUI(AppState.undoStatus);
+};
+
+window.restoreCanvasSnapshot = async function(snap) {
+  if (!snap) return;
+  window.__canvasUndoSuppressDepth++;
+  try {
+    if (AppState.activePage === "studio" && typeof window.switchToCanvasPage === "function") {
+      window.switchToCanvasPage();
+    }
+    for (const c of (AppState.cards || [])) {
+      if (c && c.path && Array.isArray(c.entries) && c.entries.length > 0) {
+        __cardEntriesMemory.set(c.path, { entries: c.entries, gitStatus: c.gitStatus || null });
+      }
+    }
+
+    AppState.layoutMode = snap.layoutMode || "right";
+    AppState.wireStyle = snap.wireStyle || "metro";
+    AppState.canvasSurface = snap.canvasSurface || "crosshairs";
+    AppState.viewMode = snap.viewMode || "list";
+
+    ["right", "down", "radial", "grid"].forEach(m => {
+      document.getElementById(`btn-layout-${m}`)?.classList.toggle("active", m === AppState.layoutMode);
+    });
+    document.getElementById("btn-view-list")?.classList.toggle("active", AppState.viewMode === "list");
+    document.getElementById("btn-view-grid")?.classList.toggle("active", AppState.viewMode === "grid");
+    const vpEl = document.getElementById("canvas-viewport");
+    if (vpEl && AppState.canvasSurface !== "wallpaper") {
+      vpEl.dataset.surface = AppState.canvasSurface;
+    }
+    if (typeof window.syncSurfaceAndWireLabels === "function") {
+      window.syncSurfaceAndWireLabels();
+    }
+
+    const targetGrpIds = new Set((snap.groups || []).map(g => g.id));
+    for (const [gid, dom] of groupDOMMap.entries()) {
+      if (!targetGrpIds.has(gid)) {
+        dom.remove();
+        groupDOMMap.delete(gid);
+      }
+    }
+    AppState.groups = (snap.groups || []).map(g => ({
+      ...g,
+      collapsedOffsets: g.collapsedOffsets ? JSON.parse(JSON.stringify(g.collapsedOffsets)) : null
+    }));
+
+    const targetNoteIds = new Set((snap.notes || []).map(n => n.id));
+    for (const [nid, dom] of noteDOMMap.entries()) {
+      if (!targetNoteIds.has(nid)) {
+        dom.remove();
+        noteDOMMap.delete(nid);
+      }
+    }
+    AppState.notes = (snap.notes || []).map(n => ({ ...n }));
+
+    const prevCardsById = new Map((AppState.cards || []).map(c => [c.id, c]));
+    const targetCardIds = new Set((snap.cards || []).map(c => c.id));
+    for (const [cid, dom] of cardDOMMap.entries()) {
+      if (!targetCardIds.has(cid)) {
+        dom.remove();
+        cardDOMMap.delete(cid);
+      }
+    }
+
+    const cardsNeedingFetch = [];
+    AppState.cards = (snap.cards || []).map(sc => {
+      const prev = prevCardsById.get(sc.id);
+      const cached = (prev && Array.isArray(prev.entries) && prev.entries.length > 0)
+        ? { entries: prev.entries, gitStatus: prev.gitStatus || null }
+        : __cardEntriesMemory.get(sc.path);
+      const restored = {
+        ...sc,
+        isLoading: !cached,
+        entries: cached ? sortEntries([...cached.entries], sc.sortBy || "name", sc.sortAsc !== false) : [],
+        gitStatus: cached ? cached.gitStatus : null
+      };
+      if (!cached) cardsNeedingFetch.push(restored);
+      return restored;
+    });
+
+    AppState.activeGroupId = (snap.activeGroupId && targetGrpIds.has(snap.activeGroupId)) ? snap.activeGroupId : null;
+    AppState.activeCardId = (snap.activeCardId && targetCardIds.has(snap.activeCardId))
+      ? snap.activeCardId
+      : (AppState.cards[0] ? AppState.cards[0].id : null);
+    AppState.selectedCardIds.clear();
+
+    for (const n of AppState.notes) window.renderNoteDOM(n);
+    for (const c of AppState.cards) {
+      const existingDom = cardDOMMap.get(c.id);
+      if (existingDom) {
+        existingDom.style.transition = "left 190ms cubic-bezier(0.22,1,0.36,1), top 190ms cubic-bezier(0.22,1,0.36,1), width 190ms cubic-bezier(0.22,1,0.36,1), height 190ms cubic-bezier(0.22,1,0.36,1)";
+        setTimeout(() => { existingDom.style.transition = ""; scheduleWiresRedraw(); }, 210);
+      }
+      renderCardDOM(c);
+    }
+    for (const g of AppState.groups) window.renderGroupDOM(g);
+
+    if (AppState.activeCardId) {
+      setActiveCard(AppState.activeCardId);
+    } else {
+      const bar = document.getElementById("breadcrumb-bar");
+      if (bar) bar.innerHTML = `<span id="active-root-title" class="tb-title">Canopy</span>`;
+    }
+
+    document.getElementById("empty-canvas-hint")?.classList.toggle("hidden", AppState.cards.length > 0 || AppState.notes.length > 0);
+    window.syncMultiCardSelectionUI && window.syncMultiCardSelectionUI();
+    window.renderGroupJumpStrip && window.renderGroupJumpStrip();
+    renderSidebar();
+    syncWatchedFolders();
+    scheduleWiresRedraw();
+    drawMinimap();
+    scheduleSaveState();
+
+    if (cardsNeedingFetch.length > 0) {
+      Promise.all(cardsNeedingFetch.map(c => loadCardDirectory(c, workspaceSwitchGen))).then(() => scheduleWiresRedraw());
+    }
+  } finally {
+    window.__canvasUndoSuppressDepth--;
+  }
+};
+
+window.performCanvasUndo = async function() {
+  const bucket = getActiveCanvasHistoryBucket();
+  if (bucket.undo.length === 0) return null;
+  const entry = bucket.undo.pop();
+  const currentAfter = window.captureCanvasSnapshot();
+  bucket.redo.push({ label: entry.label, before: entry.before, after: currentAfter });
+  await window.restoreCanvasSnapshot(entry.before);
+  return entry;
+};
+
+window.performCanvasRedo = async function() {
+  const bucket = getActiveCanvasHistoryBucket();
+  if (bucket.redo.length === 0) return null;
+  const entry = bucket.redo.pop();
+  const currentBefore = window.captureCanvasSnapshot();
+  bucket.undo.push({ label: entry.label, before: currentBefore, after: entry.after });
+  await window.restoreCanvasSnapshot(entry.after);
+  return entry;
+};
 
 window.scheduleSaveState = function() {
   clearTimeout(saveTimer);
@@ -562,6 +879,7 @@ window.scheduleSaveState = function() {
       workspaces: AppState.workspaces,
       scratchCards: AppState.scratchCards || [],
       scratchNotes: AppState.scratchNotes || [],
+      scratchGroups: AppState.scratchGroups || [],
       scratchPanX: snapPx(AppState.panX),
       scratchPanY: snapPx(AppState.panY),
       scratchZoom: AppState.zoom,
@@ -595,22 +913,31 @@ window.clearToFreshCanvas = function() {
   workspaceSwitchGen += 1;
   AppState.activeWorkspaceId = null;
   AppState.activeCardId = null;
+  AppState.activeGroupId = null;
+  AppState.selectedCardIds.clear();
   AppState.selectedPaths.clear();
   AppState.cards = [];
   AppState.notes = [];
+  AppState.groups = [];
   AppState.scratchCards = [];
   AppState.scratchNotes = [];
+  AppState.scratchGroups = [];
   AppState.panX = 32;
   AppState.panY = 28;
   AppState.zoom = 1.0;
 
   cardDOMMap.clear();
   noteDOMMap.clear();
+  groupDOMMap.clear();
+  const gLayer = document.getElementById("groups-layer");
+  if (gLayer) gLayer.innerHTML = "";
   const layer = document.getElementById("cards-layer");
   if (layer) layer.innerHTML = "";
   const bar = document.getElementById("breadcrumb-bar");
   if (bar) bar.innerHTML = `<span id="active-root-title" class="tb-title">Canopy</span>`;
 
+  window.syncMultiCardSelectionUI && window.syncMultiCardSelectionUI();
+  window.renderGroupJumpStrip && window.renderGroupJumpStrip();
   applyViewportTransform();
   renderSidebar();
   syncWatchedFolders();
@@ -761,10 +1088,15 @@ window.applyThemeAndStyle = function(opts = {}) {
   const nextPaletteKey = `${activeTheme}:${AppState.colorLogic || "depth"}:${AppState.cardDesign || "glass"}`;
   if (opts.forceRebuild || nextPaletteKey !== lastAppliedCardPaletteKey) {
     lastAppliedCardPaletteKey = nextPaletteKey;
+    (AppState.groups || []).forEach(g => window.renderGroupDOM && window.renderGroupDOM(g));
     AppState.cards.forEach(c => renderCardDOM(c));
     (AppState.notes || []).forEach(n => window.renderNoteDOM(n));
+    window.renderGroupJumpStrip && window.renderGroupJumpStrip();
     renderSidebar();
   } else {
+    (AppState.groups || []).forEach(g => {
+      if (!groupDOMMap.get(g.id)?.isConnected && window.renderGroupDOM) window.renderGroupDOM(g);
+    });
     AppState.cards.forEach(c => {
       if (!cardDOMMap.get(c.id)?.isConnected) renderCardDOM(c);
     });
@@ -820,6 +1152,7 @@ function drawAllWires() {
   const svg = document.getElementById("wires-svg");
   const OFFSET = 20000;
   const byId = new Map(AppState.cards.map(c => [c.id, c]));
+  const grpById = new Map((AppState.groups || []).map(g => [g.id, g]));
   const parts = [];
 
   for (const child of AppState.cards) {
@@ -827,41 +1160,54 @@ function drawAllWires() {
     const parent = byId.get(child.parentId);
     if (!parent) continue;
 
-    let anchorY = parent.y + 52;
-    const parentEl = cardDOMMap.get(parent.id);
-    if (parentEl) {
-      const listEl = parentEl.querySelector(".card-list");
-      const rowEl = window.findEntryElement(listEl, child.path);
-      if (listEl && rowEl) {
-        const rawY = rowEl.offsetTop + rowEl.offsetHeight * 0.5 - listEl.scrollTop;
-        const clamped = Math.max(4, Math.min(listEl.clientHeight - 4, rawY));
-        anchorY = parent.y + listEl.offsetTop + clamped;
+    const parentGrp = parent.groupId ? grpById.get(parent.groupId) : null;
+    const childGrp = child.groupId ? grpById.get(child.groupId) : null;
+    const parentCollapsed = !!(parentGrp && parentGrp.collapsed);
+    const childCollapsed = !!(childGrp && childGrp.collapsed);
+    if (parentCollapsed && childCollapsed && parentGrp.id === childGrp.id) {
+      continue;
+    }
+
+    const pBox = parentCollapsed ? parentGrp : parent;
+    const cBox = childCollapsed ? childGrp : child;
+
+    let anchorY = parentCollapsed ? (parentGrp.y + parentGrp.h * 0.5) : (parent.y + 52);
+    if (!parentCollapsed) {
+      const parentEl = cardDOMMap.get(parent.id);
+      if (parentEl) {
+        const listEl = parentEl.querySelector(".card-list");
+        const rowEl = window.findEntryElement(listEl, child.path);
+        if (listEl && rowEl) {
+          const rawY = rowEl.offsetTop + rowEl.offsetHeight * 0.5 - listEl.scrollTop;
+          const clamped = Math.max(4, Math.min(listEl.clientHeight - 4, rawY));
+          anchorY = parent.y + listEl.offsetTop + clamped;
+        }
       }
     }
 
-    const childHeaderY = child.y + 22;
+    const childHeaderY = childCollapsed ? (childGrp.y + childGrp.h * 0.5) : (child.y + 22);
     let x1, y1, x2, y2, c1x, c1y, c2x, c2y;
 
-    if (child.x >= parent.x + parent.w * 0.48) {
-      x1 = parent.x + parent.w;
+    if (cBox.x >= pBox.x + pBox.w * 0.48) {
+      x1 = pBox.x + pBox.w;
       y1 = anchorY;
-      x2 = child.x;
+      x2 = cBox.x;
       y2 = childHeaderY;
       const dx = Math.max(48, Math.abs(x2 - x1) * 0.48);
       c1x = x1 + dx; c1y = y1;
       c2x = x2 - dx; c2y = y2;
-    } else if (child.x + child.w <= parent.x + parent.w * 0.35) {
-      x1 = parent.x;
+    } else if (cBox.x + cBox.w <= pBox.x + pBox.w * 0.35) {
+      x1 = pBox.x;
       y1 = anchorY;
-      x2 = child.x + child.w;
+      x2 = cBox.x + cBox.w;
       y2 = childHeaderY;
       const dx = Math.max(48, Math.abs(x2 - x1) * 0.48);
       c1x = x1 - dx; c1y = y1;
       c2x = x2 + dx; c2y = y2;
     } else {
-      x1 = parent.x;
+      x1 = pBox.x;
       y1 = anchorY;
-      x2 = child.x;
+      x2 = cBox.x;
       y2 = childHeaderY;
       const bow = 32;
       c1x = Math.min(x1, x2) - bow; c1y = y1;
@@ -926,13 +1272,21 @@ function getWorldBounds() {
   const viewBottom = viewTop + vh / AppState.zoom;
 
   let minX = viewLeft, minY = viewTop, maxX = viewRight, maxY = viewBottom;
+  for (const g of (AppState.groups || [])) {
+    minX = Math.min(minX, g.x - 40);
+    minY = Math.min(minY, g.y - 40);
+    maxX = Math.max(maxX, g.x + g.w + 40);
+    maxY = Math.max(maxY, g.y + g.h + 40);
+  }
   for (const c of AppState.cards) {
+    if (window.isCardHiddenByCollapsedGroup && window.isCardHiddenByCollapsedGroup(c)) continue;
     minX = Math.min(minX, c.x - 40);
     minY = Math.min(minY, c.y - 40);
     maxX = Math.max(maxX, c.x + c.w + 40);
     maxY = Math.max(maxY, c.y + c.h + 40);
   }
   for (const n of (AppState.notes || [])) {
+    if (window.isNoteHiddenByCollapsedGroup && window.isNoteHiddenByCollapsedGroup(n)) continue;
     minX = Math.min(minX, n.x - 40);
     minY = Math.min(minY, n.y - 40);
     maxX = Math.max(maxX, n.x + n.w + 40);
@@ -943,7 +1297,7 @@ function getWorldBounds() {
 
 function drawMinimap() {
   const wrap = document.getElementById("minimap-container");
-  if (!AppState.showMinimap || (AppState.cards.length === 0 && (!AppState.notes || AppState.notes.length === 0))) {
+  if (!AppState.showMinimap || (AppState.cards.length === 0 && (!AppState.notes || AppState.notes.length === 0) && (!AppState.groups || AppState.groups.length === 0))) {
     wrap.classList.add("hidden");
     return;
   }
@@ -974,7 +1328,32 @@ function drawMinimap() {
 
   const isBrutal = AppState.theme === "neobrutalism";
   const isLight = AppState.colorMode === "light";
+  for (const g of (AppState.groups || [])) {
+    const rx = offX + (g.x - b.minX) * scale;
+    const ry = offY + (g.y - b.minY) * scale;
+    const rw = Math.max(8, g.w * scale);
+    const rh = Math.max(5, g.h * scale);
+    ctx.fillStyle = hexToRgba(g.color || "#38bdf8", g.collapsed ? 0.45 : 0.16);
+    ctx.strokeStyle = hexToRgba(g.color || "#38bdf8", g.locked ? 0.92 : 0.65);
+    if (!g.collapsed && g._contourPathD && typeof Path2D === "function") {
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.scale(scale, scale);
+      ctx.lineWidth = (g.locked ? 1.4 : 1.0) / Math.max(0.02, scale);
+      const p2d = new Path2D(g._contourPathD);
+      ctx.fill(p2d);
+      ctx.stroke(p2d);
+      ctx.restore();
+    } else {
+      ctx.lineWidth = g.locked ? 1.4 : 1.0;
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, rw, rh, 3);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
   for (const n of (AppState.notes || [])) {
+    if (window.isNoteHiddenByCollapsedGroup && window.isNoteHiddenByCollapsedGroup(n)) continue;
     const rx = offX + (n.x - b.minX) * scale;
     const ry = offY + (n.y - b.minY) * scale;
     const rw = Math.max(6, n.w * scale);
@@ -985,6 +1364,7 @@ function drawMinimap() {
     ctx.fill();
   }
   for (const c of AppState.cards) {
+    if (window.isCardHiddenByCollapsedGroup && window.isCardHiddenByCollapsedGroup(c)) continue;
     const rx = offX + (c.x - b.minX) * scale;
     const ry = offY + (c.y - b.minY) * scale;
     const rw = Math.max(6, c.w * scale);
@@ -1395,7 +1775,10 @@ window.loadCardDirectory = async function(card, expectedGen) {
 };
 
 function syncWatchedFolders() {
-  document.getElementById("empty-canvas-hint").classList.toggle("hidden", AppState.cards.length > 0 || (AppState.notes && AppState.notes.length > 0));
+  document.getElementById("empty-canvas-hint").classList.toggle(
+    "hidden",
+    AppState.cards.length > 0 || (AppState.notes && AppState.notes.length > 0) || (AppState.groups && AppState.groups.length > 0)
+  );
   clearTimeout(watchTimerDebounce);
   watchTimerDebounce = setTimeout(() => {
     const paths = AppState.cards.map(c => c.path);
@@ -1436,7 +1819,14 @@ window.renderCardDOM = function(card) {
   el.style.height = `${snapPx(card.h)}px`;
   el.style.setProperty("--card-accent", accent);
   el.style.setProperty("--branch-bg", hexToRgba(accent, 0.24));
+  const cardGrp = window.getGroupForCard ? window.getGroupForCard(card) : null;
+  const hiddenByGroup = !!(cardGrp && cardGrp.collapsed);
+  const lockedByGroup = !!(cardGrp && cardGrp.locked);
   el.classList.toggle("focused", card.id === AppState.activeCardId);
+  el.classList.toggle("multi-selected", AppState.selectedCardIds.has(card.id));
+  el.classList.toggle("is-pinned", !!card.pinned);
+  el.classList.toggle("in-locked-group", lockedByGroup);
+  el.classList.toggle("hidden-in-collapsed-group", hiddenByGroup);
 
   const openChildrenByPath = new Map();
   AppState.cards.filter(c => c.parentId === card.id).forEach(c => {
@@ -1628,6 +2018,7 @@ window.renderCardDOM = function(card) {
         <div class="card-subtitle" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px">${archivePillHTML}${gitPillHTML}<span>${escapeHTML(subParts.join(" · "))}</span></div>
       </div>
       <div class="card-hdr-actions">
+        <button class="card-hdr-btn card-pin-toggle${(card.pinned || lockedByGroup) ? " sorted is-locked-pin" : ""}" title="${lockedByGroup ? `Locked in spot by group “${escapeHTML(cardGrp.title || "Group")}” (Click 🔒 on group header to unlock)` : (card.pinned ? "Pinned in Spot — Click to Unlock Movement (⇧⌘L)" : "Pin Folder in Spot on Canvas (⇧⌘L)")}">${lockedByGroup ? CanopyIcons.lockClosed : CanopyIcons.pinSpot}</button>
         ${(!card.isVirtual && !card.isOffline && !card.isArchiveView) ? `<button class="card-hdr-btn card-cmd-toggle${card.showCmdBar ? " sorted" : ""}" title="Path Jump or Run Command Here (code ., git status, zsh · ⌘G)">&gt;_</button>` : ""}
         <button class="card-hdr-btn card-filter-toggle${(card.showFilterBar || qf !== "all") ? " sorted" : ""}" title="Toggle Quick Media Filters">${CanopyIcons.filter}</button>
         <button class="card-hdr-btn card-group-btn" title="Sort, Columns & Group By">${CanopyIcons.group}</button>
@@ -1662,6 +2053,19 @@ window.renderCardDOM = function(card) {
     <div class="card-list${AppState.viewMode === "grid" ? " grid-mode" : ""}">${rowsHTML}</div>
     <div class="card-resizer" title="Drag to resize card"></div>
   `;
+
+  const pinToggleBtn = el.querySelector(".card-pin-toggle");
+  if (pinToggleBtn) {
+    pinToggleBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (lockedByGroup && cardGrp) {
+        window.pulseLockedElement && window.pulseLockedElement(groupDOMMap.get(cardGrp.id) || el);
+        toast(`Locked by group “${cardGrp.title}” — click 🔒 on the group header to unlock`);
+        return;
+      }
+      window.toggleCardPinInSpot(card.id);
+    });
+  }
 
   const cmdToggleBtn = el.querySelector(".card-cmd-toggle");
   const gitPillBtn = el.querySelector(".card-git-pill");
@@ -1748,6 +2152,9 @@ window.renderCardDOM = function(card) {
     }, { passive: true });
   }
 
+  if (cardGrp && !cardGrp.collapsed && window.updateGroupContourLive) {
+    window.updateGroupContourLive(cardGrp);
+  }
   scheduleWiresRedraw();
 };
 
@@ -1766,29 +2173,140 @@ function attachCardInteractions(el, card) {
     const hdr = e.target.closest(".card-header");
     if (hdr && !e.target.closest("button") && e.button === 0) {
       e.stopPropagation();
+      // ⌘+Click on card header toggles multi-folder selection for instant grouping / alignment!
+      if (e.metaKey) {
+        if (AppState.selectedCardIds.size === 0 && AppState.activeCardId && AppState.activeCardId !== card.id) {
+          AppState.selectedCardIds.add(AppState.activeCardId);
+        }
+        if (AppState.selectedCardIds.has(card.id)) AppState.selectedCardIds.delete(card.id);
+        else AppState.selectedCardIds.add(card.id);
+        window.syncMultiCardSelectionUI();
+        return;
+      }
+      if (!AppState.selectedCardIds.has(card.id) && AppState.selectedCardIds.size > 0) {
+        window.clearMultiCardSelection();
+      }
       if (AppState.canvasLocked) return;
+      if (window.isCardLockedInSpot(card)) {
+        const g = window.getGroupForCard(card);
+        window.pulseLockedElement(g ? (groupDOMMap.get(g.id) || el) : el);
+        toast(g && g.locked
+          ? `Group “${g.title}” is locked in spot — click 🔒 on group header to move`
+          : `“${card.name}” is pinned in spot — click 📌 or press ⇧⌘L to unlock`);
+        return;
+      }
+
       const startX = e.clientX;
       const startY = e.clientY;
-      const moveSubtree = e.shiftKey ? collectSubtreeCards(card.id) : [card];
-      const origPositions = moveSubtree.map(c => ({ c, x: c.x, y: c.y }));
+      let moveSet;
+      if (AppState.selectedCardIds.has(card.id) && AppState.selectedCardIds.size > 1) {
+        moveSet = AppState.cards.filter(c => AppState.selectedCardIds.has(c.id) && !window.isCardLockedInSpot(c));
+      } else if (e.shiftKey) {
+        moveSet = collectSubtreeCards(card.id).filter(c => !window.isCardLockedInSpot(c));
+      } else {
+        moveSet = [card];
+      }
+      if (moveSet.length === 0) return;
+
+      const movingIdSet = new Set(moveSet.map(c => c.id));
+      const dragUndoBefore = window.captureCanvasSnapshot();
+      const origPositions = moveSet.map(c => ({ c, x: c.x, y: c.y, prevGroupId: c.groupId || null }));
+      const leadOrig = origPositions.find(p => p.c.id === card.id) || origPositions[0];
+      let hoveredDropGroup = null;
+      let didDrag = false;
+      let lastAltKey = e.altKey;
 
       const onMove = (ev) => {
-        const dx = (ev.clientX - startX) / AppState.zoom;
-        const dy = (ev.clientY - startY) / AppState.zoom;
+        lastAltKey = ev.altKey;
+        const rawDx = (ev.clientX - startX) / AppState.zoom;
+        const rawDy = (ev.clientY - startY) / AppState.zoom;
+        if (!didDrag && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 3) didDrag = true;
+
+        const snapped = window.computeMagneticSnap(
+          leadOrig.x + rawDx,
+          leadOrig.y + rawDy,
+          leadOrig.c.w,
+          leadOrig.c.h,
+          movingIdSet,
+          null,
+          ev.altKey
+        );
+        const effDx = snapped.x - leadOrig.x;
+        const effDy = snapped.y - leadOrig.y;
+
         for (const item of origPositions) {
-          item.c.x = snapPx(item.x + dx);
-          item.c.y = snapPx(item.y + dy);
+          item.c.x = snapPx(item.x + effDx);
+          item.c.y = snapPx(item.y + effDy);
           const dom = cardDOMMap.get(item.c.id);
           if (dom) {
             dom.style.left = `${item.c.x}px`;
             dom.style.top = `${item.c.y}px`;
           }
         }
+
+        // Reshape any unlocked groups containing the dragged card(s) LIVE at 120fps as the user customizes layout!
+        const liveGroups = new Set();
+        for (const item of origPositions) {
+          if (item.c.groupId) liveGroups.add(item.c.groupId);
+        }
+        liveGroups.forEach(gid => {
+          const grp = (AppState.groups || []).find(g => g.id === gid);
+          if (grp && !grp.locked && !grp.collapsed && !ev.altKey) {
+            window.updateGroupContourLive(grp);
+          }
+        });
+
+        const candidateGrp = !ev.altKey ? window.findUnlockedGroupForRect(leadOrig.c, leadOrig.c.groupId || null) : null;
+        if (candidateGrp !== hoveredDropGroup) {
+          if (hoveredDropGroup) groupDOMMap.get(hoveredDropGroup.id)?.classList.remove("is-drop-target");
+          hoveredDropGroup = candidateGrp;
+          if (hoveredDropGroup) groupDOMMap.get(hoveredDropGroup.id)?.classList.add("is-drop-target");
+        }
         scheduleWiresRedraw();
       };
       const onUp = () => {
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
+        window.clearSnapGuides();
+        if (hoveredDropGroup) groupDOMMap.get(hoveredDropGroup.id)?.classList.remove("is-drop-target");
+
+        if (didDrag) {
+          const touchedGroupIds = new Set();
+          for (const item of origPositions) {
+            const c = item.c;
+            const oldGid = c.groupId || null;
+            if (oldGid) touchedGroupIds.add(oldGid);
+            if (lastAltKey) {
+              // Option-dragging a card explicitly detaches it from its group
+              if (oldGid) {
+                const oldG = (AppState.groups || []).find(g => g.id === oldGid);
+                if (oldG && !oldG.locked) {
+                  c.groupId = null;
+                  toast(`Removed “${c.name}” from “${oldG.title}”`);
+                }
+              }
+            } else {
+              // Check if dropped onto a DIFFERENT unlocked group; otherwise keep existing membership & adapt group contour!
+              const hitOtherGrp = window.findUnlockedGroupForRect(c, oldGid);
+              if (hitOtherGrp) {
+                c.groupId = hitOtherGrp.id;
+                touchedGroupIds.add(hitOtherGrp.id);
+              }
+            }
+          }
+          touchedGroupIds.forEach(gid => {
+            const grp = (AppState.groups || []).find(g => g.id === gid);
+            if (grp) {
+              if (!grp.locked && !grp.collapsed) window.fitGroupToMembers(grp);
+              window.renderGroupDOM(grp);
+            }
+          });
+          window.renderGroupJumpStrip();
+          window.commitCanvasUndoSnapshot(
+            moveSet.length > 1 ? `Move ${moveSet.length} Folders` : `Move “${card.name}”`,
+            dragUndoBefore
+          );
+        }
         scheduleSaveState();
       };
       window.addEventListener("mousemove", onMove);
@@ -1799,20 +2317,36 @@ function attachCardInteractions(el, card) {
     if (e.target.closest(".card-resizer") && e.button === 0) {
       e.stopPropagation();
       e.preventDefault();
+      if (AppState.canvasLocked || window.isCardLockedInSpot(card)) {
+        window.pulseLockedElement(el);
+        toast("Folder is locked in spot — unlock before resizing");
+        return;
+      }
       const startX = e.clientX;
       const startY = e.clientY;
       const origW = el.offsetWidth;
       const origH = card.h;
+      const resizeUndoBefore = window.captureCanvasSnapshot();
+      const memberGrp = window.getGroupForCard(card);
       const onMove = (ev) => {
         card.w = snapPx(Math.max(228, origW + (ev.clientX - startX) / AppState.zoom));
         card.h = snapPx(Math.max(136, origH + (ev.clientY - startY) / AppState.zoom));
         el.style.width = `${card.w}px`;
         el.style.height = `${card.h}px`;
+        if (memberGrp && !memberGrp.locked && !memberGrp.collapsed) {
+          window.updateGroupContourLive(memberGrp);
+        }
         scheduleWiresRedraw();
       };
       const onUp = () => {
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
+        const grp = window.getGroupForCard(card);
+        if (grp && !grp.locked && !grp.collapsed) {
+          window.fitGroupToMembers(grp);
+          window.renderGroupDOM(grp);
+        }
+        window.commitCanvasUndoSnapshot(`Resize “${card.name}”`, resizeUndoBefore);
         scheduleSaveState();
       };
       window.addEventListener("mousemove", onMove);
@@ -1852,11 +2386,13 @@ function attachCardInteractions(el, card) {
 
     const sortBtn = e.target.closest(".card-col-btn");
     if (sortBtn) {
+      const sortBefore = window.captureCanvasSnapshot();
       const col = sortBtn.dataset.sort;
       if (card.sortBy === col) card.sortAsc = !card.sortAsc;
       else { card.sortBy = col; card.sortAsc = (col === "name" || col === "kind"); }
       card.entries = sortEntries(card.entries || [], card.sortBy, card.sortAsc);
       renderCardDOM(card);
+      window.commitCanvasUndoSnapshot(`Sort “${card.name}” by ${col}`, sortBefore);
       scheduleSaveState();
       return;
     }
@@ -1926,16 +2462,37 @@ function collectSubtreeCards(rootId) {
 function findNonOverlappingSlot(prefX, prefY, w, h) {
   let x = snapPx(prefX);
   let y = snapPx(prefY);
-  const boxes = [...AppState.cards, ...(AppState.notes || [])];
-  for (let attempt = 0; attempt < 24; attempt++) {
+  const visibleGroups = (AppState.groups || []).filter(g => true);
+  const groupBoxes = [];
+  for (const g of visibleGroups) {
+    if (g.collapsed || !Array.isArray(g._hitRects) || g._hitRects.length === 0) {
+      groupBoxes.push({ x: g.x, y: g.y, w: g.collapsed ? 334 : (g.w || 560), h: g.collapsed ? 48 : (g.h || 380) });
+    } else {
+      for (const r of g._hitRects) {
+        groupBoxes.push({ x: r.x1, y: r.y1, w: Math.max(10, r.x2 - r.x1), h: Math.max(10, r.y2 - r.y1) });
+      }
+    }
+  }
+  const visibleCards = AppState.cards
+    .filter(c => !(window.isCardHiddenByCollapsedGroup && window.isCardHiddenByCollapsedGroup(c)))
+    .map(c => ({ x: c.x, y: c.y, w: window.getRenderedCardWidth ? window.getRenderedCardWidth(c) : c.w, h: c.h || 336 }));
+  const visibleNotes = (AppState.notes || [])
+    .filter(n => !(window.isNoteHiddenByCollapsedGroup && window.isNoteHiddenByCollapsedGroup(n)));
+  const boxes = [...visibleCards, ...visibleNotes, ...groupBoxes];
+  for (let attempt = 0; attempt < 36; attempt++) {
     const hit = boxes.find(c =>
-      x < c.x + c.w + 20 &&
-      x + w + 20 > c.x &&
-      y < c.y + c.h + 20 &&
-      y + h + 20 > c.y
+      x < c.x + c.w + 22 &&
+      x + w + 22 > c.x &&
+      y < c.y + c.h + 22 &&
+      y + h + 22 > c.y
     );
     if (!hit) return { x, y };
-    y = snapPx(hit.y + hit.h + 24);
+    if (attempt % 4 === 3) {
+      x = snapPx(hit.x + hit.w + 30);
+      y = snapPx(prefY);
+    } else {
+      y = snapPx(hit.y + hit.h + 26);
+    }
   }
   return { x, y };
 }
@@ -1950,6 +2507,7 @@ window.openOrFocusRootCard = async function(path, label, preferredColor) {
     centerOnCard(existing.id);
     return existing;
   }
+  const openUndoBefore = window.captureCanvasSnapshot();
   const baseWorldX = Math.max(24, Math.round((-AppState.panX + 60) / AppState.zoom));
   const baseWorldY = Math.max(24, Math.round((-AppState.panY + 46) / AppState.zoom));
   const slot = findNonOverlappingSlot(baseWorldX, baseWorldY, 286, 340);
@@ -1976,6 +2534,7 @@ window.openOrFocusRootCard = async function(path, label, preferredColor) {
   renderCardDOM(card);
   setActiveCard(card.id);
   renderSidebar();
+  window.commitCanvasUndoSnapshot(`Open “${card.name}”`, openUndoBefore);
   await loadCardDirectory(card, workspaceSwitchGen);
   scheduleSaveState();
   return card;
@@ -1988,13 +2547,18 @@ window.openChildFolderCard = async function(parentCard, childPath) {
     ensureCardVisible(existing);
     return existing;
   }
+  const childUndoBefore = window.captureCanvasSnapshot();
 
   let prefX = parentCard.x + parentCard.w + 62;
   let prefY = parentCard.y;
+  const parentGrp = window.getGroupForCard ? window.getGroupForCard(parentCard) : null;
   if (AppState.layoutMode === "down") {
     prefX = parentCard.x;
-    prefY = parentCard.y + parentCard.h + 52;
+    prefY = (parentGrp && parentGrp.locked) ? (parentGrp.y + parentGrp.h + 38) : (parentCard.y + parentCard.h + 52);
   } else {
+    if (parentGrp && parentGrp.locked) {
+      prefX = Math.max(prefX, parentGrp.x + parentGrp.w + 42);
+    }
     const parentEl = cardDOMMap.get(parentCard.id);
     const listEl = parentEl ? parentEl.querySelector(".card-list") : null;
     const rowEl = window.findEntryElement(listEl, childPath);
@@ -2034,6 +2598,7 @@ window.openChildFolderCard = async function(parentCard, childPath) {
   renderCardDOM(child);
   setActiveCard(child.id);
   if (AppState.autoChain) ensureCardVisible(child);
+  window.commitCanvasUndoSnapshot(`Open “${child.name}”`, childUndoBefore);
   await loadCardDirectory(child, workspaceSwitchGen);
   scheduleSaveState();
   return child;
@@ -2041,7 +2606,11 @@ window.openChildFolderCard = async function(parentCard, childPath) {
 
 function animateRemoveCardElements(idsToRemove, onComplete) {
   const els = [];
+  const touchedGroupIds = new Set();
   for (const id of idsToRemove) {
+    AppState.selectedCardIds.delete(id);
+    const cObj = AppState.cards.find(x => x.id === id);
+    if (cObj && cObj.groupId) touchedGroupIds.add(cObj.groupId);
     const dom = cardDOMMap.get(id);
     if (dom) {
       dom.classList.add("closing");
@@ -2050,6 +2619,12 @@ function animateRemoveCardElements(idsToRemove, onComplete) {
     cardDOMMap.delete(id);
   }
   AppState.cards = AppState.cards.filter(c => !idsToRemove.has(c.id));
+  touchedGroupIds.forEach(gid => {
+    const g = (AppState.groups || []).find(x => x.id === gid);
+    if (g && window.renderGroupDOM) window.renderGroupDOM(g);
+  });
+  window.syncMultiCardSelectionUI && window.syncMultiCardSelectionUI();
+  window.renderGroupJumpStrip && window.renderGroupJumpStrip();
   scheduleWiresRedraw();
   setTimeout(() => {
     els.forEach(e => e.remove());
@@ -2060,6 +2635,7 @@ function animateRemoveCardElements(idsToRemove, onComplete) {
 window.closeSingleCard = function(cardId) {
   const card = AppState.cards.find(c => c.id === cardId);
   if (!card) return;
+  const closeUndoBefore = window.captureCanvasSnapshot();
   AppState.cards.forEach(ch => {
     if (ch.parentId === cardId) ch.parentId = card.parentId || null;
   });
@@ -2078,12 +2654,15 @@ window.closeSingleCard = function(cardId) {
     syncWatchedFolders();
     scheduleSaveState();
   });
+  window.commitCanvasUndoSnapshot(`Close “${card.name}”`, closeUndoBefore);
 };
 
 window.closeCardBranch = function(rootId) {
   const subtree = collectSubtreeCards(rootId);
   const removeIds = new Set(subtree.map(c => c.id));
   const rootCard = AppState.cards.find(c => c.id === rootId);
+  if (!rootCard) return;
+  const branchUndoBefore = window.captureCanvasSnapshot();
   const parentId = rootCard ? rootCard.parentId : null;
 
   animateRemoveCardElements(removeIds, () => {
@@ -2100,6 +2679,10 @@ window.closeCardBranch = function(rootId) {
     syncWatchedFolders();
     scheduleSaveState();
   });
+  window.commitCanvasUndoSnapshot(
+    subtree.length > 1 ? `Close “${rootCard.name}” Branch (${subtree.length})` : `Close “${rootCard.name}”`,
+    branchUndoBefore
+  );
 };
 
 function pushHistory(path, name) {
@@ -2107,18 +2690,41 @@ function pushHistory(path, name) {
   AppState.history = [{ path, name, ts: Date.now() }, ...AppState.history.filter(h => h.path !== path)].slice(0, 25);
 }
 
-/* ==================== 4 AUTO-LAYOUT ALGORITHMS ==================== */
+/* ==================== 4 AUTO-LAYOUT ALGORITHMS (HONORS LOCKED GROUPS & PINNED CARDS!) ==================== */
 window.applyAutoLayout = function(mode) {
+  const layoutUndoBefore = window.captureCanvasSnapshot();
   AppState.layoutMode = mode;
   ["right", "down", "radial", "grid"].forEach(m => {
     document.getElementById(`btn-layout-${m}`).classList.toggle("active", m === mode);
   });
   if (AppState.cards.length === 0) return;
 
+  const movableCards = AppState.cards.filter(c => !window.isCardLockedInSpot(c) && !window.isCardHiddenByCollapsedGroup(c));
+  if (movableCards.length === 0) {
+    toast("All folders on canvas are locked in spot");
+    return;
+  }
+
+  // Place auto-arranged unlocked cards cleanly below any locked groups / pinned cards & top HUD rail
+  const lockedObstacles = [
+    ...(AppState.groups || []).filter(g => g.locked || g.collapsed),
+    ...AppState.cards.filter(c => window.isCardLockedInSpot(c) && !window.isCardHiddenByCollapsedGroup(c))
+  ];
+  const hasAnyGroups = (AppState.groups || []).length > 0;
+  let baseStartY = hasAnyGroups ? 76 : 44;
+  for (const obs of lockedObstacles) {
+    if (obs.x < 860) {
+      baseStartY = Math.max(baseStartY, snapPx(obs.y + obs.h + (hasAnyGroups ? 72 : 44)));
+    }
+  }
+
+  const cardW = (c) => (window.getRenderedCardWidth ? window.getRenderedCardWidth(c) : (c.w || 288));
+  const cardH = (c) => (c.h || 340);
+
   const childrenMap = new Map();
-  const byId = new Map(AppState.cards.map(c => [c.id, c]));
+  const byId = new Map(movableCards.map(c => [c.id, c]));
   const roots = [];
-  for (const c of AppState.cards) {
+  for (const c of movableCards) {
     if (!c.parentId || !byId.has(c.parentId)) roots.push(c);
     else {
       if (!childrenMap.has(c.parentId)) childrenMap.set(c.parentId, []);
@@ -2127,69 +2733,114 @@ window.applyAutoLayout = function(mode) {
   }
 
   if (mode === "right") {
-    let cursorY = 28;
+    let cursorY = baseStartY;
     const gapX = 66;
-    const gapY = 26;
+    const gapY = hasAnyGroups ? 72 : 28;
+    const depthWidths = new Map();
+    const measureDepths = (node, depth) => {
+      depthWidths.set(depth, Math.max(depthWidths.get(depth) || 288, cardW(node)));
+      (childrenMap.get(node.id) || []).forEach(k => measureDepths(k, depth + 1));
+    };
+    roots.forEach(r => measureDepths(r, 0));
+    const depthX = new Map([[0, 30]]);
+    for (let d = 1; d <= depthWidths.size; d++) {
+      depthX.set(d, (depthX.get(d - 1) || 30) + (depthWidths.get(d - 1) || 288) + gapX);
+    }
     const layoutTreeRight = (node, depth, startY) => {
-      node.x = snapPx(30 + depth * (296 + gapX));
+      node.x = snapPx(depthX.get(depth) || (30 + depth * (296 + gapX)));
       const kids = childrenMap.get(node.id) || [];
       if (kids.length === 0) {
         node.y = snapPx(startY);
-        return startY + node.h + gapY;
+        return startY + cardH(node) + gapY;
       }
       let childY = startY;
       for (const k of kids) childY = layoutTreeRight(k, depth + 1, childY);
       node.y = snapPx(Math.max(startY, (kids[0].y + kids[kids.length - 1].y) * 0.5));
-      return Math.max(childY, node.y + node.h + gapY);
+      return Math.max(childY, node.y + cardH(node) + gapY);
     };
     for (const r of roots) cursorY = layoutTreeRight(r, 0, cursorY) + 22;
   } else if (mode === "down") {
     let cursorX = 30;
-    const gapX = 32;
-    const gapY = 60;
+    const gapX = 44;
+    const gapY = hasAnyGroups ? 82 : 60;
+    const depthHeights = new Map();
+    const measureDepths = (node, depth) => {
+      depthHeights.set(depth, Math.max(depthHeights.get(depth) || 340, cardH(node)));
+      (childrenMap.get(node.id) || []).forEach(k => measureDepths(k, depth + 1));
+    };
+    roots.forEach(r => measureDepths(r, 0));
+    const depthY = new Map([[0, baseStartY]]);
+    for (let d = 1; d <= depthHeights.size; d++) {
+      depthY.set(d, (depthY.get(d - 1) || baseStartY) + (depthHeights.get(d - 1) || 340) + gapY);
+    }
     const layoutTreeDown = (node, depth, startX) => {
-      node.y = snapPx(28 + depth * (340 + gapY));
+      node.y = snapPx(depthY.get(depth) || (baseStartY + depth * (340 + gapY)));
       const kids = childrenMap.get(node.id) || [];
       if (kids.length === 0) {
         node.x = snapPx(startX);
-        return startX + node.w + gapX;
+        return startX + cardW(node) + gapX;
       }
       let childX = startX;
       for (const k of kids) childX = layoutTreeDown(k, depth + 1, childX);
       node.x = snapPx((kids[0].x + kids[kids.length - 1].x) * 0.5);
-      return Math.max(childX, node.x + node.w + gapX);
+      return Math.max(childX, node.x + cardW(node) + gapX);
     };
     for (const r of roots) cursorX = layoutTreeDown(r, 0, cursorX) + 28;
   } else if (mode === "radial") {
-    let centerX = 540, centerY = 450;
+    let centerX = 560, centerY = baseStartY + 430;
     roots.forEach((root, rIdx) => {
-      const cx = centerX + rIdx * 1080;
+      const cx = centerX + rIdx * 1120;
       const cy = centerY;
-      root.x = snapPx(cx - root.w * 0.5);
-      root.y = snapPx(cy - root.h * 0.5);
+      root.x = snapPx(cx - cardW(root) * 0.5);
+      root.y = snapPx(cy - cardH(root) * 0.5);
       let ring = childrenMap.get(root.id) || [];
-      let radius = 440;
+      let radius = 460;
       while (ring.length > 0) {
         ring.forEach((node, i) => {
           const angle = (2 * Math.PI * i) / ring.length - Math.PI * 0.5;
-          node.x = snapPx(cx + Math.cos(angle) * radius - node.w * 0.5);
-          node.y = snapPx(cy + Math.sin(angle) * (radius * 0.85) - node.h * 0.5);
+          node.x = snapPx(cx + Math.cos(angle) * radius - cardW(node) * 0.5);
+          node.y = snapPx(cy + Math.sin(angle) * (radius * 0.88) - cardH(node) * 0.5);
         });
         const nextRing = [];
         ring.forEach(n => (childrenMap.get(n.id) || []).forEach(ch => nextRing.push(ch)));
         ring = nextRing;
-        radius += 400;
+        radius += 420;
       }
     });
   } else if (mode === "grid") {
-    const cols = Math.max(2, Math.ceil(Math.sqrt(AppState.cards.length)));
-    AppState.cards.forEach((c, idx) => {
-      c.x = snapPx(30 + (idx % cols) * 326);
-      c.y = snapPx(28 + Math.floor(idx / cols) * 370);
+    const cols = Math.max(2, Math.ceil(Math.sqrt(movableCards.length)));
+    const rows = Math.ceil(movableCards.length / cols);
+    const colWidths = new Array(cols).fill(288);
+    const rowHeights = new Array(rows).fill(340);
+    movableCards.forEach((c, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      colWidths[col] = Math.max(colWidths[col], cardW(c));
+      rowHeights[row] = Math.max(rowHeights[row], cardH(c));
+    });
+    const gapX = hasAnyGroups ? 48 : 34;
+    const gapY = hasAnyGroups ? 78 : 34;
+    const colX = [30];
+    for (let i = 1; i < cols; i++) colX[i] = colX[i - 1] + colWidths[i - 1] + gapX;
+    const rowY = [baseStartY];
+    for (let r = 1; r < rows; r++) rowY[r] = rowY[r - 1] + rowHeights[r - 1] + gapY;
+    movableCards.forEach((c, idx) => {
+      c.x = snapPx(colX[idx % cols]);
+      c.y = snapPx(rowY[Math.floor(idx / cols)]);
     });
   }
 
-  for (const c of AppState.cards) {
+  // Re-fit any unlocked uncollapsed groups whose member cards were repositioned
+  (AppState.groups || []).forEach(g => {
+    if (!g.locked && !g.collapsed) {
+      window.fitGroupToMembers(g);
+      window.renderGroupDOM(g);
+    }
+  });
+  const modeNames = { right: "Tree Right Layout", down: "Tree Down Layout", radial: "Radial Layout", grid: "Align to Grid" };
+  window.commitCanvasUndoSnapshot(modeNames[mode] || "Auto-Arrange Layout", layoutUndoBefore);
+
+  for (const c of movableCards) {
     const el = cardDOMMap.get(c.id);
     if (el) {
       el.style.transition = "left 240ms cubic-bezier(0.22,1,0.36,1), top 240ms cubic-bezier(0.22,1,0.36,1)";
@@ -2228,7 +2879,7 @@ window.ensureCardVisible = function(card) {
 };
 
 window.fitAllCards = function() {
-  if (AppState.cards.length === 0 && (!AppState.notes || AppState.notes.length === 0)) {
+  if (AppState.cards.length === 0 && (!AppState.notes || AppState.notes.length === 0) && (!AppState.groups || AppState.groups.length === 0)) {
     AppState.panX = 32;
     AppState.panY = 28;
     AppState.zoom = 1.0;
@@ -2237,27 +2888,45 @@ window.fitAllCards = function() {
   }
   const vp = document.getElementById("canvas-viewport");
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const g of (AppState.groups || [])) {
+    minX = Math.min(minX, g.x);
+    minY = Math.min(minY, g.y);
+    maxX = Math.max(maxX, g.x + g.w);
+    maxY = Math.max(maxY, g.y + g.h);
+  }
   for (const c of AppState.cards) {
+    if (window.isCardHiddenByCollapsedGroup && window.isCardHiddenByCollapsedGroup(c)) continue;
     minX = Math.min(minX, c.x);
     minY = Math.min(minY, c.y);
     maxX = Math.max(maxX, c.x + c.w);
     maxY = Math.max(maxY, c.y + c.h);
   }
   for (const n of (AppState.notes || [])) {
+    if (window.isNoteHiddenByCollapsedGroup && window.isNoteHiddenByCollapsedGroup(n)) continue;
     minX = Math.min(minX, n.x);
     minY = Math.min(minY, n.y);
     maxX = Math.max(maxX, n.x + n.w);
     maxY = Math.max(maxY, n.y + n.h);
   }
-  const pad = 44;
-  const availW = Math.max(200, vp.clientWidth - pad * 2);
-  const availH = Math.max(200, vp.clientHeight - pad * 2);
-  let z = Math.min(1.0, Math.max(0.28, Math.min(availW / (maxX - minX), availH / (maxY - minY))));
-  // Snap close-to-1.0 fits cleanly to 1.0 for 100% Retina crispness
-  if (z > 0.88) z = 1.0;
+  const inspEl = document.getElementById("inspector-drawer");
+  const shelfEl = document.getElementById("shelf-drawer");
+  const topHudEl = document.getElementById("canvas-top-hud-rail");
+  const dockEl = document.getElementById("spatial-dock");
+
+  const leftSafe = (shelfEl && !shelfEl.classList.contains("hidden")) ? 378 : 34;
+  const rightSafe = (inspEl && !inspEl.classList.contains("hidden")) ? 314 : 34;
+  const topHudH = (topHudEl && topHudEl.offsetHeight > 4) ? (topHudEl.offsetHeight + 22) : 34;
+  const bottomSafe = (dockEl && !dockEl.classList.contains("hidden")) ? 70 : 38;
+
+  const availW = Math.max(180, vp.clientWidth - leftSafe - rightSafe);
+  const availH = Math.max(180, vp.clientHeight - topHudH - bottomSafe);
+  const spanW = Math.max(120, maxX - minX);
+  const spanH = Math.max(120, maxY - minY);
+  let z = Math.min(1.0, Math.max(0.28, Math.min(availW / spanW, availH / spanH)));
+  if (z > 0.94 && spanW <= availW && spanH <= availH) z = 1.0;
   AppState.zoom = Math.round(z * 100) / 100;
-  AppState.panX = snapPx((vp.clientWidth - (maxX - minX) * AppState.zoom) * 0.5 - minX * AppState.zoom);
-  AppState.panY = snapPx((vp.clientHeight - (maxY - minY) * AppState.zoom) * 0.5 - minY * AppState.zoom);
+  AppState.panX = snapPx(leftSafe + (availW - spanW * AppState.zoom) * 0.5 - minX * AppState.zoom);
+  AppState.panY = snapPx(topHudH + (availH - spanH * AppState.zoom) * 0.5 - minY * AppState.zoom);
   applyViewportTransform();
 };
 
@@ -2287,7 +2956,8 @@ window.renderNoteDOM = function(note) {
   }
 
   const isZone = note.style === "zone";
-  el.className = "spatial-note-card" + (isZone ? " zone-mode" : "");
+  const hiddenByGroup = window.isNoteHiddenByCollapsedGroup ? window.isNoteHiddenByCollapsedGroup(note) : false;
+  el.className = "spatial-note-card" + (isZone ? " zone-mode" : "") + (hiddenByGroup ? " hidden-in-collapsed-group" : "");
   el.style.left = `${snapPx(note.x)}px`;
   el.style.top = `${snapPx(note.y)}px`;
   el.style.width = `${snapPx(note.w || 256)}px`;
@@ -2316,9 +2986,11 @@ window.renderNoteDOM = function(note) {
 
   el.querySelector(".note-kind-pill").addEventListener("click", (e) => {
     e.stopPropagation();
+    const noteBefore = window.captureCanvasSnapshot();
     note.style = note.style === "zone" ? "note" : "zone";
     if (note.style === "zone" && note.w < 340) { note.w = 380; note.h = 128; }
     window.renderNoteDOM(note);
+    window.commitCanvasUndoSnapshot("Toggle Note Style", noteBefore);
     scheduleWiresRedraw();
     scheduleSaveState();
   });
@@ -2326,8 +2998,10 @@ window.renderNoteDOM = function(note) {
   el.querySelectorAll("[data-ncol]").forEach(b => {
     b.addEventListener("click", (e) => {
       e.stopPropagation();
+      const noteBefore = window.captureCanvasSnapshot();
       note.color = b.dataset.ncol;
       el.style.setProperty("--note-accent", note.color);
+      window.commitCanvasUndoSnapshot("Change Note Color", noteBefore);
       scheduleWiresRedraw();
       scheduleSaveState();
     });
@@ -2342,7 +3016,11 @@ window.renderNoteDOM = function(note) {
   const bodyInp = el.querySelector(".note-body-area");
   const badgeEl = el.querySelector(".note-lock-badge");
 
+  let noteEditBefore = null;
   const activateNoteForEditing = (targetInp) => {
+    if (!el.classList.contains("note-active")) {
+      noteEditBefore = window.captureCanvasSnapshot();
+    }
     window.deactivateAllNotes(note.id);
     if (AppState.selectedPaths.size > 0) {
       AppState.selectedPaths.clear();
@@ -2383,6 +3061,14 @@ window.renderNoteDOM = function(note) {
       note.body = bodyInp.value;
       scheduleSaveState();
     });
+    inp.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (!el.contains(document.activeElement) && noteEditBefore) {
+          window.commitCanvasUndoSnapshot("Edit Sticky Note", noteEditBefore);
+          noteEditBefore = null;
+        }
+      }, 20);
+    });
   });
 
   if (isNew) {
@@ -2391,8 +3077,14 @@ window.renderNoteDOM = function(note) {
       if (hdr && !e.target.closest("button") && e.button === 0) {
         e.stopPropagation();
         if (AppState.canvasLocked) return;
+        if (window.isNoteLockedInSpot && window.isNoteLockedInSpot(note)) {
+          window.pulseLockedElement(el);
+          toast("Locked in spot by group — click 🔒 on group header to move");
+          return;
+        }
         const startX = e.clientX, startY = e.clientY;
         const origX = note.x, origY = note.y;
+        const noteMoveBefore = window.captureCanvasSnapshot();
         const onMove = (ev) => {
           note.x = snapPx(origX + (ev.clientX - startX) / AppState.zoom);
           note.y = snapPx(origY + (ev.clientY - startY) / AppState.zoom);
@@ -2403,6 +3095,9 @@ window.renderNoteDOM = function(note) {
         const onUp = () => {
           window.removeEventListener("mousemove", onMove);
           window.removeEventListener("mouseup", onUp);
+          const hitG = !e.altKey ? window.findUnlockedGroupForRect(note) : null;
+          note.groupId = hitG ? hitG.id : null;
+          window.commitCanvasUndoSnapshot("Move Sticky Note", noteMoveBefore);
           scheduleSaveState();
         };
         window.addEventListener("mousemove", onMove);
@@ -2410,8 +3105,10 @@ window.renderNoteDOM = function(note) {
       } else if (e.target.closest(".card-resizer") && e.button === 0) {
         e.stopPropagation();
         e.preventDefault();
+        if (AppState.canvasLocked || (window.isNoteLockedInSpot && window.isNoteLockedInSpot(note))) return;
         const startX = e.clientX, startY = e.clientY;
         const origW = el.offsetWidth, origH = el.offsetHeight;
+        const noteResizeBefore = window.captureCanvasSnapshot();
         const onMove = (ev) => {
           note.w = snapPx(Math.max(190, origW + (ev.clientX - startX) / AppState.zoom));
           note.h = snapPx(Math.max(96, origH + (ev.clientY - startY) / AppState.zoom));
@@ -2422,6 +3119,7 @@ window.renderNoteDOM = function(note) {
         const onUp = () => {
           window.removeEventListener("mousemove", onMove);
           window.removeEventListener("mouseup", onUp);
+          window.commitCanvasUndoSnapshot("Resize Sticky Note", noteResizeBefore);
           scheduleSaveState();
         };
         window.addEventListener("mousemove", onMove);
@@ -2432,6 +3130,7 @@ window.renderNoteDOM = function(note) {
 };
 
 window.addSpatialNote = function(opts = {}) {
+  const noteAddBefore = window.captureCanvasSnapshot();
   const vp = document.getElementById("canvas-viewport");
   const centerX = (-AppState.panX + (vp.clientWidth || 900) * 0.42) / AppState.zoom;
   const centerY = (-AppState.panY + (vp.clientHeight || 600) * 0.24) / AppState.zoom;
@@ -2459,10 +3158,12 @@ window.addSpatialNote = function(opts = {}) {
   renderSidebar();
   scheduleWiresRedraw();
   scheduleSaveState();
+  window.commitCanvasUndoSnapshot(isZone ? "Add Zone Header" : "Add Sticky Note", noteAddBefore);
   return note;
 };
 
 window.removeSpatialNote = function(noteId) {
+  const noteDelBefore = window.captureCanvasSnapshot();
   AppState.notes = (AppState.notes || []).filter(n => n.id !== noteId);
   const el = noteDOMMap.get(noteId);
   if (el) el.remove();
@@ -2471,6 +3172,7 @@ window.removeSpatialNote = function(noteId) {
   renderSidebar();
   scheduleWiresRedraw();
   scheduleSaveState();
+  window.commitCanvasUndoSnapshot("Delete Sticky Note", noteDelBefore);
 };
 
 window.switchWorkspace = async function(wsId) {
@@ -2486,16 +3188,25 @@ window.switchWorkspace = async function(wsId) {
     workspaceSwitchGen += 1;
     const myGen = workspaceSwitchGen;
     AppState.activeWorkspaceId = null;
+    AppState.activeGroupId = null;
+    AppState.selectedCardIds.clear();
     AppState.selectedPaths.clear();
     cardDOMMap.clear();
     noteDOMMap.clear();
+    groupDOMMap.clear();
+    const gLayer = document.getElementById("groups-layer");
+    if (gLayer) gLayer.innerHTML = "";
     const layer = document.getElementById("cards-layer");
     if (layer) layer.innerHTML = "";
+    AppState.groups = (AppState.scratchGroups || []).map(g => ({ ...g }));
     AppState.cards = (AppState.scratchCards || []).map(c => ({ ...c, isLoading: true, entries: [] }));
     AppState.notes = (AppState.scratchNotes || []).map(n => ({ ...n }));
     AppState.activeCardId = (AppState.cards[0] && AppState.cards[0].id) || null;
+    for (const g of AppState.groups) window.renderGroupDOM(g);
     for (const n of AppState.notes) window.renderNoteDOM(n);
     for (const c of AppState.cards) renderCardDOM(c);
+    window.syncMultiCardSelectionUI();
+    window.renderGroupJumpStrip();
     if (AppState.activeCardId) setActiveCard(AppState.activeCardId);
     else {
       const bar = document.getElementById("breadcrumb-bar");
@@ -2513,6 +3224,8 @@ window.switchWorkspace = async function(wsId) {
   const myGen = workspaceSwitchGen;
 
   AppState.activeWorkspaceId = ws.id;
+  AppState.activeGroupId = null;
+  AppState.selectedCardIds.clear();
   AppState.panX = snapPx(ws.panX ?? 32);
   AppState.panY = snapPx(ws.panY ?? 24);
   AppState.zoom = ws.zoom ?? 1.0;
@@ -2521,9 +3234,13 @@ window.switchWorkspace = async function(wsId) {
 
   cardDOMMap.clear();
   noteDOMMap.clear();
+  groupDOMMap.clear();
+  const gLayer = document.getElementById("groups-layer");
+  if (gLayer) gLayer.innerHTML = "";
   const layer = document.getElementById("cards-layer");
   if (layer) layer.innerHTML = "";
 
+  AppState.groups = (ws.groups || []).map(g => ({ ...g }));
   AppState.cards = (ws.cards || []).map(c => ({ ...c, isLoading: true, entries: [] }));
   AppState.notes = (ws.notes || []).map(n => ({ ...n }));
   AppState.activeCardId = ws.activeCardId || (AppState.cards[0] && AppState.cards[0].id) || null;
@@ -2532,8 +3249,11 @@ window.switchWorkspace = async function(wsId) {
     document.getElementById(`btn-layout-${m}`).classList.toggle("active", m === AppState.layoutMode);
   });
 
+  for (const g of AppState.groups) window.renderGroupDOM(g);
   for (const n of AppState.notes) window.renderNoteDOM(n);
   for (const c of AppState.cards) renderCardDOM(c);
+  window.syncMultiCardSelectionUI();
+  window.renderGroupJumpStrip();
   if (AppState.activeCardId) setActiveCard(AppState.activeCardId);
 
   applyViewportTransform();
@@ -2543,6 +3263,7 @@ window.switchWorkspace = async function(wsId) {
   await Promise.all(AppState.cards.map(c => loadCardDirectory(c, myGen)));
   if (myGen !== workspaceSwitchGen) return;
   if (AppState.activeCardId) setActiveCard(AppState.activeCardId);
+  if (typeof window.syncUndoStatusUI === "function") window.syncUndoStatusUI(AppState.undoStatus);
   scheduleWiresRedraw();
   scheduleSaveState();
 };
@@ -2611,6 +3332,7 @@ window.refreshSelectionHighlights = function() {
 };
 
 window.bootstrapCanopy = async function() {
+  try {
   const logoSlot = document.getElementById("brand-logo-slot");
   if (logoSlot) logoSlot.innerHTML = CanopyIcons.canopyLogo;
   const updLogoSlot = document.getElementById("update-popup-logo-slot");
@@ -2619,11 +3341,14 @@ window.bootstrapCanopy = async function() {
   const iconMap = {
     "btn-collapse-sidebar": "sidebar",
     "btn-expand-sidebar": "sidebar",
+    "btn-dock-undo": "undo",
+    "btn-dock-redo": "redo",
     "btn-nav-back": "chevLeft",
     "btn-nav-fwd": "chevRight",
     "btn-nav-enclosing": "folderUp",
     "icon-canvas-lock-slot": "lockOpen",
     "icon-top-studio": "commandCenter",
+    "icon-ai-agent-slot": "aiAgent",
     "icon-pillar-canvas": "workspace",
     "icon-pillar-studio": "commandCenter",
     "btn-view-list": "list",
@@ -2652,6 +3377,7 @@ window.bootstrapCanopy = async function() {
     "search-icon-slot": "search",
     "icon-wire-slot": "wire",
     "icon-surface-slot": "surface",
+    "icon-group-box-slot": "groupBox",
     "icon-note-slot": "note"
   };
   for (const [id, key] of Object.entries(iconMap)) {
@@ -2680,7 +3406,7 @@ window.bootstrapCanopy = async function() {
     }
     const editionPill = document.querySelector(".unlocked-pill");
     if (editionPill) {
-      const ver = (AppState.updateStatus && AppState.updateStatus.currentVersion) || "2.7.0-test";
+      const ver = (AppState.updateStatus && AppState.updateStatus.currentVersion) || "2.8.0-test";
       editionPill.textContent = `Local Studio Test · v${String(ver).replace(/^v/i, "")}`;
       editionPill.classList.add("is-test-build");
       editionPill.title = "Local test build using isolated workspaces-test.json";
@@ -2700,6 +3426,7 @@ window.bootstrapCanopy = async function() {
       : null;
     AppState.scratchCards = Array.isArray(saved.scratchCards) ? saved.scratchCards : [];
     AppState.scratchNotes = Array.isArray(saved.scratchNotes) ? saved.scratchNotes : [];
+    AppState.scratchGroups = Array.isArray(saved.scratchGroups) ? saved.scratchGroups : [];
     AppState.wireStyle = saved.wireStyle || "metro";
     AppState.canvasSurface = saved.canvasSurface || "crosshairs";
     if (!AppState.activeWorkspaceId) {
@@ -2773,10 +3500,19 @@ window.bootstrapCanopy = async function() {
   window.renderShelf();
   await window.switchWorkspace(AppState.activeWorkspaceId);
 
-  if (window.location.hash.startsWith("#showcase=")) {
-    const outDir = decodeURIComponent(window.location.hash.slice("#showcase=".length));
-    setTimeout(() => window.runCanopyShowcaseCapture && window.runCanopyShowcaseCapture(outDir), 550);
-  } else if (window.location.hash === "#selftest") {
+  const showcaseDir = boot.showcaseDir || (window.location.hash.startsWith("#showcase=") ? decodeURIComponent(window.location.hash.slice("#showcase=".length)) : "");
+  const isSelftest = !!boot.selftest || window.location.hash === "#selftest";
+  if (isSelftest || showcaseDir) {
+    window.addEventListener("error", (ev) => {
+      CanopyBridge.call("selftestDone", { log: [`FAIL_UNCAUGHT_ERROR: ${ev.message} at ${ev.filename}:${ev.lineno}`] });
+    });
+    window.addEventListener("unhandledrejection", (ev) => {
+      CanopyBridge.call("selftestDone", { log: [`FAIL_UNHANDLED_REJECTION: ${ev.reason && ev.reason.stack ? ev.reason.stack : String(ev.reason)}`] });
+    });
+  }
+  if (showcaseDir) {
+    setTimeout(() => window.runCanopyShowcaseCapture && window.runCanopyShowcaseCapture(showcaseDir), 550);
+  } else if (isSelftest) {
     setTimeout(() => window.runCanopySelfTest && window.runCanopySelfTest(), 650);
   } else if ((AppState.onboardingSeenVersion || 0) < 1) {
     setTimeout(() => {
@@ -2784,5 +3520,1346 @@ window.bootstrapCanopy = async function() {
         window.startCanopyInteractiveTour(0);
       }
     }, 520);
+  }
+  } catch (bootErr) {
+    console.error("bootstrapCanopy error:", bootErr);
+    CanopyBridge.call("selftestDone", { log: ["FAIL_BOOTSTRAP_EXCEPTION: " + (bootErr && bootErr.stack ? bootErr.stack : String(bootErr))] });
+  }
+};
+
+/* ==========================================================================
+   SPATIAL FOLDER GROUPS, LOCK-IN-SPOT, MAGNETIC SNAP GUIDES & MULTI-CARD UX
+   ========================================================================== */
+
+const GROUP_SWATCHES = ["#38bdf8", "#10b981", "#a855f7", "#f59e0b", "#fb7185", "#6366f1"];
+const GROUP_PAD_X = 22;
+const GROUP_PAD_TOP = 56;
+const GROUP_PAD_BOTTOM = 22;
+
+window.getGroupForCard = function(card) {
+  if (!card || !card.groupId) return null;
+  return (AppState.groups || []).find(g => g.id === card.groupId) || null;
+};
+
+window.getGroupForNote = function(note) {
+  if (!note || !note.groupId) return null;
+  return (AppState.groups || []).find(g => g.id === note.groupId) || null;
+};
+
+window.isCardLockedInSpot = function(card) {
+  if (!card) return false;
+  if (card.pinned) return true;
+  const g = window.getGroupForCard(card);
+  return !!(g && g.locked);
+};
+
+window.isNoteLockedInSpot = function(note) {
+  const g = window.getGroupForNote(note);
+  return !!(g && g.locked);
+};
+
+window.isCardHiddenByCollapsedGroup = function(card) {
+  const g = window.getGroupForCard(card);
+  return !!(g && g.collapsed);
+};
+
+window.isNoteHiddenByCollapsedGroup = function(note) {
+  const g = window.getGroupForNote(note);
+  return !!(g && g.collapsed);
+};
+
+window.pulseLockedElement = function(el) {
+  if (!el) return;
+  el.classList.remove("locked-pulse");
+  void el.offsetWidth;
+  el.classList.add("locked-pulse");
+  setTimeout(() => el.classList.remove("locked-pulse"), 380);
+};
+
+window.getRenderedCardWidth = function(card) {
+  if (!card) return 286;
+  const cols = AppState.visibleColumns || { size: true };
+  const extraColsCount = (cols.modified ? 1 : 0) + (cols.created ? 1 : 0) + (cols.kind ? 1 : 0);
+  const minComfortW = 264 + extraColsCount * 88;
+  return Math.max(card.w || 286, extraColsCount > 0 ? minComfortW : (card.w || 286));
+};
+
+window.rectCenterInsideGroup = function(item, grp) {
+  if (!item || !grp || grp.collapsed) return false;
+  const iw = item.path !== undefined ? window.getRenderedCardWidth(item) : (item.w || 256);
+  const ih = item.h || 320;
+  const cx = item.x + iw * 0.5;
+  const cy = item.y + ih * 0.5;
+  if (Array.isArray(grp._hitRects) && grp._hitRects.length > 0) {
+    return grp._hitRects.some(r => cx >= r.x1 && cx <= r.x2 && cy >= r.y1 && cy <= r.y2);
+  }
+  return cx >= grp.x && cx <= grp.x + grp.w && cy >= grp.y && cy <= grp.y + grp.h;
+};
+
+window.findUnlockedGroupForRect = function(item, excludeGroupId = null) {
+  if (!item) return null;
+  const groups = AppState.groups || [];
+  let best = null;
+  let bestArea = Infinity;
+  for (const g of groups) {
+    if (g.id === excludeGroupId || g.locked || g.collapsed) continue;
+    if (window.rectCenterInsideGroup(item, g)) {
+      const area = (g._contourArea && g._contourArea > 0) ? g._contourArea : (g.w * g.h);
+      if (area < bestArea) {
+        bestArea = area;
+        best = g;
+      }
+    }
+  }
+  return best;
+};
+
+window.getGroupMemberCards = function(groupId) {
+  return AppState.cards.filter(c => c.groupId === groupId);
+};
+
+window.getGroupMemberNotes = function(groupId) {
+  return (AppState.notes || []).filter(n => n.groupId === groupId);
+};
+
+/* ---------- Magnetic Alignment Snap Guides ---------- */
+window.clearSnapGuides = function() {
+  const layer = document.getElementById("snap-guides-layer");
+  if (layer) layer.innerHTML = "";
+};
+
+window.computeMagneticSnap = function(candX, candY, w, h, ignoreCardIds = new Set(), ignoreGroupId = null, bypass = false) {
+  if (bypass) {
+    window.clearSnapGuides();
+    return { x: snapPx(candX), y: snapPx(candY) };
+  }
+  const THRESH = 7;
+  let bestDx = null;
+  let bestDy = null;
+  let guideX = null;
+  let guideY = null;
+
+  const targets = [];
+  for (const c of AppState.cards) {
+    if (ignoreCardIds && ignoreCardIds.has(c.id)) continue;
+    if (window.isCardHiddenByCollapsedGroup(c)) continue;
+    targets.push(c);
+  }
+  for (const g of (AppState.groups || [])) {
+    if (g.id === ignoreGroupId) continue;
+    targets.push(g);
+  }
+
+  const myXs = [candX, candX + w * 0.5, candX + w];
+  const myYs = [candY, candY + h * 0.5, candY + h];
+
+  for (const t of targets) {
+    const tXs = [t.x, t.x + t.w * 0.5, t.x + t.w];
+    const tYs = [t.y, t.y + t.h * 0.5, t.y + t.h];
+    for (const mx of myXs) {
+      for (const tx of tXs) {
+        const diff = tx - mx;
+        if (Math.abs(diff) <= THRESH && (bestDx === null || Math.abs(diff) < Math.abs(bestDx))) {
+          bestDx = diff;
+          guideX = tx;
+        }
+      }
+    }
+    for (const my of myYs) {
+      for (const ty of tYs) {
+        const diff = ty - my;
+        if (Math.abs(diff) <= THRESH && (bestDy === null || Math.abs(diff) < Math.abs(bestDy))) {
+          bestDy = diff;
+          guideY = ty;
+        }
+      }
+    }
+  }
+
+  const layer = document.getElementById("snap-guides-layer");
+  if (layer) {
+    let html = "";
+    if (guideX !== null) {
+      html += `<div class="snap-guide-line vertical" style="left:${snapPx(guideX)}px;top:${snapPx(candY - 900)}px;height:${snapPx(h + 1800)}px"></div>`;
+    }
+    if (guideY !== null) {
+      html += `<div class="snap-guide-line horizontal" style="top:${snapPx(guideY)}px;left:${snapPx(candX - 900)}px;width:${snapPx(w + 1800)}px"></div>`;
+    }
+    layer.innerHTML = html;
+  }
+
+  return {
+    x: snapPx(candX + (bestDx || 0)),
+    y: snapPx(candY + (bestDy || 0))
+  };
+};
+
+/* ---------- Multi-Card Selection & Floating Bar ---------- */
+window.syncMultiCardSelectionUI = function() {
+  for (const c of AppState.cards) {
+    const el = cardDOMMap.get(c.id);
+    if (el) el.classList.toggle("multi-selected", AppState.selectedCardIds.has(c.id));
+  }
+  const bar = document.getElementById("multi-card-bar");
+  const countEl = document.getElementById("multi-card-count");
+  const pinBtn = document.getElementById("btn-mcb-pin");
+  if (!bar) return;
+
+  // Prune any stale IDs
+  const validIds = new Set(AppState.cards.map(c => c.id));
+  for (const id of [...AppState.selectedCardIds]) {
+    if (!validIds.has(id)) AppState.selectedCardIds.delete(id);
+  }
+
+  const count = AppState.selectedCardIds.size;
+  if (count < 2) {
+    bar.classList.add("hidden");
+    return;
+  }
+  bar.classList.remove("hidden");
+  if (countEl) countEl.textContent = `${count} Folders Selected`;
+  if (pinBtn) {
+    const selCards = AppState.cards.filter(c => AppState.selectedCardIds.has(c.id));
+    const allPinned = selCards.length > 0 && selCards.every(c => c.pinned);
+    pinBtn.textContent = allPinned ? "🔓 Unpin" : "📌 Lock Spot";
+  }
+};
+
+window.clearMultiCardSelection = function() {
+  if (AppState.selectedCardIds.size === 0) return;
+  AppState.selectedCardIds.clear();
+  window.syncMultiCardSelectionUI();
+};
+
+window.alignMultiSelectedCards = function(mode = "row") {
+  const alignBefore = window.captureCanvasSnapshot();
+  const cards = AppState.cards
+    .filter(c => AppState.selectedCardIds.has(c.id) && !window.isCardLockedInSpot(c) && !window.isCardHiddenByCollapsedGroup(c))
+    .sort((a, b) => (mode === "row" ? (a.x - b.x || a.y - b.y) : (a.y - b.y || a.x - b.x)));
+  if (cards.length < 2) {
+    toast("Select at least 2 unlocked folders first");
+    return;
+  }
+  const startX = Math.min(...cards.map(c => c.x));
+  const startY = Math.min(...cards.map(c => c.y));
+  if (mode === "row") {
+    let curX = startX;
+    for (const c of cards) {
+      c.x = snapPx(curX);
+      c.y = snapPx(startY);
+      curX += c.w + 22;
+    }
+  } else {
+    const cols = Math.max(2, Math.ceil(Math.sqrt(cards.length)));
+    const colW = Math.max(...cards.map(c => c.w)) + 22;
+    const rowH = Math.max(...cards.map(c => c.h)) + 22;
+    cards.forEach((c, idx) => {
+      c.x = snapPx(startX + (idx % cols) * colW);
+      c.y = snapPx(startY + Math.floor(idx / cols) * rowH);
+    });
+  }
+  const touchedGroups = new Set();
+  for (const c of cards) {
+    if (c.groupId) touchedGroups.add(c.groupId);
+    const el = cardDOMMap.get(c.id);
+    if (el) {
+      el.style.transition = "left 220ms cubic-bezier(0.22,1,0.36,1), top 220ms cubic-bezier(0.22,1,0.36,1)";
+      el.style.left = `${c.x}px`;
+      el.style.top = `${c.y}px`;
+      setTimeout(() => { el.style.transition = ""; scheduleWiresRedraw(); }, 235);
+    }
+  }
+  touchedGroups.forEach(gid => {
+    const g = (AppState.groups || []).find(x => x.id === gid);
+    if (g && !g.locked && !g.collapsed) {
+      window.fitGroupToMembers(g);
+      window.renderGroupDOM(g);
+    }
+  });
+  scheduleWiresRedraw();
+  window.commitCanvasUndoSnapshot(mode === "row" ? `Align ${cards.length} Folders in Row` : `Align ${cards.length} Folders to Grid`, alignBefore);
+  scheduleSaveState();
+};
+
+window.toggleCardPinInSpot = function(cardId, forceVal) {
+  const card = AppState.cards.find(c => c.id === cardId);
+  if (!card) return;
+  const g = window.getGroupForCard(card);
+  if (g && g.locked) {
+    toast(`Group “${g.title}” is locked — unlock the group to move its folders`);
+    return;
+  }
+  const pinBefore = window.captureCanvasSnapshot();
+  card.pinned = typeof forceVal === "boolean" ? forceVal : !card.pinned;
+  renderCardDOM(card);
+  window.syncMultiCardSelectionUI();
+  window.commitCanvasUndoSnapshot(card.pinned ? `Lock “${card.name}” in Spot` : `Unlock “${card.name}”`, pinBefore);
+  scheduleSaveState();
+  toast(card.pinned
+    ? `📌 Locked “${card.name}” in spot — files inside stay 100% live`
+    : `Unlocked “${card.name}” movement`);
+};
+
+/* ---------- Dynamic Orthogonal Union Contour Engine (< 0.1 ms 120fps) ---------- */
+function buildOrthogonalUnionSVG(rects, holeAvoidRects = [], cornerR = 17) {
+  if (!rects || !rects.length) {
+    return { d: "", minX: 0, minY: 0, maxX: 340, maxY: 220, area: 0 };
+  }
+  const xsSet = new Set();
+  const ysSet = new Set();
+  for (const r of rects) {
+    xsSet.add(Math.round(r.x1));
+    xsSet.add(Math.round(r.x2));
+    ysSet.add(Math.round(r.y1));
+    ysSet.add(Math.round(r.y2));
+  }
+  const xs = [...xsSet].sort((a, b) => a - b);
+  const ys = [...ysSet].sort((a, b) => a - b);
+  const nx = xs.length - 1;
+  const ny = ys.length - 1;
+  if (nx <= 0 || ny <= 0) {
+    return { d: "", minX: xs[0] || 0, minY: ys[0] || 0, maxX: (xs[0] || 0) + 340, maxY: (ys[0] || 0) + 220, area: 0 };
+  }
+
+  const grid = Array.from({ length: ny }, () => new Uint8Array(nx));
+  let area = 0;
+  for (let iy = 0; iy < ny; iy++) {
+    const cy = (ys[iy] + ys[iy + 1]) * 0.5;
+    const ch = ys[iy + 1] - ys[iy];
+    for (let ix = 0; ix < nx; ix++) {
+      const cx = (xs[ix] + xs[ix + 1]) * 0.5;
+      for (let k = 0; k < rects.length; k++) {
+        const r = rects[k];
+        if (cx > r.x1 && cx < r.x2 && cy > r.y1 && cy < r.y2) {
+          grid[iy][ix] = 1;
+          area += (xs[ix + 1] - xs[ix]) * ch;
+          break;
+        }
+      }
+    }
+  }
+
+  // Seal enclosed interior pinholes ONLY if no unselected card overlaps that interior cell
+  const visitedExt = Array.from({ length: ny }, () => new Uint8Array(nx));
+  const queue = [];
+  for (let iy = 0; iy < ny; iy++) {
+    for (let ix = 0; ix < nx; ix++) {
+      if ((iy === 0 || iy === ny - 1 || ix === 0 || ix === nx - 1) && !grid[iy][ix]) {
+        visitedExt[iy][ix] = 1;
+        queue.push([ix, iy]);
+      }
+    }
+  }
+  while (queue.length) {
+    const [cx, cy] = queue.shift();
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let d = 0; d < 4; d++) {
+      const nx2 = cx + dirs[d][0];
+      const ny2 = cy + dirs[d][1];
+      if (nx2 >= 0 && nx2 < nx && ny2 >= 0 && ny2 < ny && !grid[ny2][nx2] && !visitedExt[ny2][nx2]) {
+        visitedExt[ny2][nx2] = 1;
+        queue.push([nx2, ny2]);
+      }
+    }
+  }
+  for (let iy = 0; iy < ny; iy++) {
+    for (let ix = 0; ix < nx; ix++) {
+      if (!grid[iy][ix] && !visitedExt[iy][ix]) {
+        const hx1 = xs[ix], hx2 = xs[ix + 1], hy1 = ys[iy], hy2 = ys[iy + 1];
+        const hitsExcluded = holeAvoidRects.some(u => u.x < hx2 && u.x + u.w > hx1 && u.y < hy2 && u.y + u.h > hy1);
+        if (!hitsExcluded) grid[iy][ix] = 1;
+      }
+    }
+  }
+
+  const isFilled = (ix, iy) => (ix >= 0 && ix < nx && iy >= 0 && iy < ny) ? grid[iy][ix] === 1 : false;
+  const outFrom = new Map();
+  const addEdge = (x1, y1, x2, y2, dir) => {
+    const key = `${x1},${y1}`;
+    if (!outFrom.has(key)) outFrom.set(key, []);
+    outFrom.get(key).push({ x1, y1, x2, y2, dir, used: false });
+  };
+
+  for (let iy = 0; iy < ny; iy++) {
+    for (let ix = 0; ix < nx; ix++) {
+      if (!isFilled(ix, iy)) continue;
+      if (!isFilled(ix, iy - 1)) addEdge(xs[ix], ys[iy], xs[ix + 1], ys[iy], 0);
+      if (!isFilled(ix + 1, iy)) addEdge(xs[ix + 1], ys[iy], xs[ix + 1], ys[iy + 1], 1);
+      if (!isFilled(ix, iy + 1)) addEdge(xs[ix + 1], ys[iy + 1], xs[ix], ys[iy + 1], 2);
+      if (!isFilled(ix - 1, iy)) addEdge(xs[ix], ys[iy + 1], xs[ix], ys[iy], 3);
+    }
+  }
+
+  const loops = [];
+  for (const edges of outFrom.values()) {
+    for (const startEdge of edges) {
+      if (startEdge.used) continue;
+      const pts = [];
+      let cur = startEdge;
+      while (cur && !cur.used) {
+        cur.used = true;
+        pts.push({ x: cur.x1, y: cur.y1, dir: cur.dir });
+        const nextList = outFrom.get(`${cur.x2},${cur.y2}`) || [];
+        const rightTurn = (cur.dir + 1) % 4;
+        cur = nextList.find(e => !e.used && e.dir === rightTurn) || nextList.find(e => !e.used) || null;
+      }
+      if (pts.length >= 4) {
+        const simp = [];
+        for (let i = 0; i < pts.length; i++) {
+          const prev = pts[(i - 1 + pts.length) % pts.length];
+          const curr = pts[i];
+          const nxt = pts[(i + 1) % pts.length];
+          const colX = (prev.x === curr.x && curr.x === nxt.x);
+          const colY = (prev.y === curr.y && curr.y === nxt.y);
+          if (!colX && !colY) simp.push({ x: curr.x, y: curr.y });
+        }
+        if (simp.length >= 4) loops.push(simp);
+      }
+    }
+  }
+
+  const minX = xs[0], minY = ys[0], maxX = xs[xs.length - 1], maxY = ys[ys.length - 1];
+  const subpaths = loops.map(poly => {
+    const n = poly.length;
+    const parts = [];
+    for (let i = 0; i < n; i++) {
+      const prev = poly[(i - 1 + n) % n];
+      const curr = poly[i];
+      const next = poly[(i + 1) % n];
+      const v1x = curr.x - prev.x, v1y = curr.y - prev.y;
+      const v2x = next.x - curr.x, v2y = next.y - curr.y;
+      const len1 = Math.max(1, Math.hypot(v1x, v1y));
+      const len2 = Math.max(1, Math.hypot(v2x, v2y));
+      const r = Math.min(cornerR, len1 * 0.46, len2 * 0.46);
+      const sx = curr.x - (v1x / len1) * r;
+      const sy = curr.y - (v1y / len1) * r;
+      const ex = curr.x + (v2x / len2) * r;
+      const ey = curr.y + (v2y / len2) * r;
+      const ox = (v) => Math.round((v - minX) * 10) / 10;
+      const oy = (v) => Math.round((v - minY) * 10) / 10;
+      if (i === 0) parts.push(`M ${ox(sx)} ${oy(sy)}`);
+      else parts.push(`L ${ox(sx)} ${oy(sy)}`);
+      parts.push(`Q ${ox(curr.x)} ${oy(curr.y)} ${ox(ex)} ${oy(ey)}`);
+    }
+    parts.push("Z");
+    return parts.join(" ");
+  });
+
+  return { d: subpaths.join(" "), minX, minY, maxX, maxY, area };
+}
+
+window.computeGroupContourGeometry = function(group) {
+  if (!group || group.collapsed) return null;
+  const memberCards = window.getGroupMemberCards(group.id);
+  const memberNotes = window.getGroupMemberNotes(group.id);
+  const items = [
+    ...memberCards.map(c => ({ x: c.x, y: c.y, w: window.getRenderedCardWidth(c), h: c.h || 336 })),
+    ...memberNotes.map(n => ({ x: n.x, y: n.y, w: n.w || 256, h: n.h || 176 }))
+  ];
+  const cornerR = AppState.theme === "neobrutalism" ? 12 : 17;
+
+  if (items.length === 0) {
+    const w = Math.max(340, group.w || 560);
+    const h = Math.max(210, group.h || 380);
+    const rect = { x1: Math.round(group.x), y1: Math.round(group.y), x2: Math.round(group.x + w), y2: Math.round(group.y + h) };
+    const built = buildOrthogonalUnionSVG([rect], [], cornerR);
+    group._hitRects = [rect];
+    group._contourPathD = built.d;
+    group._contourArea = w * h;
+    group._hdrRelX = 0;
+    group._hdrRelY = 0;
+    group._hdrW = w;
+    return built;
+  }
+
+  const PAD = 18;
+  const nonMembers = AppState.cards
+    .filter(c => c.groupId !== group.id && !window.isCardHiddenByCollapsedGroup(c))
+    .map(c => ({ x: c.x, y: c.y, w: window.getRenderedCardWidth(c), h: c.h || 336 }));
+
+  const hitsNonMember = (x1, y1, x2, y2) => {
+    const ix1 = x1 + 6, iy1 = y1 + 6, ix2 = x2 - 6, iy2 = y2 - 6;
+    if (ix2 <= ix1 || iy2 <= iy1) return false;
+    return nonMembers.some(u => u.x < ix2 && u.x + u.w > ix1 && u.y < iy2 && u.y + u.h > iy1);
+  };
+
+  const baseRects = items.map(m => ({
+    x1: Math.round(m.x - PAD),
+    y1: Math.round(m.y - PAD),
+    x2: Math.round(m.x + m.w + PAD),
+    y2: Math.round(m.y + m.h + PAD),
+    cx: Math.round(m.x + m.w * 0.5),
+    cy: Math.round(m.y + m.h * 0.5)
+  }));
+
+  // Anchor Header Bar directly over the top-most row of member cards — strictly hugging top card(s) with ZERO right-edge overhang into neighboring cards!
+  const minMemberY = Math.min(...items.map(m => m.y));
+  let topRow = items.filter(m => m.y <= minMemberY + 68).sort((a, b) => a.x - b.x);
+  if (topRow.length === 0) topRow = [items[0]];
+
+  let hdrTop = Math.round(minMemberY - 56);
+  let hdrBottom = Math.round(minMemberY + 8);
+  let hdrLeft = Math.round(Math.min(...topRow.map(m => m.x)) - PAD);
+  let hdrRight = Math.round(Math.max(...topRow.map(m => m.x + m.w)) + PAD);
+
+  // If a non-member card sits between two widely separated top-row members or beside the header cap, clamp header span cleanly around the unobstructed top-most member so it NEVER collides with a neighbor card!
+  const headerObstacles = [
+    ...nonMembers,
+    ...(AppState.groups || [])
+      .filter(og => og.id !== group.id)
+      .map(og => og.collapsed
+        ? { x: og.x, y: og.y, w: 334, h: 48 }
+        : { x: og.x + (og._hdrRelX || 0), y: og.y + (og._hdrRelY || 0), w: og._hdrW || og.w || 300, h: 46 })
+  ];
+  const primaryTop = [...topRow].sort((a, b) => (a.y - b.y) || (a.x - b.x))[0];
+  let safeLeft = hdrLeft;
+  let safeRight = hdrRight;
+  for (const obs of headerObstacles) {
+    const obsTop = obs.y - 4;
+    const obsBottom = obs.y + obs.h + 4;
+    if (obsBottom > hdrTop && obsTop < hdrBottom) {
+      const obsCenter = obs.x + obs.w * 0.5;
+      const primCenter = primaryTop.x + primaryTop.w * 0.5;
+      if (obsCenter >= primCenter && obs.x - 6 < safeRight && obs.x - 6 >= primaryTop.x + 172) {
+        safeRight = Math.round(obs.x - 6);
+      } else if (obsCenter < primCenter && obs.x + obs.w + 6 > safeLeft && obs.x + obs.w + 6 <= primaryTop.x + primaryTop.w - 172) {
+        safeLeft = Math.round(obs.x + obs.w + 6);
+      }
+    }
+  }
+  hdrLeft = safeLeft;
+  hdrRight = Math.max(hdrLeft + 224, safeRight);
+  // Final safety check: if any obstacle still overlaps vertically (e.g. a neighbor card directly above primaryTop), lift hdrTop above or tuck cleanly without intersecting
+  for (let lift = 0; lift < 3; lift++) {
+    const hitAbove = headerObstacles.find(obs =>
+      obs.x < hdrRight - 2 &&
+      obs.x + obs.w > hdrLeft + 2 &&
+      obs.y < hdrBottom - 6 &&
+      obs.y + obs.h > hdrTop + 2
+    );
+    if (!hitAbove) break;
+    if (hitAbove.x >= primaryTop.x + primaryTop.w * 0.5 && hitAbove.x - 6 >= hdrLeft + 216) {
+      hdrRight = Math.round(hitAbove.x - 6);
+      break;
+    }
+    hdrTop = Math.round(hitAbove.y - 52);
+    hdrBottom = Math.round(hdrTop + 50);
+  }
+  const hdrWidth = Math.max(224, hdrRight - hdrLeft);
+  const headerRect = {
+    x1: hdrLeft,
+    y1: hdrTop,
+    x2: hdrLeft + hdrWidth,
+    y2: hdrBottom,
+    cx: Math.round(hdrLeft + hdrWidth * 0.5),
+    cy: Math.round((hdrTop + hdrBottom) * 0.5)
+  };
+
+  const allRects = [headerRect, ...baseRects];
+
+  // Weld close horizontal or vertical neighbor gaps (<= 112px) strictly between aligned group members (never across diagonal empty cutouts!)
+  const BRIDGE_GAP = 112;
+  for (let i = 0; i < baseRects.length; i++) {
+    for (let j = i + 1; j < baseRects.length; j++) {
+      const a = baseRects[i], b = baseRects[j];
+      const ovY1 = Math.max(a.y1, b.y1), ovY2 = Math.min(a.y2, b.y2);
+      if (ovY2 - ovY1 >= 40) {
+        const gapX = Math.max(a.x1, b.x1) - Math.min(a.x2, b.x2);
+        if (gapX >= 0 && gapX <= BRIDGE_GAP) {
+          const bx1 = Math.min(a.x2, b.x2) - 4;
+          const bx2 = Math.max(a.x1, b.x1) + 4;
+          if (!hitsNonMember(bx1, ovY1, bx2, ovY2)) {
+            allRects.push({ x1: bx1, y1: ovY1, x2: bx2, y2: ovY2 });
+          }
+        }
+      }
+      const ovX1 = Math.max(a.x1, b.x1), ovX2 = Math.min(a.x2, b.x2);
+      if (ovX2 - ovX1 >= 40) {
+        const gapY = Math.max(a.y1, b.y1) - Math.min(a.y2, b.y2);
+        if (gapY >= 0 && gapY <= BRIDGE_GAP) {
+          const by1 = Math.min(a.y2, b.y2) - 4;
+          const by2 = Math.max(a.y1, b.y1) + 4;
+          if (!hitsNonMember(ovX1, by1, ovX2, by2)) {
+            allRects.push({ x1: ovX1, y1: by1, x2: ovX2, y2: by2 });
+          }
+        }
+      }
+    }
+  }
+
+  // Ensure single connected silhouette via MST orthogonal corridors if any grouped folder was placed far away or diagonally
+  const rectsTouch = (a, b) => Math.min(a.x2, b.x2) > Math.max(a.x1, b.x1) && Math.min(a.y2, b.y2) > Math.max(a.y1, b.y1);
+  for (let guard = 0; guard < 16; guard++) {
+    const comp = new Int16Array(allRects.length).fill(-1);
+    let compId = 0;
+    for (let i = 0; i < allRects.length; i++) {
+      if (comp[i] !== -1) continue;
+      const q = [i];
+      comp[i] = compId;
+      while (q.length) {
+        const u = q.shift();
+        for (let v = 0; v < allRects.length; v++) {
+          if (comp[v] === -1 && rectsTouch(allRects[u], allRects[v])) {
+            comp[v] = compId;
+            q.push(v);
+          }
+        }
+      }
+      compId++;
+    }
+    if (compId <= 1) break;
+
+    let bestA = null, bestB = null, bestDist = Infinity;
+    for (let i = 0; i < allRects.length; i++) {
+      if (comp[i] !== 0) continue;
+      const a = allRects[i];
+      const acx = (a.x1 + a.x2) * 0.5, acy = (a.y1 + a.y2) * 0.5;
+      for (let j = 0; j < allRects.length; j++) {
+        if (comp[j] === 0) continue;
+        const b = allRects[j];
+        const bcx = (b.x1 + b.x2) * 0.5, bcy = (b.y1 + b.y2) * 0.5;
+        const d = Math.abs(acx - bcx) + Math.abs(acy - bcy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestA = a;
+          bestB = b;
+        }
+      }
+    }
+    if (!bestA || !bestB) break;
+
+    const acx = Math.round((bestA.x1 + bestA.x2) * 0.5);
+    const acy = Math.round((bestA.y1 + bestA.y2) * 0.5);
+    const bcx = Math.round((bestB.x1 + bestB.x2) * 0.5);
+    const bcy = Math.round((bestB.y1 + bestB.y2) * 0.5);
+    const T = 18;
+    const elbow1 = [
+      { x1: Math.min(acx, bcx) - T, y1: acy - T, x2: Math.max(acx, bcx) + T, y2: acy + T },
+      { x1: bcx - T, y1: Math.min(acy, bcy) - T, x2: bcx + T, y2: Math.max(acy, bcy) + T }
+    ];
+    const elbow2 = [
+      { x1: acx - T, y1: Math.min(acy, bcy) - T, x2: acx + T, y2: Math.max(acy, bcy) + T },
+      { x1: Math.min(acx, bcx) - T, y1: bcy - T, x2: Math.max(acx, bcx) + T, y2: bcy + T }
+    ];
+    const e1Hits = elbow1.some(r => hitsNonMember(r.x1, r.y1, r.x2, r.y2));
+    const e2Hits = elbow2.some(r => hitsNonMember(r.x1, r.y1, r.x2, r.y2));
+    const chosen = (e1Hits && !e2Hits) ? elbow2 : elbow1;
+    allRects.push(...chosen);
+  }
+
+  const built = buildOrthogonalUnionSVG(allRects, nonMembers, cornerR);
+  group.x = snapPx(built.minX);
+  group.y = snapPx(built.minY);
+  group.w = snapPx(Math.max(340, built.maxX - built.minX));
+  group.h = snapPx(Math.max(200, built.maxY - built.minY));
+  group.savedW = group.w;
+  group.savedH = group.h;
+  group._hitRects = allRects;
+  group._contourPathD = built.d;
+  group._contourArea = built.area;
+  group._hdrRelX = snapPx(hdrLeft - built.minX);
+  group._hdrRelY = snapPx(hdrTop - built.minY);
+  group._hdrW = snapPx(hdrWidth);
+  return built;
+};
+
+/* Live 120fps DOM contour morph without rebuilding buttons or event listeners */
+window.updateGroupContourLive = function(group) {
+  if (!group || group.collapsed) return;
+  window.computeGroupContourGeometry(group);
+  const el = groupDOMMap.get(group.id);
+  if (!el) return;
+  el.style.left = `${snapPx(group.x)}px`;
+  el.style.top = `${snapPx(group.y)}px`;
+  el.style.width = `${snapPx(group.w)}px`;
+  el.style.height = `${snapPx(group.h)}px`;
+
+  const glassEl = el.querySelector(".group-glass-backdrop");
+  if (glassEl && group._contourPathD) {
+    glassEl.style.clipPath = `path("${group._contourPathD}")`;
+    glassEl.style.webkitClipPath = `path("${group._contourPathD}")`;
+  }
+  const svgEl = el.querySelector(".group-shape-svg");
+  if (svgEl) {
+    svgEl.setAttribute("viewBox", `0 0 ${Math.max(1, group.w)} ${Math.max(1, group.h)}`);
+    svgEl.querySelectorAll("path").forEach(p => p.setAttribute("d", group._contourPathD || ""));
+  }
+  const hdrEl = el.querySelector(".group-header-bar");
+  if (hdrEl) {
+    const nextHdrW = group._hdrW || group.w;
+    hdrEl.style.left = `${group._hdrRelX || 0}px`;
+    hdrEl.style.top = `${group._hdrRelY || 0}px`;
+    hdrEl.style.width = `${nextHdrW}px`;
+    const isCompact = nextHdrW < 340;
+    hdrEl.classList.toggle("is-compact-hdr", isCompact);
+    const pillEl = hdrEl.querySelector(".grp-count-pill");
+    if (pillEl && pillEl.dataset.fullCount) {
+      pillEl.textContent = isCompact ? (pillEl.dataset.shortCount || pillEl.dataset.fullCount) : pillEl.dataset.fullCount;
+    }
+  }
+};
+
+/* ---------- Spatial Group Bounding, Rendering & Actions ---------- */
+window.fitGroupToMembers = function(group) {
+  if (!group || group.collapsed) return;
+  const members = [
+    ...window.getGroupMemberCards(group.id),
+    ...window.getGroupMemberNotes(group.id)
+  ];
+  if (members.length === 0) return;
+  window.computeGroupContourGeometry(group);
+};
+
+window.createSpatialGroup = function(opts = {}) {
+  const groupCreateBefore = window.captureCanvasSnapshot();
+  AppState.groups = AppState.groups || [];
+  let targetCards = [];
+
+  if (Array.isArray(opts.cardIds)) {
+    if (opts.cardIds.length > 0) {
+      const set = new Set(opts.cardIds);
+      targetCards = AppState.cards.filter(c => set.has(c.id) && !window.isCardHiddenByCollapsedGroup(c));
+    }
+  } else if (AppState.selectedCardIds.size >= 1) {
+    // STRICT SELECTION FIDELITY: Group ONLY the exact folders the user selected — NEVER sweep unselected neighbors in!
+    targetCards = AppState.cards.filter(c => AppState.selectedCardIds.has(c.id) && !window.isCardHiddenByCollapsedGroup(c));
+    if (targetCards.length === 1 && opts.includeSubtreeWhenSingle) {
+      const sub = collectSubtreeCards(targetCards[0].id).filter(c => !c.groupId && !window.isCardLockedInSpot(c));
+      if (sub.length > 1) targetCards = sub;
+    }
+  } else if (AppState.activeCardId) {
+    const act = AppState.cards.find(c => c.id === AppState.activeCardId);
+    if (act && !act.groupId && !window.isCardLockedInSpot(act)) {
+      const sub = collectSubtreeCards(act.id).filter(c => !c.groupId && !window.isCardLockedInSpot(c));
+      targetCards = sub.length > 0 ? sub : [act];
+    }
+  }
+
+  // Filter out cards that belong to a locked group
+  targetCards = targetCards.filter(c => {
+    const g = window.getGroupForCard(c);
+    return !(g && g.locked);
+  });
+
+  const color = opts.color || GROUP_SWATCHES[AppState.groups.length % GROUP_SWATCHES.length];
+  let defaultTitle = opts.title;
+  if (!defaultTitle) {
+    if (targetCards.length === 1) defaultTitle = `${targetCards[0].name} Group`;
+    else defaultTitle = `Group ${AppState.groups.length + 1}`;
+  }
+
+  let gx = 40, gy = 40, gw = snapPx(opts.w || 560), gh = snapPx(opts.h || 380);
+  if (targetCards.length === 0) {
+    if (opts.x !== undefined && opts.y !== undefined) {
+      gx = snapPx(opts.x);
+      gy = snapPx(opts.y);
+    } else {
+      const vp = document.getElementById("canvas-viewport");
+      const cx = (-AppState.panX + (vp.clientWidth || 1000) * 0.25) / AppState.zoom;
+      const cy = (-AppState.panY + (vp.clientHeight || 700) * 0.18) / AppState.zoom;
+      const slot = findNonOverlappingSlot(cx, cy, gw, gh);
+      gx = slot.x;
+      gy = slot.y;
+    }
+  }
+
+  const prevGroupIds = new Set();
+  const group = {
+    id: uid("grp"),
+    title: defaultTitle,
+    color,
+    x: gx,
+    y: gy,
+    w: gw,
+    h: gh,
+    savedW: gw,
+    savedH: gh,
+    locked: !!opts.locked,
+    collapsed: false,
+    collapsedOffsets: null
+  };
+
+  for (const c of targetCards) {
+    if (c.groupId) prevGroupIds.add(c.groupId);
+    c.groupId = group.id;
+  }
+
+  AppState.groups.push(group);
+  AppState.activeGroupId = group.id;
+  window.computeGroupContourGeometry(group);
+  window.clearMultiCardSelection();
+
+  prevGroupIds.forEach(pid => {
+    const pg = AppState.groups.find(x => x.id === pid);
+    if (pg) {
+      window.computeGroupContourGeometry(pg);
+      window.renderGroupDOM(pg);
+    }
+  });
+
+  window.renderGroupDOM(group);
+  window.getGroupMemberCards(group.id).forEach(c => renderCardDOM(c));
+  window.renderGroupJumpStrip();
+  syncWatchedFolders();
+  renderSidebar();
+  scheduleWiresRedraw();
+  scheduleSaveState();
+  const memberCount = window.getGroupMemberCards(group.id).length;
+  window.commitCanvasUndoSnapshot(
+    memberCount > 0 ? `Group ${memberCount} Folder${memberCount === 1 ? "" : "s"}` : `Create Group “${group.title}”`,
+    groupCreateBefore
+  );
+  if (opts.toast !== false) {
+    toast(memberCount > 0
+      ? `Grouped ${memberCount} folder${memberCount === 1 ? "" : "s"} into “${group.title}”`
+      : `Created group “${group.title}” — drag any folder cards onto it`);
+  }
+  if (opts.focusRename) {
+    setTimeout(() => window.startGroupInlineRename(group.id), 40);
+  }
+  return group;
+};
+
+window.toggleGroupLock = function(groupId, forceVal) {
+  const grp = (AppState.groups || []).find(g => g.id === groupId);
+  if (!grp) return;
+  const lockBefore = window.captureCanvasSnapshot();
+  grp.locked = typeof forceVal === "boolean" ? forceVal : !grp.locked;
+  window.renderGroupDOM(grp);
+  window.getGroupMemberCards(grp.id).forEach(c => renderCardDOM(c));
+  window.renderGroupJumpStrip();
+  window.commitCanvasUndoSnapshot(grp.locked ? `Lock “${grp.title}”` : `Unlock “${grp.title}”`, lockBefore);
+  scheduleSaveState();
+  toast(grp.locked
+    ? `🔒 Locked “${grp.title}” in spot — folders inside remain 100% interactive`
+    : `🔓 Unlocked “${grp.title}” — drag header to move group together`);
+};
+
+window.toggleGroupCollapse = function(groupId, forceVal) {
+  const grp = (AppState.groups || []).find(g => g.id === groupId);
+  if (!grp) return;
+  const nextCollapsed = typeof forceVal === "boolean" ? forceVal : !grp.collapsed;
+  if (nextCollapsed === !!grp.collapsed) return;
+  const collapseBefore = window.captureCanvasSnapshot();
+
+  const memberCards = window.getGroupMemberCards(grp.id);
+  const memberNotes = window.getGroupMemberNotes(grp.id);
+
+  if (nextCollapsed) {
+    grp.savedW = grp.w;
+    grp.savedH = grp.h;
+    const cardOffsets = {};
+    const noteOffsets = {};
+    memberCards.forEach(c => { cardOffsets[c.id] = { dx: snapPx(c.x - grp.x), dy: snapPx(c.y - grp.y) }; });
+    memberNotes.forEach(n => { noteOffsets[n.id] = { dx: snapPx(n.x - grp.x), dy: snapPx(n.y - grp.y) }; });
+    grp.collapsedOffsets = { cards: cardOffsets, notes: noteOffsets };
+    grp.collapsed = true;
+    grp.w = 324;
+    grp.h = 48;
+  } else {
+    grp.collapsed = false;
+    grp.w = snapPx(Math.max(340, grp.savedW || 580));
+    grp.h = snapPx(Math.max(220, grp.savedH || 390));
+    const cardOffsets = (grp.collapsedOffsets && grp.collapsedOffsets.cards) || {};
+    const noteOffsets = (grp.collapsedOffsets && grp.collapsedOffsets.notes) || {};
+    memberCards.forEach((c, idx) => {
+      const off = cardOffsets[c.id];
+      if (off) {
+        c.x = snapPx(grp.x + off.dx);
+        c.y = snapPx(grp.y + off.dy);
+      } else {
+        c.x = snapPx(grp.x + GROUP_PAD_X + idx * 308);
+        c.y = snapPx(grp.y + GROUP_PAD_TOP);
+      }
+    });
+    memberNotes.forEach(n => {
+      const off = noteOffsets[n.id];
+      if (off) {
+        n.x = snapPx(grp.x + off.dx);
+        n.y = snapPx(grp.y + off.dy);
+      }
+    });
+    window.fitGroupToMembers(grp, { expandOnly: true });
+  }
+
+  window.renderGroupDOM(grp);
+  memberCards.forEach(c => renderCardDOM(c));
+  memberNotes.forEach(n => window.renderNoteDOM(n));
+  window.renderGroupJumpStrip();
+  window.commitCanvasUndoSnapshot(nextCollapsed ? `Collapse “${grp.title}”` : `Expand “${grp.title}”`, collapseBefore);
+  scheduleWiresRedraw();
+  scheduleSaveState();
+};
+
+window.tidyCardsInsideGroup = function(groupId, style = "auto") {
+  const grp = (AppState.groups || []).find(g => g.id === groupId);
+  if (!grp) return;
+  if (grp.locked) {
+    window.pulseLockedElement(groupDOMMap.get(grp.id));
+    toast(`Unlock “${grp.title}” first before rearranging folders inside`);
+    return;
+  }
+  const tidyBefore = window.captureCanvasSnapshot();
+  window.__canvasUndoSuppressDepth++;
+  try {
+    if (grp.collapsed) {
+      window.toggleGroupCollapse(grp.id, false);
+    }
+    const cards = window.getGroupMemberCards(grp.id).filter(c => !c.pinned);
+    if (cards.length === 0) {
+      toast("Drag folders into this group first");
+      return;
+    }
+    cards.sort((a, b) => (a.x - b.x) || (a.y - b.y));
+    const cols = style === "row"
+      ? cards.length
+      : (style === "grid" ? Math.max(2, Math.ceil(Math.sqrt(cards.length))) : (cards.length <= 3 ? cards.length : Math.ceil(Math.sqrt(cards.length))));
+
+    const startX = grp.x + GROUP_PAD_X;
+    const startY = grp.y + GROUP_PAD_TOP;
+    const colW = Math.max(...cards.map(c => c.w)) + 20;
+    const rowH = Math.max(...cards.map(c => c.h)) + 20;
+
+    cards.forEach((c, idx) => {
+      c.x = snapPx(startX + (idx % cols) * colW);
+      c.y = snapPx(startY + Math.floor(idx / cols) * rowH);
+      const el = cardDOMMap.get(c.id);
+      if (el) {
+        el.style.transition = "left 220ms cubic-bezier(0.22,1,0.36,1), top 220ms cubic-bezier(0.22,1,0.36,1)";
+        el.style.left = `${c.x}px`;
+        el.style.top = `${c.y}px`;
+        setTimeout(() => { el.style.transition = ""; scheduleWiresRedraw(); }, 235);
+      }
+    });
+
+    window.fitGroupToMembers(grp, { expandOnly: false });
+    window.renderGroupDOM(grp);
+  } finally {
+    window.__canvasUndoSuppressDepth--;
+  }
+  window.commitCanvasUndoSnapshot(`Tidy “${grp.title}”`, tidyBefore);
+  scheduleWiresRedraw();
+  scheduleSaveState();
+};
+
+window.ungroupSpatialGroup = function(groupId, alsoCloseCards = false) {
+  const grp = (AppState.groups || []).find(g => g.id === groupId);
+  if (!grp) return;
+  const ungroupBefore = window.captureCanvasSnapshot();
+  window.__canvasUndoSuppressDepth++;
+  let memberCards = [];
+  try {
+    if (grp.collapsed) {
+      window.toggleGroupCollapse(grp.id, false);
+    }
+    memberCards = window.getGroupMemberCards(grp.id);
+    const memberNotes = window.getGroupMemberNotes(grp.id);
+    memberCards.forEach(c => { c.groupId = null; });
+    memberNotes.forEach(n => { n.groupId = null; });
+
+    AppState.groups = (AppState.groups || []).filter(g => g.id !== groupId);
+    if (AppState.activeGroupId === groupId) AppState.activeGroupId = null;
+    const dom = groupDOMMap.get(groupId);
+    if (dom) dom.remove();
+    groupDOMMap.delete(groupId);
+
+    if (alsoCloseCards && memberCards.length > 0) {
+      const ids = new Set(memberCards.map(c => c.id));
+      animateRemoveCardElements(ids, () => {
+        renderSidebar();
+        syncWatchedFolders();
+        scheduleSaveState();
+      });
+    } else {
+      memberCards.forEach(c => renderCardDOM(c));
+      syncWatchedFolders();
+      renderSidebar();
+      scheduleWiresRedraw();
+      scheduleSaveState();
+    }
+    window.renderGroupJumpStrip();
+  } finally {
+    window.__canvasUndoSuppressDepth--;
+  }
+  window.commitCanvasUndoSnapshot(
+    alsoCloseCards ? `Close Group “${grp.title}”` : `Ungroup “${grp.title}”`,
+    ungroupBefore
+  );
+  toast(alsoCloseCards
+    ? `Closed group “${grp.title}” and its ${memberCards.length} folder${memberCards.length === 1 ? "" : "s"}`
+    : `Ungrouped “${grp.title}” — folders kept open in place`);
+};
+
+window.centerOnGroup = function(groupId) {
+  const grp = (AppState.groups || []).find(g => g.id === groupId);
+  if (!grp) return;
+  if (AppState.activePage === "studio" && window.switchToCanvasPage) {
+    window.switchToCanvasPage();
+  }
+  AppState.activeGroupId = grp.id;
+  const vp = document.getElementById("canvas-viewport");
+  const pad = 72;
+  const availW = Math.max(240, vp.clientWidth - pad * 2);
+  const availH = Math.max(220, vp.clientHeight - pad * 2);
+  let z = Math.min(1.0, Math.max(0.32, Math.min(availW / grp.w, availH / grp.h)));
+  if (z > 0.88) z = 1.0;
+  AppState.zoom = Math.round(z * 100) / 100;
+  AppState.panX = snapPx(vp.clientWidth * 0.5 - (grp.x + grp.w * 0.5) * AppState.zoom);
+  AppState.panY = snapPx(vp.clientHeight * 0.5 - (grp.y + grp.h * 0.5) * AppState.zoom);
+  (AppState.groups || []).forEach(g => window.renderGroupDOM(g));
+  window.renderGroupJumpStrip();
+  applyViewportTransform();
+  scheduleSaveState();
+};
+
+window.startGroupInlineRename = function(groupId) {
+  const grp = (AppState.groups || []).find(g => g.id === groupId);
+  const el = groupDOMMap.get(groupId);
+  if (!grp || !el) return;
+  const titleSpan = el.querySelector(".grp-title-text");
+  if (!titleSpan) return;
+
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.className = "grp-title-input";
+  inp.value = grp.title || "";
+  inp.spellcheck = false;
+  titleSpan.replaceWith(inp);
+  inp.focus();
+  inp.select();
+
+  let done = false;
+  const renameGrpBefore = window.captureCanvasSnapshot();
+  const finish = (commit) => {
+    if (done) return;
+    done = true;
+    if (commit && inp.value.trim()) {
+      grp.title = inp.value.trim();
+    }
+    window.renderGroupDOM(grp);
+    window.renderGroupJumpStrip();
+    window.commitCanvasUndoSnapshot(`Rename Group to “${grp.title}”`, renameGrpBefore);
+    scheduleSaveState();
+  };
+  inp.addEventListener("mousedown", (e) => e.stopPropagation());
+  inp.addEventListener("click", (e) => e.stopPropagation());
+  inp.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+  });
+  inp.addEventListener("blur", () => finish(true));
+};
+
+window.renderGroupJumpStrip = function() {
+  const strip = document.getElementById("group-jump-strip");
+  if (!strip) return;
+  const groups = AppState.groups || [];
+  if (groups.length === 0) {
+    strip.classList.add("hidden");
+    strip.innerHTML = "";
+    return;
+  }
+  strip.classList.remove("hidden");
+  strip.innerHTML = `<span class="gjs-kicker">GROUPS</span>` + groups.map(g => {
+    const cnt = window.getGroupMemberCards(g.id).length;
+    const isAct = AppState.activeGroupId === g.id;
+    return `
+      <button type="button" class="gjs-chip${isAct ? " active" : ""}${g.locked ? " locked" : ""}" data-jump-grp="${escapeHTML(g.id)}" title="Click to focus “${escapeHTML(g.title)}” (${cnt} folder${cnt === 1 ? "" : "s"})${g.locked ? " · Locked in Spot" : ""}">
+        <span class="gjs-dot" style="background:${escapeHTML(g.color || "#38bdf8")}"></span>
+        <span class="gjs-title">${escapeHTML(g.title || "Group")}</span>
+        <span class="gjs-cnt">${cnt}</span>
+        ${g.locked ? `<span class="gjs-lock" title="Locked in Spot">🔒</span>` : ""}
+        ${g.collapsed ? `<span class="gjs-fold" title="Collapsed">▸</span>` : ""}
+      </button>
+    `;
+  }).join("");
+
+  strip.querySelectorAll("[data-jump-grp]").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      window.centerOnGroup(btn.dataset.jumpGrp);
+    });
+    btn.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const grp = (AppState.groups || []).find(x => x.id === btn.dataset.jumpGrp);
+      if (grp && window.showGroupContextMenu) window.showGroupContextMenu(e.clientX, e.clientY, grp);
+    });
+  });
+};
+
+window.renderGroupDOM = function(group) {
+  if (!AppState.groups || !AppState.groups.some(x => x.id === group.id)) return;
+  const layer = document.getElementById("groups-layer");
+  if (!layer) return;
+
+  let el = groupDOMMap.get(group.id);
+  if (el && el.querySelector(".grp-title-input") && el.contains(document.activeElement)) {
+    return;
+  }
+
+  const isNew = !el || !el.isConnected;
+  if (isNew) {
+    el = document.createElement("div");
+    el.dataset.groupId = group.id;
+    layer.appendChild(el);
+    groupDOMMap.set(group.id, el);
+  }
+
+  const col = group.color || "#38bdf8";
+  const members = window.getGroupMemberCards(group.id);
+  const memberNotes = window.getGroupMemberNotes(group.id);
+  const hasMembers = (members.length + memberNotes.length) > 0;
+
+  if (!group.collapsed) {
+    window.computeGroupContourGeometry(group);
+  }
+
+  const fullCountText = members.length === 0
+    ? "Empty"
+    : `${members.length} folder${members.length === 1 ? "" : "s"}`;
+  const shortCountText = members.length === 0 ? "0" : `${members.length}`;
+  const effectiveHdrW = group.collapsed ? 324 : (hasMembers ? (group._hdrW || group.w || 340) : (group.w || 560));
+  const isCompactHdr = !group.collapsed && effectiveHdrW < 340;
+  const countText = isCompactHdr ? shortCountText : fullCountText;
+  const isAct = AppState.activeGroupId === group.id;
+
+  el.className = "spatial-group-frame" +
+    (hasMembers && !group.collapsed ? " is-dynamic-contour" : " is-box-frame") +
+    (group.locked ? " is-locked" : "") +
+    (group.collapsed ? " is-collapsed" : "") +
+    (isAct ? " is-active-group" : "");
+  el.style.left = `${snapPx(group.x)}px`;
+  el.style.top = `${snapPx(group.y)}px`;
+  el.style.width = `${snapPx(group.collapsed ? 324 : (group.w || 560))}px`;
+  el.style.height = `${snapPx(group.collapsed ? 48 : (group.h || 380))}px`;
+  el.style.setProperty("--grp-accent", col);
+  el.style.setProperty("--grp-tint", hexToRgba(col, 0.11));
+  el.style.setProperty("--grp-border", hexToRgba(col, group.locked ? 0.68 : 0.48));
+
+  const pathD = (!group.collapsed && group._contourPathD) ? group._contourPathD : "";
+  const hdrStyle = (!group.collapsed && hasMembers)
+    ? `style="left:${group._hdrRelX || 0}px;top:${group._hdrRelY || 0}px;width:${effectiveHdrW}px"`
+    : "";
+
+  const contourBackdropHTML = !group.collapsed ? `
+    <div class="group-glass-backdrop" style="clip-path:path(&quot;${pathD}&quot;);-webkit-clip-path:path(&quot;${pathD}&quot;)"></div>
+    <svg class="group-shape-svg" viewBox="0 0 ${Math.max(1, Math.round(group.w || 560))} ${Math.max(1, Math.round(group.h || 380))}" preserveAspectRatio="none">
+      <path class="group-shape-shadow" d="${pathD}" transform="translate(5, 5)" />
+      <path class="group-shape-fill" d="${pathD}" />
+    </svg>
+  ` : "";
+
+  el.innerHTML = `
+    ${contourBackdropHTML}
+    <div class="group-header-bar${isCompactHdr ? " is-compact-hdr" : ""}" ${hdrStyle} title="${group.locked ? "Locked in Spot — Click 🔒 to unlock movement" : "Drag to move group together · Double-click title to rename · Click color dot for palette"}">
+      <div class="grp-hdr-left">
+        <button type="button" class="grp-collapse-btn" title="${group.collapsed ? "Expand Group Folders" : "Collapse Group into Summary Pill"}">${group.collapsed ? "▸" : "▾"}</button>
+        <button type="button" class="grp-color-pip-btn" style="background:${escapeHTML(col)}" title="Change Group Color" aria-label="Change Group Color"></button>
+        <span class="grp-title-text" title="${escapeHTML(group.title || "Group")} — Double-click to rename">${escapeHTML(group.title || "Group")}</span>
+        <span class="grp-count-pill" data-full-count="${escapeHTML(fullCountText)}" data-short-count="${escapeHTML(shortCountText)}" title="${escapeHTML(fullCountText)}">${escapeHTML(countText)}</span>
+      </div>
+      <div class="grp-hdr-right">
+        ${(!group.collapsed && !group.locked && members.length > 0) ? `
+          <button type="button" class="grp-icon-btn grp-tidy-btn" title="Tidy & Align Folders Inside Group">${CanopyIcons.tidyGroup}</button>
+        ` : ""}
+        <button type="button" class="grp-lock-btn${group.locked ? " locked" : ""}" title="${group.locked ? "Group Locked in Spot — Click to Unlock Movement (⇧⌘L)" : "Lock Group in Spot so It Never Drifts or Moves (⇧⌘L)"}">
+          <span class="grp-lock-ico">${group.locked ? CanopyIcons.lockClosed : CanopyIcons.lockOpen}</span>
+          <span class="grp-lock-lbl">${group.locked ? "Locked" : "Lock"}</span>
+        </button>
+        <button type="button" class="grp-ungroup-btn" title="Ungroup (keeps folders open in place · Shift-Click closes group & folders)">×</button>
+      </div>
+    </div>
+    ${(!group.collapsed && !hasMembers) ? `<div class="group-empty-drop-hint">Drop folder cards here to bind them to “${escapeHTML(group.title)}”</div>` : ""}
+    ${(!group.collapsed && !group.locked && !hasMembers) ? `<div class="group-resizer" title="Drag to resize empty group zone"></div>` : ""}
+  `;
+
+  el.querySelector(".grp-collapse-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    window.toggleGroupCollapse(group.id);
+  });
+
+  el.querySelector(".grp-color-pip-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (window.openGroupColorPopover) {
+      window.openGroupColorPopover(e.currentTarget, group);
+    } else if (window.showGroupContextMenu) {
+      const r = e.currentTarget.getBoundingClientRect();
+      window.showGroupContextMenu(r.left, r.bottom + 6, group);
+    }
+  });
+
+  el.querySelector(".grp-title-text")?.addEventListener("dblclick", (e) => {
+    e.stopPropagation();
+    window.startGroupInlineRename(group.id);
+  });
+
+  el.querySelector(".grp-tidy-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    window.tidyCardsInsideGroup(group.id, "auto");
+  });
+
+  el.querySelector(".grp-lock-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    window.toggleGroupLock(group.id);
+  });
+
+  el.querySelector(".grp-ungroup-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    window.ungroupSpatialGroup(group.id, !!e.shiftKey);
+  });
+
+  if (isNew) {
+    el.addEventListener("dblclick", (e) => {
+      if (e.target.closest("button, input, .grp-title-text")) return;
+      if (e.target.closest(".group-header-bar")) {
+        e.stopPropagation();
+        window.centerOnGroup(group.id);
+      }
+    });
+
+    el.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      AppState.activeGroupId = group.id;
+      if (window.showGroupContextMenu) window.showGroupContextMenu(e.clientX, e.clientY, group);
+    });
+
+    el.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.target.closest("button, input")) return;
+      window.deactivateAllNotes();
+      AppState.activeGroupId = group.id;
+      (AppState.groups || []).forEach(g => {
+        groupDOMMap.get(g.id)?.classList.toggle("is-active-group", g.id === group.id);
+      });
+      window.renderGroupJumpStrip();
+
+      // Resizer handle
+      if (e.target.closest(".group-resizer")) {
+        e.stopPropagation();
+        e.preventDefault();
+        if (AppState.canvasLocked || group.locked || group.collapsed) {
+          window.pulseLockedElement(el);
+          return;
+        }
+        const startX = e.clientX, startY = e.clientY;
+        const origW = group.w, origH = group.h;
+        const grpResizeBefore = window.captureCanvasSnapshot();
+        const onMove = (ev) => {
+          group.w = snapPx(Math.max(340, origW + (ev.clientX - startX) / AppState.zoom));
+          group.h = snapPx(Math.max(210, origH + (ev.clientY - startY) / AppState.zoom));
+          group.savedW = group.w;
+          group.savedH = group.h;
+          window.updateGroupContourLive(group);
+          scheduleWiresRedraw();
+        };
+        const onUp = () => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          // Capture any ungrouped unlocked cards newly enclosed by resizing the group frame
+          let captured = 0;
+          for (const c of AppState.cards) {
+            if (!c.groupId && !c.pinned && window.rectCenterInsideGroup(c, group)) {
+              c.groupId = group.id;
+              captured++;
+            }
+          }
+          for (const n of (AppState.notes || [])) {
+            if (!n.groupId && window.rectCenterInsideGroup(n, group)) {
+              n.groupId = group.id;
+            }
+          }
+          if (captured > 0) {
+            window.fitGroupToMembers(group, { expandOnly: true });
+            toast(`Added ${captured} folder${captured === 1 ? "" : "s"} to “${group.title}”`);
+          }
+          window.renderGroupDOM(group);
+          window.renderGroupJumpStrip();
+          window.commitCanvasUndoSnapshot(`Resize Group “${group.title}”`, grpResizeBefore);
+          scheduleSaveState();
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+        return;
+      }
+
+      // Dragging group header or group backdrop moves the group + ALL member folders & notes together at 120fps!
+      e.stopPropagation();
+      if (AppState.canvasLocked) {
+        toast("Canvas movement is locked (press ⌘L to unlock)");
+        return;
+      }
+      if (group.locked) {
+        window.pulseLockedElement(el);
+        toast(`“${group.title}” is locked in spot — click 🔒 on the group header to move it`);
+        return;
+      }
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origGroupX = group.x;
+      const origGroupY = group.y;
+      const grpMoveBefore = window.captureCanvasSnapshot();
+      const memberCards = window.getGroupMemberCards(group.id);
+      const memberNotes = window.getGroupMemberNotes(group.id);
+      const movingCardIdSet = new Set(memberCards.map(c => c.id));
+      const cardOrigs = memberCards.map(c => ({ c, x: c.x, y: c.y }));
+      const noteOrigs = memberNotes.map(n => ({ n, x: n.x, y: n.y }));
+
+      const onMove = (ev) => {
+        const rawDx = (ev.clientX - startX) / AppState.zoom;
+        const rawDy = (ev.clientY - startY) / AppState.zoom;
+        const snapped = window.computeMagneticSnap(
+          origGroupX + rawDx,
+          origGroupY + rawDy,
+          group.w,
+          group.collapsed ? 48 : group.h,
+          movingCardIdSet,
+          group.id,
+          ev.altKey
+        );
+        const dx = snapped.x - origGroupX;
+        const dy = snapped.y - origGroupY;
+
+        group.x = snapped.x;
+        group.y = snapped.y;
+        el.style.left = `${group.x}px`;
+        el.style.top = `${group.y}px`;
+
+        for (const item of cardOrigs) {
+          item.c.x = snapPx(item.x + dx);
+          item.c.y = snapPx(item.y + dy);
+          const dom = cardDOMMap.get(item.c.id);
+          if (dom) {
+            dom.style.left = `${item.c.x}px`;
+            dom.style.top = `${item.c.y}px`;
+          }
+        }
+        for (const item of noteOrigs) {
+          item.n.x = snapPx(item.x + dx);
+          item.n.y = snapPx(item.y + dy);
+          const dom = noteDOMMap.get(item.n.id);
+          if (dom) {
+            dom.style.left = `${item.n.x}px`;
+            dom.style.top = `${item.n.y}px`;
+          }
+        }
+        scheduleWiresRedraw();
+      };
+
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        window.clearSnapGuides();
+        if (!group.collapsed) {
+          window.computeGroupContourGeometry(group);
+        }
+        window.commitCanvasUndoSnapshot(`Move Group “${group.title}”`, grpMoveBefore);
+        scheduleSaveState();
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
   }
 };

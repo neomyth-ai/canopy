@@ -7,10 +7,10 @@ set -euo pipefail
 #
 # Usage:
 #   ./release.sh                 # Build DMG + OTA Auto-Update ZIP locally
-#   ./release.sh v2.7.0 --push   # Build + publish GitHub Release via gh CLI (notifies all users in-app!)
+#   ./release.sh v2.8.0 --push   # Build + publish GitHub Release via gh CLI (notifies all users in-app!)
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-RAW_TAG="${1:-v2.7.0}"
+RAW_TAG="${1:-v2.8.0}"
 VER="${RAW_TAG#v}"
 DO_PUSH="${2:-}"
 

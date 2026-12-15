@@ -12,6 +12,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var menuBarController: PulseMenuBarController?
     var spotlightController: CanopySpotlightController?
     let isTestBuild: Bool = (Bundle.main.infoDictionary?["CanopyIsTestBuild"] as? Bool) == true
+    static var isSelftestMode: Bool {
+        ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == "1" ||
+        CommandLine.arguments.contains("--selftest")
+    }
     lazy var webDir: URL = Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true)
     lazy var stateFileURL: URL = {
         let fm = FileManager.default
@@ -46,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var cloudSyncPeakItems: Int = 0
     private var cloudSyncPeakBytes: Int64 = 0
     private var lastCloudSyncPayloadKey: String = ""
+    private var lastCloudProgressSignature: String = ""
+    private var cloudSyncStagnantSince: TimeInterval = 0
     private var activeCloudSyncFolders: Set<String> = []
     private var cloudFollowUpWork: DispatchWorkItem?
 
@@ -118,14 +124,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         window.center()
         window.makeKeyAndOrderFront(nil)
 
-        var startURL = webDir.appendingPathComponent("index.html")
-        if let showcaseDir = ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"], !showcaseDir.isEmpty {
-            let encoded = showcaseDir.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-            startURL = URL(string: startURL.absoluteString + "#showcase=" + encoded)!
-        } else if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] != nil {
-            startURL = URL(string: startURL.absoluteString + "#selftest")!
-        }
+        let startURL = webDir.appendingPathComponent("index.html")
         web.loadFileURL(startURL, allowingReadAccessTo: webDir)
+
+        // Start Loopback-Only (127.0.0.1) AI Agent HTTP & OpenAPI Bridge for live MCP/CLI/ChatGPT integration
+        CanopyAgentHTTPServer.shared.start(appDelegate: self)
 
         // Watch external volume mount/unmount events in real time
         let wsNC = NSWorkspace.shared.notificationCenter
@@ -159,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             )
             sp.onDispatchToMainApp = { [weak self] targetAction, payload in
                 guard let self = self else { return }
-                if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil {
+                if !Self.isSelftestMode {
             NSApp.activate(ignoringOtherApps: true)
         } else {
             window.orderBack(nil)
@@ -169,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 msg["targetAction"] = targetAction
                 self.emitToJS("spotlightDispatch", payload: msg)
             }
-            if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil {
+            if !Self.isSelftestMode {
                 sp.installGlobalHotKey()
             }
             self.spotlightController = sp
@@ -203,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                     }
                     return
                 }
-                if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil {
+                if !Self.isSelftestMode {
             NSApp.activate(ignoringOtherApps: true)
         } else {
             window.orderBack(nil)
@@ -218,12 +221,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             self.menuBarController = mb
         }
 
-        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil && !isTestBuild {
+        if !Self.isSelftestMode && !isTestBuild {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { [weak self] in
                 self?.updater.checkForUpdates(silent: true)
             }
         }
-        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil {
+        if !Self.isSelftestMode {
             NSApp.activate(ignoringOtherApps: true)
         } else {
             window.orderBack(nil)
@@ -239,7 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // Keep Canopy Pulse Menu Bar Widget alive when main window is closed (except during automated CLI selftests)
-        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] != nil || ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"] != nil {
+        if Self.isSelftestMode || ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"] != nil {
             return true
         }
         return false
@@ -285,7 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         checkWatchedFolders(isImmediate: true)
         refreshWatchTimerSchedule()
         // Automatically check GitHub Releases if > 4 hours since last check (0 background timers!)
-        if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == nil && !isTestBuild,
+        if !Self.isSelftestMode && !isTestBuild,
            Date().timeIntervalSince1970 - updater.lastCheckTimestamp > 4 * 3600 {
             updater.checkForUpdates(silent: true)
         }
@@ -545,8 +548,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let minNotifyGap: TimeInterval = isImmediateEvent ? 0.05 : 0.75
         var changed: [String] = []
 
+        var sawActiveTransferTarget = false
         for path in targets {
             if path.hasPrefix("__") { continue }
+            // Coalesce watcher storm during active multi-file transfers so FSEvents/VNode don't hammer disk & SQLite every 45ms
+            if FileOps.isActivelyTransferring(in: path) {
+                sawActiveTransferTarget = true
+                if now - (lastNotifiedAt[path] ?? 0) < 0.85 {
+                    continue
+                }
+            }
             // Skip redundant polling on local SSD folders that already have active kernel vnode + FSEvents watchers
             if !isImmediateEvent && vnodeSources[path] != nil && !FSInspector.isCloudPath(path) {
                 continue
@@ -558,7 +569,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
             if let deliveredSig = lastDeliveredSignatures[path] {
                 if curSig != deliveredSig {
-                    if now - (lastNotifiedAt[path] ?? 0) >= minNotifyGap {
+                    let effectiveGap: TimeInterval = FileOps.isActivelyTransferring(in: path) ? 0.85 : minNotifyGap
+                    if now - (lastNotifiedAt[path] ?? 0) >= effectiveGap {
                         lastNotifiedAt[path] = now
                         changed.append(path)
                     }
@@ -569,12 +581,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
 
         if !changed.isEmpty {
-            PowerGitEngine.invalidateCache()
-            _ = PowerOrganizer.runAutoWatchIfConfigured(forChangedFolders: changed, indexDB: self.indexDB)
+            if !sawActiveTransferTarget {
+                PowerGitEngine.invalidateCache()
+                _ = PowerOrganizer.runAutoWatchIfConfigured(forChangedFolders: changed, indexDB: self.indexDB)
+            }
             emitToJS("foldersMutated", payload: ["paths": changed])
         }
         // Throttle fileproviderd cloud attribute polling so idle CPU & battery stay near 0.0%
-        if isImmediateEvent || !changed.isEmpty || (now - lastCloudSyncEvalAt >= 6.0) {
+        if (!sawActiveTransferTarget && isImmediateEvent) || !changed.isEmpty || (now - lastCloudSyncEvalAt >= 6.0) {
             lastCloudSyncEvalAt = now
             evaluateCloudSyncLocked()
         }
@@ -597,6 +611,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
 
         if activeCount > 0 {
+            let now = Date().timeIntervalSince1970
+            let progSig = "\(snap.provider):\(activeCount):\(snap.pendingBytes):\(snap.sampleFile)"
+            if progSig != lastCloudProgressSignature {
+                lastCloudProgressSignature = progSig
+                cloudSyncStagnantSince = now
+            } else if cloudSyncStagnantSince > 0 && (now - cloudSyncStagnantSince) >= 12.0 {
+                // Watchdog: FileProvider stuck reporting identical activeCount/pendingBytes with 0 progress for >=12s -> stop fast poll & clear stuck banner!
+                cloudSyncPeakItems = 0
+                cloudSyncPeakBytes = 0
+                activeCloudSyncFolders.removeAll()
+                cloudFollowUpWork?.cancel()
+                cloudFollowUpWork = nil
+                let key = "stalled-cleared:\(progSig)"
+                if lastCloudSyncPayloadKey != key {
+                    lastCloudSyncPayloadKey = key
+                    emitToJS("cloudSyncStatus", payload: [
+                        "state": "synced",
+                        "provider": snap.provider,
+                        "justFinished": false,
+                        "percent": 100
+                    ])
+                }
+                return
+            }
+
             cloudSyncPeakItems = max(cloudSyncPeakItems, activeCount)
             cloudSyncPeakBytes = max(cloudSyncPeakBytes, snap.pendingBytes)
             activeCloudSyncFolders.formUnion(snap.syncingFolders)
@@ -639,6 +678,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let justFinishedWave = cloudSyncPeakItems > 0
             cloudSyncPeakItems = 0
             cloudSyncPeakBytes = 0
+            lastCloudProgressSignature = ""
+            cloudSyncStagnantSince = 0
             activeCloudSyncFolders.removeAll()
             cloudFollowUpWork?.cancel()
             cloudFollowUpWork = nil
@@ -696,19 +737,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
         switch cmd {
         case "bootstrap":
+            let isAutomatedRun = Self.isSelftestMode ||
+                ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"] != nil
             let sidebar = FSInspector.discoverSidebar(indexDB: indexDB)
             var savedState: Any = NSNull()
-            if let data = try? Data(contentsOf: stateFileURL),
+            if !isAutomatedRun,
+               let data = try? Data(contentsOf: stateFileURL),
                let obj = try? JSONSerialization.jsonObject(with: data) {
                 savedState = obj
             }
-            // Delay background crawl by 2s so initial workspace folder cards load with 100% I/O priority!
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                self?.startCrawl()
+            if !isAutomatedRun {
+                // Delay background crawl by 2s so initial workspace folder cards load with 100% I/O priority!
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                    self?.startCrawl()
+                }
             }
             reply([
                 "ok": true,
                 "isTestBuild": isTestBuild,
+                "selftest": Self.isSelftestMode,
+                "showcaseDir": ProcessInfo.processInfo.environment["CANOPY_SHOWCASE_DIR"] ?? "",
                 "sidebar": sidebar,
                 "savedState": savedState,
                 "indexStatus": indexDB.statusDict(),
@@ -717,7 +765,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             ])
 
         case "saveState":
-            if ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == "1" {
+            if Self.isSelftestMode {
                 reply(["ok": true])
                 return
             }
@@ -883,6 +931,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let mode = args["mode"] as? String ?? "copy"
             let policy = args["conflictPolicy"] as? String ?? "keepBoth"
             let verifyChecksum = args["verifyChecksum"] as? Bool ?? false
+            var doneTelemetry: [String: Any] = [:]
             FileOps.transferItems(
                 sources: sources,
                 destDirPath: destDir,
@@ -891,12 +940,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 verifyChecksum: verifyChecksum,
                 indexDB: indexDB,
                 onProgress: { [weak self] prog in
+                    if (prog["done"] as? Bool) == true {
+                        doneTelemetry = prog
+                    }
                     self?.emitToJS("transferProgress", payload: prog)
                 },
-                completion: { result in
+                completion: { [weak self] result in
+                    self?.checkWatchedFolders(isImmediate: true)
                     switch result {
                     case .success(let items):
-                        reply(["ok": true, "items": items, "undoStatus": PowerUndoManager.shared.statusDict()])
+                        reply([
+                            "ok": true,
+                            "items": items,
+                            "elapsedMs": doneTelemetry["elapsedMs"] as? Double ?? 0,
+                            "speedMBps": doneTelemetry["speedMBps"] as? Double ?? 0,
+                            "engineLabel": doneTelemetry["engineLabel"] as? String ?? "",
+                            "clonedCount": doneTelemetry["clonedCount"] as? Int ?? 0,
+                            "undoStatus": PowerUndoManager.shared.statusDict()
+                        ])
                     case .failure(let err):
                         reply(["error": err.localizedDescription])
                     }
@@ -1551,8 +1612,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 reply(PowerSyncAndBench.runDriveSpeedBenchmark(targetPath: path, megabytes: mb))
             }
 
+        // MARK: - Canopy AI Agent Hub RPCs (Claude, ChatGPT, Gemini, MCP & CLI)
+        case "agentHubStatus":
+            reply(CanopyAgentInstaller.hubStatusPayload())
+
+        case "agentUpdateSettings":
+            let enabled = args["enabled"] as? Bool
+            let mode = args["mode"] as? String
+            _ = CanopyAgentCore.shared.updateSettings(enabled: enabled, mode: mode)
+            reply(CanopyAgentInstaller.hubStatusPayload())
+
+        case "agentInstallCLI":
+            reply(CanopyAgentInstaller.installCLIWrapper())
+
+        case "agentConnectClaude":
+            reply(CanopyAgentInstaller.connectClaudeDesktop())
+
+        case "agentConnectGemini":
+            reply(CanopyAgentInstaller.connectGeminiCLI())
+
+        case "agentClearAudit":
+            CanopyAgentCore.shared.clearAuditEntries()
+            reply(CanopyAgentInstaller.hubStatusPayload())
+
+        case "agentExecuteTool":
+            let toolName = args["tool"] as? String ?? ""
+            let toolArgs = args["arguments"] as? [String: Any] ?? [:]
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply(CanopyAgentCore.shared.executeTool(name: toolName, args: toolArgs, source: "in-app"))
+            }
+
         case "setTestWindowSize":
-            guard ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == "1" else {
+            guard Self.isSelftestMode else {
                 reply(["ok": false])
                 return
             }
@@ -1566,7 +1657,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             reply(["ok": true, "width": targetW, "height": targetH])
 
         case "takeSnapshot":
-            guard ProcessInfo.processInfo.environment["CANOPY_SELFTEST"] == "1",
+            guard Self.isSelftestMode,
                   let outPath = args["path"] as? String, !outPath.isEmpty else {
                 reply(["ok": false])
                 return
@@ -1607,7 +1698,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
         case "selftestDone":
             let logLines = (args["log"] as? [String] ?? []).joined(separator: "\n")
-            let logPath = NSTemporaryDirectory() + "canopy-selftest.log"
+            let logPath = "/tmp/canopy-selftest.log"
             try? logLines.write(toFile: logPath, atomically: true, encoding: .utf8)
 
             if let snapOut = ProcessInfo.processInfo.environment["CANOPY_SNAPSHOT"], !snapOut.isEmpty {
@@ -1807,6 +1898,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         // 5. Arrange
         let arrangeItem = NSMenuItem(); main.addItem(arrangeItem)
         let arrangeMenu = NSMenu(title: "Arrange")
+        arrangeMenu.addItem(makeJSItem("Group Folders on Canvas", cmd: "groupSelected", key: "g", mods: [.command, .option]))
+        arrangeMenu.addItem(makeJSItem("Ungroup Active Spatial Group", cmd: "ungroupActive", key: "G", mods: [.command, .option, .shift]))
+        arrangeMenu.addItem(makeJSItem("Lock / Unlock Group or Folder in Spot", cmd: "toggleSpotLock", key: "L", mods: [.command, .shift]))
+        arrangeMenu.addItem(.separator())
         arrangeMenu.addItem(makeJSItem("Tree Right Layout", cmd: "layoutRight", key: "1"))
         arrangeMenu.addItem(makeJSItem("Tree Down Layout", cmd: "layoutDown", key: "2"))
         arrangeMenu.addItem(makeJSItem("Radial / Star Layout", cmd: "layoutRadial", key: "3"))
@@ -1840,6 +1935,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         toolsMenu.addItem(makeJSItem("Clipboard History…", cmd: "openOmniClipboard", key: "V", mods: [.command, .option, .shift]))
         toolsMenu.addItem(.separator())
         toolsMenu.addItem(makeJSItem("Canopy Pulse — Mac Health, Drives & Cloud", cmd: "openStorageCenter", key: "I", mods: [.command, .shift]))
+        toolsMenu.addItem(makeJSItem("AI Agent Hub — Claude, ChatGPT & Gemini (MCP / CLI)…", cmd: "openAgentHub", key: "M", mods: [.command, .shift]))
         toolsMenu.addItem(.separator())
         toolsMenu.addItem(makeJSItem("Toggle Drop Basket", cmd: "toggleShelf", key: "B", mods: [.command, .shift]))
         toolsMenu.addItem(makeJSItem("Add Selected to Drop Basket", cmd: "addSelectedToShelf", key: "b"))
@@ -1868,6 +1964,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
         NSApp.mainMenu = main
     }
+
+    // MARK: - Live AI Agent GUI Sync & 2D Canvas Co-Pilot Bridge
+    func notifyAgentActivity(_ entry: [String: Any]) {
+        emitToJS("agentActivity", payload: [
+            "entry": entry,
+            "undoStatus": PowerUndoManager.shared.statusDict()
+        ])
+    }
+
+    func triggerImmediateAgentRefresh() {
+        checkWatchedFolders(isImmediate: true)
+        emitToJS("undoStatusChanged", payload: PowerUndoManager.shared.statusDict())
+    }
+
+    func performAgentCanvasCommandSync(_ args: [String: Any]) -> [String: Any] {
+        if Thread.isMainThread {
+            // Avoid deadlocking main thread if invoked directly from main
+            var done = false
+            var resultDict: [String: Any] = ["ok": false, "error": "Canvas evaluation timed out"]
+            web?.callAsyncJavaScript(
+                "if (!window.__handleAgentCanvasCommand) return {ok:false,error:'Canvas still booting'}; return await window.__handleAgentCanvasCommand(payload);",
+                arguments: ["payload": args],
+                in: nil,
+                in: .page
+            ) { res in
+                if case .success(let val) = res, let dict = val as? [String: Any] {
+                    resultDict = dict
+                } else if case .failure(let err) = res {
+                    resultDict = ["ok": false, "error": err.localizedDescription]
+                }
+                done = true
+            }
+            let deadline = Date().addingTimeInterval(8.0)
+            while !done && Date() < deadline {
+                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.015))
+            }
+            return resultDict
+        }
+
+        let sem = DispatchSemaphore(value: 0)
+        var resultDict: [String: Any] = ["ok": false, "error": "Canvas evaluation timed out"]
+        DispatchQueue.main.async { [weak self] in
+            guard let web = self?.web else {
+                resultDict = ["ok": false, "error": "Canopy web canvas is not ready"]
+                sem.signal()
+                return
+            }
+            web.callAsyncJavaScript(
+                "if (!window.__handleAgentCanvasCommand) return {ok:false,error:'Canvas still booting'}; return await window.__handleAgentCanvasCommand(payload);",
+                arguments: ["payload": args],
+                in: nil,
+                in: .page
+            ) { res in
+                if case .success(let val) = res, let dict = val as? [String: Any] {
+                    resultDict = dict
+                } else if case .failure(let err) = res {
+                    resultDict = ["ok": false, "error": err.localizedDescription]
+                }
+                sem.signal()
+            }
+        }
+        _ = sem.wait(timeout: .now() + 10.0)
+        return resultDict
+    }
+}
+
+// Intercept `--mcp` (Model Context Protocol stdio server) & `--cli` / subcommands BEFORE starting Cocoa GUI!
+if CanopyCLI.shouldInterceptProcessArgs(CommandLine.arguments) {
+    CanopyCLI.runAndExit(CommandLine.arguments)
 }
 
 let app = NSApplication.shared

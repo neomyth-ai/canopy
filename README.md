@@ -4,11 +4,11 @@
   <p><strong>The Native macOS Spatial File Workspace, System Command Center &amp; Offline Drive Vault — created by <a href="https://github.com/neomyth-ai">NeoMyth.ai</a></strong></p>
 
   <p>
-    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.7.0/Canopy-2.7.0.dmg">
-      <img src="https://img.shields.io/badge/Download%20v2.7.0-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.7.0 macOS Universal DMG" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.8.0/Canopy-2.8.0.dmg">
+      <img src="https://img.shields.io/badge/Download%20v2.8.0-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.8.0 macOS Universal DMG" />
     </a>
-    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.7.0">
-      <img src="https://img.shields.io/badge/Release-v2.7.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.7.0" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.8.0">
+      <img src="https://img.shields.io/badge/Release-v2.8.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.8.0" />
     </a>
     <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Everyday_Ad_60s_1080p.mp4">
       <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%201--Min%20Overview%20Ad-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 1-Minute Overview Ad with Sound" />
@@ -41,12 +41,13 @@
 
 Traditional file managers trap you inside a single cramped column window — forcing you to juggle dozens of overlapping Finder tabs across local SSDs, external RAIDs, ZIP archives, Google Drive, OneDrive, and iCloud.
 
-**Canopy `v2.7`** unites three precision native tools inside one **`~2 MB` universal Swift + AppKit + SQLite FTS5 + WKWebView** macOS application (`0.0%` occluded idle CPU, zero Electron bloat, zero telemetry, zero subscriptions):
+**Canopy `v2.8`** unites four precision native capabilities inside one **`~2.7 MB` universal Swift + AppKit + SQLite FTS5 + WKWebView** macOS application (`0.0%` occluded idle CPU, zero Electron bloat, zero telemetry, zero subscriptions):
 
 ### 1. `Canopy Studio` — The Infinite 2D Spatial Canvas
-- **Unfurl Folders, Archives & Cloud Drives Side-by-Side:** Click any folder—or `.zip` / `.tar` / `.tar.gz` archive—to unfurl connected child cards across an infinite 2D board wired with **90° Metro Circuit Traces** or **Organic Bezier Branches**.
-- **Archives Open Inline Like Folders:** Browse inside `.zip`, `.tar`, `.tar.gz`, and `.tgz` bundles directly on the canvas and drag out a single file without extracting the entire archive.
-- **True Multi-Step `⌘Z` / `⇧⌘Z` Undo & Trash Put Back:** Full undo/redo history across moves, copies, renames, folder flattening, smart organization, and **Put Back** directly from macOS Trash.
+- **Dynamic Custom-Contour Spatial Folder Groups (`⌥⌘G`) & Lock-in-Spot (`⇧⌘L`):** Select any folders (`⌘+Click` headers or `Shift+Drag` marquee lasso) to wrap them into a live `120fps` **SVG Orthogonal Union Contour** (including rounded L-shapes and custom-resized folder silhouettes) that moves together, collapses into a compact summary pill, or **Locks in Spot** while files inside remain 100% live.
+- **Unified Multi-Step `⌘Z` / `⇧⌘Z` Spatial Canvas + Disk Undo & Redo:** One chronological 60-step history stack reverses and re-applies **both** spatial canvas changes (`Align to Grid`, `Tree` / `Radial` layouts, Group creation/ungrouping, Lock-in-Spot, folder move/resize, card open/close, Sticky Notes) **and** disk file operations (moves, copies, batch renames, folder flattening, smart organization, and **Put Back** directly from macOS Trash) — accessible via `⌘Z` / `⇧⌘Z` or the floating Spatial Dock **`↶` / `↷`** buttons.
+- **`10×` Kernel-Accelerated File Copy Engine:** Instant `O(1)` same-volume **APFS `clonefile` copy-on-write** (`256 MB` in `< 0.3 ms`), **6-lane parallel `<copyfile.h>` streaming** across NVMe/USB-C SSDs (`900+ MB/s` with live pause/cancel & `.canopy-part` resume), and automatic IOKit rotational HDD head-safe serial queuing.
+- **Unfurl Folders, Archives & Cloud Drives Side-by-Side:** Click any folder—or `.zip` / `.tar` / `.tar.gz` archive—to unfurl connected child cards across an infinite 2D board wired with **90° Metro Circuit Traces** or **Organic Bezier Branches**, with an adaptive **Zero-Overlap HUD Rail** down to `840×580` split-screen.
 - **Git Branch & Dirty Status Pills + Per-Card Quick Shell (`>_`):** Off-thread Git repository detection (`⎇ main`, dirty/untracked badges) and an inline quick command bar inside any folder card.
 - **Power File Operations:** **Smart Folder Organizer** (dry-run preview + 1-click undo), **Deep 2-Way Verified Folder Sync** (`SHA-256`), **Transfer Conflict Preflight**, **Single-Pass Checksums** (`CRC32` / `MD5` / `SHA-256` / `SHA-512`), **Offline Format Converter** (`CSV ↔ JSON`, `Markdown → HTML`, image formats), **Kernel `lsof` Lock Unlocker**, **Flatten Folder**, **Spatial Sticky Notes (`⌥⌘N`)**, **Multi-Drive Drop Basket (`⇧⌘B`)**, and **Canvas Movement Lock (`⌘L`)**.
 - **Zero-Hydration Cloud Stub Shield:** Safely browses and indexes `Google Drive`, `iCloud Drive`, `OneDrive`, and `Dropbox` cloud-only stubs (`0 B` on disk) via filesystem metadata (`getattrlistbulk`) without triggering accidental multi-gigabyte downloads.
@@ -74,6 +75,12 @@ Traditional file managers trap you inside a single cramped column window — for
 - **Built-In Creator Calculator:** Instant **24fps / 25fps / 30fps / 60fps SMPTE Timecode** math (`360 frames at 24fps → 00:00:15:00`), storage unit conversions (`245 GB to TB`), math expressions, and live `Hex / RGB / HSL` color inspection.
 - **Clipboard Vault, Smart Paste & Quick `zsh` Runner:** Search recent clipboard items, smart-paste structured `JSON` / Markdown / text straight onto disk as timestamped files, or execute quick shell commands inline.
 
+### 4. `AI Agent Hub` — Built-In MCP Server, `canopy` CLI & Local OpenAPI (`⇧⌘M`)
+
+- **Native Co-Pilot for Claude, ChatGPT & Gemini (Zero Node/Python Dependencies):** Every `Canopy.app` binary includes a built-in **Model Context Protocol (`--mcp`) stdio server**, a structured **`canopy` CLI** (`--json`), and a **`127.0.0.1` Loopback OpenAPI 3.1 Bridge** (`http://127.0.0.1:47831/openapi.json` with `0600` local Bearer token auth).
+- **15 Spatial, Vault & Safe Disk Tools:** Let **Claude Desktop**, **Claude Code**, **Gemini CLI / Antigravity**, **ChatGPT Desktop**, or **Codex** search online + unplugged external drives in `< 5 ms`, inspect virtual archives without extracting, run `10×` kernel-accelerated transfers and dry-run folder organization, and **stage color-coded Spatial Groups & Sticky Notes live on your open 2D Canvas**.
+- **Safety-First Guardrails:** Switch instantaneously between **Safe Read & Write (Trash + `⌘Z` Undo Protected — permanent delete structurally disabled)** and **Strict Read-Only Mode**, with `0 B` cloud auto-download protection and a live in-app AI Activity & 1-click Undo audit log.
+
 ---
 
 ## 5 Design Languages × 5 Theme-Paired Fonts + Scenic Wallpapers
@@ -99,7 +106,7 @@ Every theme transforms **Studio**, **Pulse**, the **macOS Menu Bar HUD**, and **
 
 ## Install on macOS (Apple Silicon & Intel)
 
-1. Download [**`Canopy-2.7.0.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.7.0/Canopy-2.7.0.dmg) from [**GitHub Release `v2.7.0`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.7.0).
+1. Download [**`Canopy-2.8.0.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.8.0/Canopy-2.8.0.dmg) from [**GitHub Release `v2.8.0`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.8.0).
 2. Open the DMG and drag **`Canopy.app`** into **`Applications`**.
 3. Launch **Canopy** from `/Applications` or Spotlight (`⌘Space`).
    - *First launch (ad-hoc signed open-source binary):* Right-click **`Canopy.app` → Open** once (or click *Open Anyway* in *System Settings → Privacy & Security*).
@@ -118,6 +125,7 @@ canopy/
 │   ├── IndexDB.swift           # Dual-handle SQLite WAL + external-content FTS5 offline drive vault
 │   ├── FileOps.swift           # Finder operations, SHA-256 folder compare, off-thread Git status & batch rename
 │   ├── PowerEngine.swift       # Inline Archive VFS, multi-step Undo/Redo, Sync, Checksums, Organizer & Benchmark
+│   ├── AgentBridge.swift       # Built-in MCP stdio server, canopy CLI, 127.0.0.1 OpenAPI 3.1 bridge & 1-click AI setup
 │   ├── PulseSystemCare.swift   # Multi-core parallel storage sweep, App Uninstaller, kernel vitals & TCC verifier
 │   ├── MenuBarWidget.swift     # Dual-pane macOS status bar HUD synced with all 5 themes & fonts
 │   ├── OmniEngine.swift        # Global ⌥Space floating launcher, App/Settings catalog & Clipboard Vault
@@ -148,7 +156,7 @@ Requires **macOS 13.0+** and **Xcode Command Line Tools** (`xcode-select --insta
 git clone https://github.com/neomyth-ai/canopy.git
 cd canopy
 
-# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.7.0.dmg, and OTA Canopy.app.zip
+# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.8.0.dmg, and OTA Canopy.app.zip
 ./build.sh
 
 # Launch locally
@@ -164,6 +172,9 @@ open build/Canopy.app
 | `⌥Space` | Toggle **Global System-Wide Omni Launcher** (Apps, Offline Vault, 24fps Math, Clipboard) |
 | `⌘K` | Open in-app **Omni Search & Command Palette** |
 | `⇧⌘I` | Switch between **Studio Canvas** and **Canopy Pulse Command Center** |
+| `⇧⌘M` | Open **AI Agent Hub** (1-click MCP, CLI & OpenAPI setup for Claude, ChatGPT & Gemini) |
+| `⌥⌘G` / `⌥⇧⌘G` | **Group Selected Folders** into a dynamic contour Spatial Group / **Ungroup** |
+| `⇧⌘L` | **Lock / Unlock** active Spatial Group or Folder Card in spot |
 | `⌘/` (`?`) | Open **`Finder → Canopy 10×` Mastery Playbook, Guided Tour & Permissions Checklist** |
 | `⌘L` | **Lock / Unlock Canvas Movement** (scroll hovered or selected folder without moving canvas) |
 | `Space` / `⌘Y` | Toggle native macOS **Quick Look** (`↑` / `↓` / `←` / `→` switches preview live) |

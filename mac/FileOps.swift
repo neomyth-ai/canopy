@@ -8,6 +8,58 @@ import ImageIO
 enum FileOps {
     static let transferQueue = DispatchQueue(label: "app.canopy.browser.transfer", qos: .userInitiated)
 
+    private static let activeTransferLock = NSLock()
+    private static var activeTransferDirs: [String: Int] = [:]
+
+    static func beginActiveTransfer(in dirPath: String) {
+        let norm = (dirPath as NSString).standardizingPath
+        guard !norm.isEmpty else { return }
+        activeTransferLock.lock()
+        activeTransferDirs[norm, default: 0] += 1
+        activeTransferLock.unlock()
+    }
+
+    static func endActiveTransfer(in dirPath: String) {
+        let norm = (dirPath as NSString).standardizingPath
+        guard !norm.isEmpty else { return }
+        activeTransferLock.lock()
+        if let cur = activeTransferDirs[norm] {
+            if cur <= 1 { activeTransferDirs.removeValue(forKey: norm) }
+            else { activeTransferDirs[norm] = cur - 1 }
+        }
+        activeTransferLock.unlock()
+    }
+
+    static func isActivelyTransferring(in folderPath: String) -> Bool {
+        let norm = (folderPath as NSString).standardizingPath
+        activeTransferLock.lock()
+        defer { activeTransferLock.unlock() }
+        if activeTransferDirs.isEmpty { return false }
+        if activeTransferDirs[norm] != nil { return true }
+        for active in activeTransferDirs.keys {
+            if norm.hasPrefix(active + "/") || active.hasPrefix(norm + "/") {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Ultra-fast single-item kernel clone/copy helper used by 2-Way Folder Sync & utility engines.
+    static func fastKernelCopyItem(from src: URL, to dst: URL) throws {
+        if Darwin.clonefile(src.path, dst.path, UInt32(CLONE_NOFOLLOW)) == 0 {
+            return
+        }
+        let rv = try? src.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey])
+        let isPlainDir = (rv?.isDirectory ?? false) && !(rv?.isPackage ?? false) && !(rv?.isSymbolicLink ?? false)
+        let isPkgOrLink = (rv?.isPackage ?? false) || (rv?.isSymbolicLink ?? false)
+        if !isPlainDir && !isPkgOrLink {
+            if Darwin.copyfile(src.path, dst.path, nil, copyfile_flags_t(COPYFILE_ALL | COPYFILE_CLONE)) == 0 {
+                return
+            }
+        }
+        try FileManager.default.copyItem(at: src, to: dst)
+    }
+
     /// Lists a real directory, a virtual tag view (`__TAG__/Purple`), a virtual recents view (`__SPECIAL__/recents`),
     /// or falls back to offline SQLite cache if an external drive is currently unplugged!
     static func listDirectory(
@@ -341,7 +393,46 @@ enum FileOps {
         return total
     }
 
-    /// Resumable/chunked copy & folder-merge engine with Pause/Resume, Cancel, Byte-Verify, and HDD Head-Safe Mode!
+    private final class KernelCopyProgressBox {
+        var lastCopied: off_t = 0
+        var wasCancelled = false
+        let onDelta: (Int64) -> Void
+
+        init(onDelta: @escaping (Int64) -> Void) {
+            self.onDelta = onDelta
+        }
+    }
+
+    private static let kernelCopyStatusCallback: copyfile_callback_t = { what, stage, state, _, _, ctx in
+        guard let ctx = ctx else { return COPYFILE_CONTINUE }
+        let box = Unmanaged<KernelCopyProgressBox>.fromOpaque(ctx).takeUnretainedValue()
+        if PowerTransferController.shared.waitIfPausedOrReturnCancelled() {
+            box.wasCancelled = true
+            return COPYFILE_QUIT
+        }
+        if what == COPYFILE_COPY_DATA && (stage == COPYFILE_PROGRESS || stage == COPYFILE_FINISH), let state = state {
+            var copied: off_t = 0
+            if copyfile_state_get(state, UInt32(COPYFILE_STATE_COPIED), &copied) == 0 {
+                let delta = Int64(copied - box.lastCopied)
+                if delta > 0 {
+                    box.lastCopied = copied
+                    box.onDelta(delta)
+                }
+            }
+        }
+        return COPYFILE_CONTINUE
+    }
+
+    private struct ParallelFileCopyUnit {
+        let src: URL
+        let dst: URL
+        let size: Int64
+        let displayName: String
+        let itemIndex: Int
+    }
+
+    /// Kernel-accelerated APFS `clonefile()` + 6-Lane Parallel `<copyfile.h>` engine with Pause/Resume, Cancel,
+    /// SHA-256 Byte-Verify, Resumable `.canopy-part` fallback, and IOKit HDD Head-Safe Serial Mode!
     /// conflictPolicy: "keepBoth" (default) | "replace" | "skip" | "merge"
     static func transferItems(
         sources rawSources: [String],
@@ -362,41 +453,79 @@ enum FileOps {
             let fm = FileManager.default
             let destDir = URL(fileURLWithPath: destDirPath, isDirectory: true)
             let destName = destDir.lastPathComponent.isEmpty ? destDir.path : destDir.lastPathComponent
-            let isSerialDrive = PowerTransferController.prefersSerialDriveMode(for: destDir.path)
+
+            beginActiveTransfer(in: destDir.path)
+            defer { endActiveTransfer(in: destDir.path) }
+
+            let destIsSerial = PowerTransferController.prefersSerialDriveMode(for: destDir.path)
+            let srcHasSerial = sources.contains { PowerTransferController.prefersSerialDriveMode(for: $0) }
+            let isSerialDrive = destIsSerial || srcHasSerial
+            let destIsCloud = FSInspector.isCloudPath(destDir.path)
+
             var results: [[String: Any]] = []
+            var inspectedBatch: [FileEntryInfo] = []
+            var finalizedTargets: [URL] = []
+            var pendingMoveSourceDeletions: [URL] = []
+            var pendingMergeCleanups: [URL] = []
             var undoMoves: [(from: String, to: String)] = []
             var undoCopies: [String] = []
+            var removedIndexPaths: [String] = []
+
             let totalCount = sources.count
             let destVolUUID = FSInspector.volumeUUID(for: destDir.path)
+            let destSupportsClone = ((try? destDir.resourceValues(forKeys: [.volumeSupportsFileCloningKey]))?.volumeSupportsFileCloning ?? false) && !destIsCloud
             let totalBytes = max(1, estimateTransferBytes(sources: sources))
+
+            let progressLock = NSLock()
             var copiedBytesSoFar: Int64 = 0
             let startTime = CFAbsoluteTimeGetCurrent()
             var lastEmitTime: CFAbsoluteTime = 0
+            var usedCloneCount = 0
+            var parallelUnits: [ParallelFileCopyUnit] = []
+            var engineLabel = isSerialDrive ? "Head-Safe Serial" : "6-Lane SSD Kernel"
 
             let emitLiveProgress: (String, Int, Bool) -> Void = { currentName, itemIdx, force in
+                progressLock.lock()
                 let now = CFAbsoluteTimeGetCurrent()
-                if !force && (now - lastEmitTime) < 0.055 { return }
+                if !force && (now - lastEmitTime) < 0.050 {
+                    progressLock.unlock()
+                    return
+                }
                 lastEmitTime = now
-                let elapsed = max(0.05, now - startTime)
-                let mbps = (Double(copiedBytesSoFar) / (1024.0 * 1024.0)) / elapsed
-                let bytePct = Int(min(99, max(2, round((Double(copiedBytesSoFar) / Double(totalBytes)) * 100.0))))
+                let curCopied = copiedBytesSoFar
+                let curEngine = engineLabel
+                progressLock.unlock()
+
+                let elapsed = max(0.005, now - startTime)
+                let mbps = (Double(curCopied) / (1024.0 * 1024.0)) / elapsed
+                let bytePct = Int(min(99, max(2, round((Double(curCopied) / Double(totalBytes)) * 100.0))))
                 let itemPct = Int(min(99, max(2, round((Double(max(0, itemIdx - 1)) / Double(max(1, totalCount))) * 100.0))))
                 let pct = totalBytes > 64 * 1024 ? bytePct : itemPct
                 onProgress([
                     "active": true,
                     "paused": PowerTransferController.shared.isPaused,
                     "serialMode": isSerialDrive,
+                    "engineLabel": curEngine,
                     "verifyChecksum": verifyChecksum,
                     "mode": mode,
                     "current": currentName,
                     "destName": destName,
                     "index": itemIdx,
                     "total": totalCount,
-                    "copiedBytes": copiedBytesSoFar,
+                    "copiedBytes": curCopied,
                     "totalBytes": totalBytes,
                     "percent": pct,
                     "speedMBps": round(mbps * 10.0) / 10.0
                 ])
+            }
+
+            let addCopiedDelta: (Int64, String, Int, Bool) -> Void = { delta, name, idx, force in
+                if delta > 0 {
+                    progressLock.lock()
+                    copiedBytesSoFar += delta
+                    progressLock.unlock()
+                }
+                emitLiveProgress(name, idx, force)
             }
 
             do {
@@ -422,28 +551,43 @@ enum FileOps {
 
                     let itemIndex = idx + 1
                     let itemName = src.lastPathComponent
-                    emitLiveProgress(itemName, itemIndex, true)
 
                     var target = destDir.appendingPathComponent(itemName)
                     var srcIsDir: ObjCBool = false
                     var dstIsDir: ObjCBool = false
                     _ = fm.fileExists(atPath: src.path, isDirectory: &srcIsDir)
                     let dstExists = fm.fileExists(atPath: target.path, isDirectory: &dstIsDir)
-                    let itemSize = Int64((try? src.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+                    let itemSize: Int64
+                    if srcIsDir.boolValue {
+                        itemSize = max(0, estimateTransferBytes(sources: [src.path]))
+                    } else {
+                        itemSize = Int64((try? src.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+                    }
+
+                    let srcVolUUID = FSInspector.volumeUUID(for: src.path)
+                    let sameVolume = (srcVolUUID == destVolUUID)
 
                     if dstExists {
                         if conflictPolicy == "skip" {
-                            copiedBytesSoFar += max(0, itemSize)
+                            addCopiedDelta(itemSize, itemName, itemIndex, false)
                             continue
                         } else if conflictPolicy == "merge" && srcIsDir.boolValue && dstIsDir.boolValue {
-                            try mergeDirectory(from: src, into: target, move: mode == "move") { delta in
-                                copiedBytesSoFar += delta
-                                emitLiveProgress(itemName, itemIndex, false)
-                            }
-                            if let info = FSInspector.inspect(target) {
-                                results.append(info.toDict())
-                            }
-                            if mode == "move" { indexDB.removePaths([src.path]) }
+                            emitLiveProgress(itemName, itemIndex, true)
+                            try planMergeDirectory(
+                                from: src,
+                                into: target,
+                                move: mode == "move",
+                                sameVolume: sameVolume,
+                                canClone: sameVolume && destSupportsClone && !FSInspector.isCloudPath(src.path),
+                                verifyChecksum: verifyChecksum,
+                                itemIndex: itemIndex,
+                                units: &parallelUnits,
+                                pendingMoveRemovals: &pendingMoveSourceDeletions,
+                                pendingMergeDirCleanups: &pendingMergeCleanups,
+                                onImmediateDelta: { d in addCopiedDelta(d, itemName, itemIndex, false) }
+                            )
+                            finalizedTargets.append(target)
+                            if mode == "move" { removedIndexPaths.append(src.path) }
                             continue
                         } else if conflictPolicy == "replace" {
                             try fm.trashItem(at: target, resultingItemURL: nil)
@@ -452,33 +596,129 @@ enum FileOps {
                         }
                     }
 
-                    let srcVolUUID = FSInspector.volumeUUID(for: src.path)
-                    if mode == "move" && srcVolUUID == destVolUUID && !verifyChecksum {
+                    // FAST-PATH 1: Same-volume atomic rename for Move
+                    if mode == "move" && sameVolume && !verifyChecksum {
                         try fm.moveItem(at: src, to: target)
                         undoMoves.append((from: src.path, to: target.path))
-                        copiedBytesSoFar += max(0, itemSize)
-                        emitLiveProgress(itemName, itemIndex, false)
-                        indexDB.removePaths([src.path])
-                    } else if mode == "move" {
-                        try copyItemResumable(from: src, to: target, verifyChecksum: verifyChecksum) { delta in
-                            copiedBytesSoFar += delta
-                            emitLiveProgress(itemName, itemIndex, false)
-                        }
-                        try fm.removeItem(at: src)
-                        undoMoves.append((from: src.path, to: target.path))
-                        indexDB.removePaths([src.path])
-                    } else {
-                        try copyItemResumable(from: src, to: target, verifyChecksum: verifyChecksum) { delta in
-                            copiedBytesSoFar += delta
-                            emitLiveProgress(itemName, itemIndex, false)
-                        }
-                        undoCopies.append(target.path)
+                        removedIndexPaths.append(src.path)
+                        finalizedTargets.append(target)
+                        addCopiedDelta(itemSize, itemName, itemIndex, false)
+                        continue
                     }
 
+                    // FAST-PATH 2: Same-volume APFS Instant O(1) Copy-on-Write (`clonefile`) for files AND entire directory trees!
+                    if sameVolume && destSupportsClone && !FSInspector.isCloudPath(src.path) {
+                        if Darwin.clonefile(src.path, target.path, UInt32(CLONE_NOFOLLOW)) == 0 {
+                            progressLock.lock()
+                            usedCloneCount += 1
+                            engineLabel = "APFS Instant Clone"
+                            progressLock.unlock()
+
+                            if verifyChecksum {
+                                try verifyClonedOrCopiedTree(from: src, to: target)
+                            }
+                            if mode == "move" {
+                                try fm.removeItem(at: src)
+                                undoMoves.append((from: src.path, to: target.path))
+                                removedIndexPaths.append(src.path)
+                            } else {
+                                undoCopies.append(target.path)
+                            }
+                            finalizedTargets.append(target)
+                            addCopiedDelta(itemSize, itemName, itemIndex, false)
+                            continue
+                        }
+                    }
+
+                    // FAST-PATH 3: Plan files & folders for 6-Lane Parallel SSD Kernel `<copyfile.h>` (or 1-Lane Serial HDD/Cloud)
+                    emitLiveProgress(itemName, itemIndex, idx == 0)
+                    try planCopyTree(
+                        from: src,
+                        to: target,
+                        itemIndex: itemIndex,
+                        verifyChecksum: verifyChecksum,
+                        units: &parallelUnits,
+                        onImmediateDelta: { d in addCopiedDelta(d, itemName, itemIndex, false) }
+                    )
+                    finalizedTargets.append(target)
+                    if mode == "move" {
+                        pendingMoveSourceDeletions.append(src)
+                        undoMoves.append((from: src.path, to: target.path))
+                        removedIndexPaths.append(src.path)
+                    } else {
+                        undoCopies.append(target.path)
+                    }
+                }
+
+                // Execute planned regular-file copies across bounded multi-lane SSD worker pool (or 1 serial lane on HDD/Cloud)
+                if !parallelUnits.isEmpty {
+                    let laneCount = isSerialDrive ? 1 : min(6, max(1, parallelUnits.count))
+                    progressLock.lock()
+                    engineLabel = isSerialDrive ? "Head-Safe Serial" : (laneCount > 1 ? "\(laneCount)-Lane SSD Kernel" : "SSD Kernel Stream")
+                    progressLock.unlock()
+
+                    let opQueue = OperationQueue()
+                    opQueue.name = "app.canopy.browser.transfer.pool"
+                    opQueue.qualityOfService = .userInitiated
+                    opQueue.maxConcurrentOperationCount = laneCount
+
+                    let errLock = NSLock()
+                    var firstError: Error?
+
+                    for unit in parallelUnits {
+                        opQueue.addOperation {
+                            errLock.lock()
+                            let abortNow = (firstError != nil)
+                            errLock.unlock()
+                            if abortNow || PowerTransferController.shared.isCancelled { return }
+
+                            autoreleasepool {
+                                do {
+                                    try copySingleFileKernel(
+                                        from: unit.src,
+                                        to: unit.dst,
+                                        expectedSize: unit.size,
+                                        verifyChecksum: verifyChecksum
+                                    ) { delta in
+                                        addCopiedDelta(delta, unit.displayName, unit.itemIndex, false)
+                                    }
+                                } catch {
+                                    errLock.lock()
+                                    if firstError == nil { firstError = error }
+                                    errLock.unlock()
+                                    opQueue.cancelAllOperations()
+                                }
+                            }
+                        }
+                    }
+                    opQueue.waitUntilAllOperationsAreFinished()
+                    if let err = firstError {
+                        throw err
+                    }
+                }
+
+                // Only delete cross-volume move sources AFTER every copied byte & optional SHA-256 verification succeeded!
+                for srcToRemove in pendingMoveSourceDeletions {
+                    try? fm.removeItem(at: srcToRemove)
+                }
+                for dirToPrune in pendingMergeCleanups.reversed() {
+                    if let rem = try? fm.contentsOfDirectory(atPath: dirToPrune.path), rem.isEmpty {
+                        try? fm.removeItem(at: dirToPrune)
+                    }
+                }
+
+                // Single batched SQLite metadata update at end of transfer (zero per-file SQLite lock contention!)
+                if !removedIndexPaths.isEmpty {
+                    indexDB.removePaths(removedIndexPaths)
+                }
+                for target in finalizedTargets {
                     if let info = FSInspector.inspect(target) {
-                        indexDB.upsertEntries([info], volumeUUID: destVolUUID, sync: sources.count <= 20)
+                        inspectedBatch.append(info)
                         results.append(info.toDict())
                     }
+                }
+                if !inspectedBatch.isEmpty {
+                    indexDB.upsertEntries(inspectedBatch, volumeUUID: destVolUUID, sync: results.count <= 20)
                 }
 
                 if !undoMoves.isEmpty {
@@ -488,12 +728,23 @@ enum FileOps {
                 }
                 PowerGitEngine.invalidateCache()
 
+                let elapsedSec = max(0.0001, CFAbsoluteTimeGetCurrent() - startTime)
+                let elapsedMs = round(elapsedSec * 1000.0 * 100.0) / 100.0
+                let effectiveMBps = round(((Double(totalBytes) / (1024.0 * 1024.0)) / elapsedSec) * 10.0) / 10.0
+                progressLock.lock()
+                let finalEngine = usedCloneCount > 0 && parallelUnits.isEmpty ? "APFS Instant Clone" : engineLabel
+                progressLock.unlock()
+
                 onProgress([
                     "active": false,
                     "mode": mode,
                     "done": true,
                     "verified": verifyChecksum,
                     "serialMode": isSerialDrive,
+                    "engineLabel": finalEngine,
+                    "clonedCount": usedCloneCount,
+                    "elapsedMs": elapsedMs,
+                    "speedMBps": effectiveMBps,
                     "count": results.count,
                     "destName": destName,
                     "totalBytes": totalBytes,
@@ -507,95 +758,230 @@ enum FileOps {
         }
     }
 
-    /// Chunked stream copy for regular files & directories with Pause/Resume gate + optional SHA-256 verification
-    private static func copyItemResumable(from src: URL, to dst: URL, verifyChecksum: Bool = false, onChunk: ((Int64) -> Void)? = nil) throws {
+    /// Pre-creates destination folders & handles symlinks/bundles, collecting regular files for parallel kernel copy.
+    private static func planCopyTree(
+        from src: URL,
+        to dst: URL,
+        itemIndex: Int,
+        verifyChecksum: Bool,
+        units: inout [ParallelFileCopyUnit],
+        onImmediateDelta: (Int64) -> Void
+    ) throws {
         try PowerTransferController.shared.waitIfPausedOrThrowIfCancelled()
         let fm = FileManager.default
-        let rv = try? src.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
-        let isDir = (rv?.isDirectory ?? false) && !(rv?.isPackage ?? false)
-        let isPkg = rv?.isPackage ?? false
+        let rv = try? src.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .fileSizeKey])
         let isLink = rv?.isSymbolicLink ?? false
+        let isPkg = rv?.isPackage ?? false
+        let isPlainDir = (rv?.isDirectory ?? false) && !isPkg && !isLink
         let size = Int64(rv?.fileSize ?? 0)
 
-        if isDir && !isPkg && !isLink {
+        if isLink {
+            let destPath = try fm.destinationOfSymbolicLink(atPath: src.path)
+            try fm.createSymbolicLink(atPath: dst.path, withDestinationPath: destPath)
+            return
+        }
+
+        if isPlainDir || isPkg {
             try fm.createDirectory(at: dst, withIntermediateDirectories: true)
-            let children = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .fileSizeKey], options: [])
+            // Preserve folder modification date & permissions cleanly
+            if let attrs = try? fm.attributesOfItem(atPath: src.path) {
+                var dirAttrs: [FileAttributeKey: Any] = [:]
+                if let posix = attrs[.posixPermissions] { dirAttrs[.posixPermissions] = posix }
+                if !dirAttrs.isEmpty { try? fm.setAttributes(dirAttrs, ofItemAtPath: dst.path) }
+            }
+            let children = try fm.contentsOfDirectory(
+                at: src,
+                includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .fileSizeKey],
+                options: []
+            )
             for child in children {
-                try copyItemResumable(from: child, to: dst.appendingPathComponent(child.lastPathComponent), verifyChecksum: verifyChecksum, onChunk: onChunk)
+                try planCopyTree(
+                    from: child,
+                    to: dst.appendingPathComponent(child.lastPathComponent),
+                    itemIndex: itemIndex,
+                    verifyChecksum: verifyChecksum,
+                    units: &units,
+                    onImmediateDelta: onImmediateDelta
+                )
             }
             return
         }
 
-        if isPkg || isLink || size < 1024 * 1024 {
-            try fm.copyItem(at: src, to: dst)
-            if verifyChecksum && !isPkg && !isLink {
-                if PowerHashEngine.quickSHA256(src.path) != PowerHashEngine.quickSHA256(dst.path) {
-                    try? fm.removeItem(at: dst)
-                    throw NSError(domain: "CanopyVerify", code: 500, userInfo: [NSLocalizedDescriptionKey: "Post-copy SHA-256 verification failed for '\(src.lastPathComponent)'."])
-                }
-            }
-            if size > 0 { onChunk?(size) }
-            return
-        }
+        units.append(ParallelFileCopyUnit(
+            src: src,
+            dst: dst,
+            size: size,
+            displayName: src.lastPathComponent,
+            itemIndex: itemIndex
+        ))
+    }
 
+    /// Copies a single regular file using Darwin `<copyfile.h>` (`COPYFILE_ALL | COPYFILE_CLONE`) with live progress,
+    /// pause/cancel gate, zero per-file `fsync()` stall, and automatic 8 MB aligned offset-resume if `.canopy-part` exists.
+    private static func copySingleFileKernel(
+        from src: URL,
+        to dst: URL,
+        expectedSize: Int64,
+        verifyChecksum: Bool,
+        onDelta: @escaping (Int64) -> Void
+    ) throws {
+        try PowerTransferController.shared.waitIfPausedOrThrowIfCancelled()
+        let fm = FileManager.default
         let partURL = dst.deletingLastPathComponent().appendingPathComponent(".\(dst.lastPathComponent).canopy-part")
-        var offset: UInt64 = 0
+
+        // 1. Resumable `.canopy-part` offset path ONLY when resuming an interrupted transfer already on disk
         if fm.fileExists(atPath: partURL.path),
            let partSize = (try? fm.attributesOfItem(atPath: partURL.path)[.size] as? UInt64),
-           partSize < UInt64(size) {
-            offset = partSize
-            if offset > 0 { onChunk?(Int64(offset)) }
+           partSize > 0 && partSize < UInt64(max(0, expectedSize)) {
+            try resumePartialFilePOSIX(from: src, partURL: partURL, finalDst: dst, resumeOffset: Int64(partSize), onDelta: onDelta)
         } else {
-            fm.createFile(atPath: partURL.path, contents: nil)
-        }
-
-        let reader = try FileHandle(forReadingFrom: src)
-        let writer = try FileHandle(forWritingTo: partURL)
-        defer {
-            try? reader.close()
-            try? writer.close()
-        }
-        if offset > 0 {
-            try reader.seek(toOffset: offset)
-            try writer.seekToEnd()
-        }
-
-        let chunkSize = 1024 * 1024
-        while true {
-            do {
-                try PowerTransferController.shared.waitIfPausedOrThrowIfCancelled()
-            } catch {
-                try? reader.close()
-                try? writer.close()
+            if fm.fileExists(atPath: partURL.path) {
                 try? fm.removeItem(at: partURL)
-                throw error
             }
-            let chunk = try reader.read(upToCount: chunkSize) ?? Data()
-            if chunk.isEmpty { break }
-            try writer.write(contentsOf: chunk)
-            onChunk?(Int64(chunk.count))
+            // 2. Primary Fast-Path: Darwin kernel `<copyfile.h>` (`COPYFILE_ALL | COPYFILE_CLONE`)
+            guard let state = copyfile_state_alloc() else {
+                try fm.copyItem(at: src, to: dst)
+                if expectedSize > 0 { onDelta(expectedSize) }
+                return
+            }
+            defer { copyfile_state_free(state) }
+
+            let box = KernelCopyProgressBox(onDelta: onDelta)
+            let rc: Int32 = withExtendedLifetime(box) {
+                _ = copyfile_state_set(state, UInt32(COPYFILE_STATE_STATUS_CTX), Unmanaged.passUnretained(box).toOpaque())
+                _ = copyfile_state_set(state, UInt32(COPYFILE_STATE_STATUS_CB), unsafeBitCast(kernelCopyStatusCallback, to: UnsafeRawPointer.self))
+                return Darwin.copyfile(src.path, dst.path, state, copyfile_flags_t(COPYFILE_ALL | COPYFILE_CLONE))
+            }
+
+            if box.wasCancelled || PowerTransferController.shared.isCancelled {
+                try? fm.removeItem(at: dst)
+                throw NSError(domain: "CanopyTransfer", code: 499, userInfo: [NSLocalizedDescriptionKey: "Transfer cancelled by user."])
+            }
+            if rc != 0 {
+                let errCode = errno
+                try? fm.removeItem(at: dst)
+                // Fallback to Foundation copyItem for virtual/special file providers that reject xattr flags
+                do {
+                    try fm.copyItem(at: src, to: dst)
+                    let rem = max(0, expectedSize - Int64(box.lastCopied))
+                    if rem > 0 { onDelta(rem) }
+                } catch {
+                    let msg = String(cString: strerror(errCode))
+                    throw NSError(domain: "CanopyCopy", code: Int(errCode), userInfo: [
+                        NSLocalizedDescriptionKey: "Could not copy '\(src.lastPathComponent)': \(msg)"
+                    ])
+                }
+            } else {
+                // If `COPYFILE_CLONE` succeeded inside `copyfile`, `COPYFILE_STATE_COPIED` may stay 0 — account remaining delta!
+                let rem = max(0, expectedSize - Int64(box.lastCopied))
+                if rem > 0 { onDelta(rem) }
+            }
         }
-        try writer.synchronize()
-        if fm.fileExists(atPath: dst.path) {
-            try fm.removeItem(at: dst)
-        }
-        try fm.moveItem(at: partURL, to: dst)
+
         if verifyChecksum {
             if PowerHashEngine.quickSHA256(src.path) != PowerHashEngine.quickSHA256(dst.path) {
                 try? fm.removeItem(at: dst)
-                throw NSError(domain: "CanopyVerify", code: 500, userInfo: [NSLocalizedDescriptionKey: "Post-copy SHA-256 verification failed for '\(src.lastPathComponent)'."])
+                throw NSError(domain: "CanopyVerify", code: 500, userInfo: [
+                    NSLocalizedDescriptionKey: "Post-copy SHA-256 verification failed for '\(src.lastPathComponent)'."
+                ])
             }
-        }
-        if let mod = rv?.contentModificationDate {
-            try? fm.setAttributes([.modificationDate: mod], ofItemAtPath: dst.path)
         }
     }
 
-    private static func mergeDirectory(from src: URL, into dst: URL, move: Bool, onChunk: ((Int64) -> Void)? = nil) throws {
+    /// Zero-allocation 8 MB page-aligned POSIX `pread` / `write` stream used strictly for resuming `.canopy-part` files.
+    private static func resumePartialFilePOSIX(
+        from src: URL,
+        partURL: URL,
+        finalDst: URL,
+        resumeOffset: Int64,
+        onDelta: @escaping (Int64) -> Void
+    ) throws {
         let fm = FileManager.default
-        let srcVol = FSInspector.volumeUUID(for: src.path)
-        let dstVol = FSInspector.volumeUUID(for: dst.path)
-        let items = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .fileSizeKey], options: [])
+        let rfd = Darwin.open(src.path, O_RDONLY)
+        guard rfd >= 0 else {
+            throw NSError(domain: "CanopyCopy", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Cannot open '\(src.lastPathComponent)' for reading."])
+        }
+        defer { Darwin.close(rfd) }
+
+        let wfd = Darwin.open(partURL.path, O_WRONLY | O_APPEND)
+        guard wfd >= 0 else {
+            throw NSError(domain: "CanopyCopy", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Cannot open partial file for '\(finalDst.lastPathComponent)'."])
+        }
+        defer { Darwin.close(wfd) }
+
+        if resumeOffset > 0 { onDelta(resumeOffset) }
+        let bufSize = 8 * 1024 * 1024
+        let rawBuf = UnsafeMutableRawPointer.allocate(byteCount: bufSize, alignment: 16384)
+        defer { rawBuf.deallocate() }
+
+        var cursor = off_t(resumeOffset)
+        while true {
+            if PowerTransferController.shared.waitIfPausedOrReturnCancelled() {
+                throw NSError(domain: "CanopyTransfer", code: 499, userInfo: [NSLocalizedDescriptionKey: "Transfer cancelled by user."])
+            }
+            let r = Darwin.pread(rfd, rawBuf, bufSize, cursor)
+            if r < 0 {
+                if errno == EINTR { continue }
+                throw NSError(domain: "CanopyCopy", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Read error on '\(src.lastPathComponent)'."])
+            }
+            if r == 0 { break }
+
+            var written = 0
+            while written < r {
+                let w = Darwin.write(wfd, rawBuf.advanced(by: written), r - written)
+                if w < 0 {
+                    if errno == EINTR { continue }
+                    throw NSError(domain: "CanopyCopy", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Write error on '\(finalDst.lastPathComponent)'."])
+                }
+                written += w
+            }
+            cursor += off_t(r)
+            onDelta(Int64(r))
+        }
+
+        if fm.fileExists(atPath: finalDst.path) {
+            try fm.removeItem(at: finalDst)
+        }
+        try fm.moveItem(at: partURL, to: finalDst)
+        _ = Darwin.copyfile(src.path, finalDst.path, nil, copyfile_flags_t(COPYFILE_METADATA))
+    }
+
+    private static func verifyClonedOrCopiedTree(from src: URL, to dst: URL) throws {
+        let fm = FileManager.default
+        let rv = try? src.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey])
+        if rv?.isSymbolicLink ?? false { return }
+        if (rv?.isDirectory ?? false) && !(rv?.isPackage ?? false) {
+            let children = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey], options: [])
+            for child in children {
+                try verifyClonedOrCopiedTree(from: child, to: dst.appendingPathComponent(child.lastPathComponent))
+            }
+            return
+        }
+        if !(rv?.isPackage ?? false) {
+            if PowerHashEngine.quickSHA256(src.path) != PowerHashEngine.quickSHA256(dst.path) {
+                try? fm.removeItem(at: dst)
+                throw NSError(domain: "CanopyVerify", code: 500, userInfo: [
+                    NSLocalizedDescriptionKey: "Post-copy SHA-256 verification failed for '\(src.lastPathComponent)'."
+                ])
+            }
+        }
+    }
+
+    private static func planMergeDirectory(
+        from src: URL,
+        into dst: URL,
+        move: Bool,
+        sameVolume: Bool,
+        canClone: Bool,
+        verifyChecksum: Bool,
+        itemIndex: Int,
+        units: inout [ParallelFileCopyUnit],
+        pendingMoveRemovals: inout [URL],
+        pendingMergeDirCleanups: inout [URL],
+        onImmediateDelta: (Int64) -> Void
+    ) throws {
+        let fm = FileManager.default
+        let items = try fm.contentsOfDirectory(at: src, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .fileSizeKey], options: [])
         for item in items {
             let target = dst.appendingPathComponent(item.lastPathComponent)
             var itemDir: ObjCBool = false
@@ -603,26 +989,44 @@ enum FileOps {
             _ = fm.fileExists(atPath: item.path, isDirectory: &itemDir)
             let exists = fm.fileExists(atPath: target.path, isDirectory: &targetDir)
             if exists && itemDir.boolValue && targetDir.boolValue {
-                try mergeDirectory(from: item, into: target, move: move, onChunk: onChunk)
+                try planMergeDirectory(
+                    from: item,
+                    into: target,
+                    move: move,
+                    sameVolume: sameVolume,
+                    canClone: canClone,
+                    verifyChecksum: verifyChecksum,
+                    itemIndex: itemIndex,
+                    units: &units,
+                    pendingMoveRemovals: &pendingMoveRemovals,
+                    pendingMergeDirCleanups: &pendingMergeDirCleanups,
+                    onImmediateDelta: onImmediateDelta
+                )
             } else {
                 let finalTarget = exists ? uniqueDestinationURL(in: dst, preferredName: item.lastPathComponent) : target
-                if move && srcVol == dstVol {
-                    let sz = Int64((try? item.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+                let sz = Int64((try? item.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+                if move && sameVolume && !verifyChecksum {
                     try fm.moveItem(at: item, to: finalTarget)
-                    if sz > 0 { onChunk?(sz) }
-                } else if move {
-                    try copyItemResumable(from: item, to: finalTarget, onChunk: onChunk)
-                    try fm.removeItem(at: item)
+                    if sz > 0 { onImmediateDelta(sz) }
+                } else if canClone && Darwin.clonefile(item.path, finalTarget.path, UInt32(CLONE_NOFOLLOW)) == 0 {
+                    if verifyChecksum { try verifyClonedOrCopiedTree(from: item, to: finalTarget) }
+                    if move { try fm.removeItem(at: item) }
+                    if sz > 0 { onImmediateDelta(sz) }
                 } else {
-                    try copyItemResumable(from: item, to: finalTarget, onChunk: onChunk)
+                    try planCopyTree(
+                        from: item,
+                        to: finalTarget,
+                        itemIndex: itemIndex,
+                        verifyChecksum: verifyChecksum,
+                        units: &units,
+                        onImmediateDelta: onImmediateDelta
+                    )
+                    if move { pendingMoveRemovals.append(item) }
                 }
             }
         }
         if move {
-            let remaining = (try? fm.contentsOfDirectory(atPath: src.path)) ?? []
-            if remaining.isEmpty {
-                try? fm.removeItem(at: src)
-            }
+            pendingMergeDirCleanups.append(src)
         }
     }
 

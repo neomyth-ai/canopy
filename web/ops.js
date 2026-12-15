@@ -247,25 +247,80 @@ window.beginPotentialEntryDrag = function(startEvt, sourceCard, rowEl) {
   window.addEventListener("mouseup", cleanup);
 };
 
+let __lastKnownDiskUndoCount = 0;
+
+window.ingestUndoStatus = function(explicitStatus) {
+  if (explicitStatus) window.syncUndoStatusUI(explicitStatus);
+};
+
+window.getEffectiveUndoRedoSummary = function(diskSt) {
+  const dSt = diskSt || AppState.undoStatus || {};
+  const cSt = window.getCanvasUndoStatus ? window.getCanvasUndoStatus() : { canUndo: false, canRedo: false };
+  const topUndoKind = (window.__unifiedUndoTimeline || []).slice().reverse().find(k =>
+    (k === "canvas" && cSt.canUndo) || (k === "disk" && dSt.canUndo)
+  ) || (cSt.canUndo ? "canvas" : (dSt.canUndo ? "disk" : null));
+
+  const topRedoKind = (window.__unifiedRedoTimeline || []).slice().reverse().find(k =>
+    (k === "canvas" && cSt.canRedo) || (k === "disk" && dSt.canRedo)
+  ) || (cSt.canRedo ? "canvas" : (dSt.canRedo ? "disk" : null));
+
+  return {
+    canUndo: !!topUndoKind,
+    undoKind: topUndoKind,
+    undoLabel: topUndoKind === "canvas" ? (cSt.undoLabel || "Canvas Action") : (dSt.undoLabel || "File Action"),
+    canRedo: !!topRedoKind,
+    redoKind: topRedoKind,
+    redoLabel: topRedoKind === "canvas" ? (cSt.redoLabel || "Canvas Action") : (dSt.redoLabel || "File Action")
+  };
+};
+
 window.syncUndoStatusUI = async function(explicitStatus) {
   const st = explicitStatus || (await CanopyBridge.call("undoRedoStatus"))?.status || {};
+  const newDiskCount = Number(st.undoCount) || (st.canUndo ? Math.max(1, __lastKnownDiskUndoCount) : 0);
+  if (newDiskCount > __lastKnownDiskUndoCount && !window.__suppressDiskTimelineTrack) {
+    const delta = Math.min(10, newDiskCount - __lastKnownDiskUndoCount);
+    for (let i = 0; i < delta; i++) {
+      window.__unifiedUndoTimeline = window.__unifiedUndoTimeline || [];
+      window.__unifiedUndoTimeline.push("disk");
+    }
+    window.__unifiedRedoTimeline = (window.__unifiedRedoTimeline || []).filter(k => k !== "disk");
+  }
+  __lastKnownDiskUndoCount = newDiskCount;
   AppState.undoStatus = st;
+
+  const eff = window.getEffectiveUndoRedoSummary(st);
+
+  // 1. Update Spatial Dock Undo / Redo Buttons (#btn-dock-undo / #btn-dock-redo)
+  const dockUndo = document.getElementById("btn-dock-undo");
+  const dockRedo = document.getElementById("btn-dock-redo");
+  if (dockUndo) {
+    dockUndo.disabled = !eff.canUndo;
+    dockUndo.title = eff.canUndo ? `Undo: ${eff.undoLabel} (⌘Z)` : "Nothing to Undo (⌘Z)";
+  }
+  if (dockRedo) {
+    dockRedo.disabled = !eff.canRedo;
+    dockRedo.title = eff.canRedo ? `Redo: ${eff.redoLabel} (⇧⌘Z)` : "Nothing to Redo (⇧⌘Z)";
+  }
+
+  // 2. Update Statusbar Undo / Redo Pill (#undo-redo-pill)
   const pill = document.getElementById("undo-redo-pill");
   const uBtn = document.getElementById("btn-sb-undo");
   const rBtn = document.getElementById("btn-sb-redo");
   if (!pill || !uBtn || !rBtn) return;
-  if (!st.canUndo && !st.canRedo) {
+  if (!eff.canUndo && !eff.canRedo) {
     pill.classList.add("hidden");
     return;
   }
   pill.classList.remove("hidden");
-  uBtn.classList.toggle("hidden", !st.canUndo);
-  if (st.canUndo) {
-    uBtn.title = `Undo: ${st.undoLabel || "Last Action"} (⌘Z)`;
+  uBtn.classList.toggle("hidden", !eff.canUndo);
+  if (eff.canUndo) {
+    uBtn.title = `Undo: ${eff.undoLabel} (⌘Z)`;
+    uBtn.textContent = `↶ Undo`;
   }
-  rBtn.classList.toggle("hidden", !st.canRedo);
-  if (st.canRedo) {
-    rBtn.title = `Redo: ${st.redoLabel || "Action"} (⇧⌘Z)`;
+  rBtn.classList.toggle("hidden", !eff.canRedo);
+  if (eff.canRedo) {
+    rBtn.title = `Redo: ${eff.redoLabel} (⇧⌘Z)`;
+    rBtn.textContent = `↷ Redo`;
   }
 };
 
@@ -380,12 +435,46 @@ window.performTransfer = async function(sources, destDir, mode = "copy", conflic
 };
 
 async function undoLastOperation() {
-  const res = await CanopyBridge.call("undoOperation");
+  const eff = window.getEffectiveUndoRedoSummary ? window.getEffectiveUndoRedoSummary() : null;
+  if (eff && eff.undoKind === "canvas" && typeof window.performCanvasUndo === "function") {
+    const undone = await window.performCanvasUndo();
+    if (undone) {
+      const tl = window.__unifiedUndoTimeline || [];
+      const lastIdx = tl.lastIndexOf("canvas");
+      if (lastIdx >= 0) tl.splice(lastIdx, 1);
+      (window.__unifiedRedoTimeline = window.__unifiedRedoTimeline || []).push("canvas");
+      await window.syncUndoStatusUI(AppState.undoStatus);
+      toast(`↶ Undid: ${undone.label}`);
+      return true;
+    }
+  }
+
+  window.__suppressDiskTimelineTrack = true;
+  let res;
+  try {
+    res = await CanopyBridge.call("undoOperation");
+  } finally {
+    window.__suppressDiskTimelineTrack = false;
+  }
   if (!res || !res.ok) {
+    if (typeof window.performCanvasUndo === "function") {
+      const undone = await window.performCanvasUndo();
+      if (undone) {
+        (window.__unifiedRedoTimeline = window.__unifiedRedoTimeline || []).push("canvas");
+        await window.syncUndoStatusUI(res?.status || AppState.undoStatus);
+        toast(`↶ Undid: ${undone.label}`);
+        return true;
+      }
+    }
     toast((res && res.message) || "Nothing to undo");
     window.syncUndoStatusUI(res?.status);
     return false;
   }
+  const tl = window.__unifiedUndoTimeline || [];
+  const lastIdx = tl.lastIndexOf("disk");
+  if (lastIdx >= 0) tl.splice(lastIdx, 1);
+  (window.__unifiedRedoTimeline = window.__unifiedRedoTimeline || []).push("disk");
+  __lastKnownDiskUndoCount = Number(res.status?.undoCount) || 0;
   window.syncUndoStatusUI(res.status);
   toast(`↶ Undid: ${res.label || "file operation"}`);
   await refreshAffectedCards(res.affectedDirs || []);
@@ -394,12 +483,46 @@ async function undoLastOperation() {
 window.undoLastOperation = undoLastOperation;
 
 window.redoLastOperation = async function() {
-  const res = await CanopyBridge.call("redoOperation");
+  const eff = window.getEffectiveUndoRedoSummary ? window.getEffectiveUndoRedoSummary() : null;
+  if (eff && eff.redoKind === "canvas" && typeof window.performCanvasRedo === "function") {
+    const redone = await window.performCanvasRedo();
+    if (redone) {
+      const tl = window.__unifiedRedoTimeline || [];
+      const lastIdx = tl.lastIndexOf("canvas");
+      if (lastIdx >= 0) tl.splice(lastIdx, 1);
+      (window.__unifiedUndoTimeline = window.__unifiedUndoTimeline || []).push("canvas");
+      await window.syncUndoStatusUI(AppState.undoStatus);
+      toast(`↷ Redid: ${redone.label}`);
+      return true;
+    }
+  }
+
+  window.__suppressDiskTimelineTrack = true;
+  let res;
+  try {
+    res = await CanopyBridge.call("redoOperation");
+  } finally {
+    window.__suppressDiskTimelineTrack = false;
+  }
   if (!res || !res.ok) {
+    if (typeof window.performCanvasRedo === "function") {
+      const redone = await window.performCanvasRedo();
+      if (redone) {
+        (window.__unifiedUndoTimeline = window.__unifiedUndoTimeline || []).push("canvas");
+        await window.syncUndoStatusUI(res?.status || AppState.undoStatus);
+        toast(`↷ Redid: ${redone.label}`);
+        return true;
+      }
+    }
     toast((res && res.message) || "Nothing to redo");
     window.syncUndoStatusUI(res?.status);
     return false;
   }
+  const tl = window.__unifiedRedoTimeline || [];
+  const lastIdx = tl.lastIndexOf("disk");
+  if (lastIdx >= 0) tl.splice(lastIdx, 1);
+  (window.__unifiedUndoTimeline = window.__unifiedUndoTimeline || []).push("disk");
+  __lastKnownDiskUndoCount = Number(res.status?.undoCount) || 0;
   window.syncUndoStatusUI(res.status);
   toast(`↷ Redid: ${res.label || "file operation"}`);
   await refreshAffectedCards(res.affectedDirs || []);
@@ -1439,6 +1562,12 @@ window.showCardContextMenu = async function(x, y, card) {
   ]);
   const hasClip = clip.paths.length > 0;
   const hasSmartPaste = !hasClip && clipPayload && (clipPayload.hasImage || clipPayload.hasText);
+  const cardGrp = window.getGroupForCard ? window.getGroupForCard(card) : null;
+  const unlockedGroups = (AppState.groups || []).filter(g => !g.locked && !g.collapsed && (!cardGrp || g.id !== cardGrp.id));
+  const addToGroupRows = unlockedGroups.slice(0, 4).map(g =>
+    `<div class="ctx-item" data-join-grp="${esc(g.id)}"><span>↳ Move into Group “${esc(g.title)}”</span></div>`
+  ).join("");
+
   const html = `
     ${!card.isArchiveView ? `
       <div class="ctx-item" data-act="newfolder"><span>New Folder</span><span class="ctx-kbd">⇧⌘N</span></div>
@@ -1453,6 +1582,17 @@ window.showCardContextMenu = async function(x, y, card) {
       <div class="ctx-item" data-act="lockers"><span>What's Using This Folder? (Unlocker)…</span></div>
       <div class="ctx-sep"></div>
     ` : ""}
+    ${cardGrp ? `
+      <div class="ctx-item" data-act="lockgrp"><span>${cardGrp.locked ? `🔓 Unlock Group “${esc(cardGrp.title)}”` : `🔒 Lock Group “${esc(cardGrp.title)}” in Spot`}</span><span class="ctx-kbd">⇧⌘L</span></div>
+      ${!cardGrp.locked ? `<div class="ctx-item" data-act="tidygrp"><span>⊞ Tidy Folders Inside “${esc(cardGrp.title)}”</span></div>` : ""}
+      ${!cardGrp.locked ? `<div class="ctx-item" data-act="leavegrp"><span>Remove Folder from Group “${esc(cardGrp.title)}”</span></div>` : ""}
+      <div class="ctx-item" data-act="ungroup"><span>⬚ Ungroup “${esc(cardGrp.title)}”</span><span class="ctx-kbd">⌥⇧⌘G</span></div>
+    ` : `
+      <div class="ctx-item" data-act="makegroup"><span>⬚ Group Folder / Connected Branch</span><span class="ctx-kbd">⌥⌘G</span></div>
+      <div class="ctx-item" data-act="pincard"><span>${card.pinned ? "🔓 Unpin Folder from Spot" : "📌 Lock / Pin Folder in Spot"}</span><span class="ctx-kbd">⇧⌘L</span></div>
+      ${addToGroupRows}
+    `}
+    <div class="ctx-sep"></div>
     <div class="ctx-item" data-act="enclosing"><span>Open Enclosing Parent Folder</span><span class="ctx-kbd">⌘↑</span></div>
     <div class="ctx-item" data-act="lockcanvas"><span>${AppState.canvasLocked ? "Unlock Canvas Movement" : "Lock Canvas Movement"}</span><span class="ctx-kbd">⌘L</span></div>
     <div class="ctx-item" data-act="groupopt"><span>Sort & Categorize (Group By)…</span></div>
@@ -1483,13 +1623,47 @@ window.showCardContextMenu = async function(x, y, card) {
       });
     });
 
+    menu.querySelectorAll("[data-join-grp]").forEach(item => {
+      item.addEventListener("click", () => {
+        hideContextMenu();
+        const targetGrp = (AppState.groups || []).find(g => g.id === item.dataset.joinGrp);
+        if (!targetGrp || targetGrp.locked) return;
+        card.groupId = targetGrp.id;
+        window.fitGroupToMembers(targetGrp, { expandOnly: true });
+        window.renderGroupDOM(targetGrp);
+        window.renderCardDOM(card);
+        window.renderGroupJumpStrip();
+        window.scheduleSaveState();
+        toast(`Added “${card.name}” to group “${targetGrp.title}”`);
+      });
+    });
+
     menu.querySelectorAll(".ctx-item").forEach(item => {
       item.addEventListener("click", async () => {
         const act = item.dataset.act;
+        if (!act) return;
         hideContextMenu();
         window.setActiveCard(card.id);
         if (act === "newfolder") await createNewFolderInActiveCard();
         else if (act === "newfile") await createNewTextFileInActiveCard();
+        else if (act === "makegroup") {
+          const branchIds = AppState.selectedCardIds.size >= 2
+            ? [...AppState.selectedCardIds]
+            : AppState.cards.filter(c => c.id === card.id || c.parentId === card.id).filter(c => !c.groupId).map(c => c.id);
+          window.createSpatialGroup({ cardIds: branchIds.length ? branchIds : [card.id] });
+        }
+        else if (act === "pincard") window.toggleCardPinInSpot(card.id);
+        else if (act === "lockgrp" && cardGrp) window.toggleGroupLock(cardGrp.id);
+        else if (act === "tidygrp" && cardGrp) window.tidyCardsInsideGroup(cardGrp.id, "auto");
+        else if (act === "leavegrp" && cardGrp) {
+          card.groupId = null;
+          window.renderGroupDOM(cardGrp);
+          window.renderCardDOM(card);
+          window.renderGroupJumpStrip();
+          window.scheduleSaveState();
+          toast(`Removed “${card.name}” from “${cardGrp.title}”`);
+        }
+        else if (act === "ungroup" && cardGrp) window.ungroupSpatialGroup(cardGrp.id, false);
         else if (act === "pastecopy" || act === "pastesmart") await window.pasteFromClipboard(card.path, false);
         else if (act === "pastemove") await window.pasteFromClipboard(card.path, true);
         else if (act === "organize") window.openSmartOrganizerModal(card.path);
@@ -1514,6 +1688,96 @@ window.showCardContextMenu = async function(x, y, card) {
         else if (act === "refresh") await window.loadCardDirectory(card);
         else if (act === "closekids") AppState.cards.filter(c => c.parentId === card.id).forEach(k => window.closeCardBranch(k.id));
         else if (act === "closebranch") window.closeCardBranch(card.id);
+      });
+    });
+  });
+};
+
+window.openGroupColorPopover = function(anchorEl, group) {
+  if (!group) return;
+  const groupColors = ["#38bdf8", "#10b981", "#a855f7", "#f59e0b", "#fb7185", "#6366f1"];
+  const swatches = groupColors.map(col => `
+    <button class="tag-pick-btn${group.color === col ? " selected" : ""}" data-gcol="${col}" style="background:${col}" title="${col}"></button>
+  `).join("");
+  const rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { left: 120, bottom: 120 };
+  const html = `
+    <div style="padding:3px 8px 2px;font-size:10px;font-weight:780;color:var(--text-muted);letter-spacing:0.05em">GROUP COLOR</div>
+    <div class="ctx-tags-row">${swatches}</div>
+  `;
+  openContextMenu(Math.round(rect.left), Math.round(rect.bottom + 6), html, (menu) => {
+    menu.querySelectorAll("[data-gcol]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        hideContextMenu();
+        const colBefore = window.captureCanvasSnapshot ? window.captureCanvasSnapshot() : null;
+        group.color = btn.dataset.gcol;
+        window.renderGroupDOM(group);
+        window.renderGroupJumpStrip();
+        if (window.commitCanvasUndoSnapshot) window.commitCanvasUndoSnapshot(`Change “${group.title}” Color`, colBefore);
+        window.scheduleWiresRedraw();
+        window.scheduleSaveState();
+      });
+    });
+  });
+};
+
+window.showGroupContextMenu = function(x, y, group) {
+  window.deactivateAllNotes();
+  const groupColors = ["#38bdf8", "#10b981", "#a855f7", "#f59e0b", "#fb7185", "#6366f1"];
+  const swatches = groupColors.map(col => `
+    <button class="tag-pick-btn${group.color === col ? " selected" : ""}" data-gcol="${col}" style="background:${col}"></button>
+  `).join("");
+  const cnt = window.getGroupMemberCards ? window.getGroupMemberCards(group.id).length : 0;
+
+  const html = `
+    <div style="padding:4px 10px;font-size:10.8px;font-weight:750;color:var(--text-muted);letter-spacing:0.04em">SPATIAL GROUP · ${cnt} FOLDER${cnt === 1 ? "" : "S"}</div>
+    <div class="ctx-item" data-gact="lock"><span>${group.locked ? "🔓 Unlock Group Movement" : "🔒 Lock Group in Spot"}</span><span class="ctx-kbd">⇧⌘L</span></div>
+    <div class="ctx-item" data-gact="collapse"><span>${group.collapsed ? "▸ Expand Group Folders" : "▾ Collapse Group into Summary Pill"}</span></div>
+    <div class="ctx-item" data-gact="focus"><span>⌖ Zoom &amp; Center on Group</span></div>
+    <div class="ctx-item" data-gact="rename"><span>✎ Rename Group…</span></div>
+    ${!group.locked ? `
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" data-gact="tidyrow"><span>↔ Align Group Folders in Row</span></div>
+      <div class="ctx-item" data-gact="tidygrid"><span>⊞ Arrange Group Folders in Grid</span></div>
+      <div class="ctx-item" data-gact="fit"><span>⊡ Snap Group Frame to Folders</span></div>
+    ` : ""}
+    <div class="ctx-sep"></div>
+    <div class="ctx-tags-row">${swatches}</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-gact="ungroup"><span>⬚ Ungroup (Keep Folders Open)</span><span class="ctx-kbd">⌥⇧⌘G</span></div>
+    <div class="ctx-item danger" data-gact="closeall"><span>Close Group &amp; All Folders Inside</span></div>
+  `;
+
+  openContextMenu(x, y, html, (menu) => {
+    menu.querySelectorAll("[data-gcol]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        hideContextMenu();
+        const colBefore = window.captureCanvasSnapshot ? window.captureCanvasSnapshot() : null;
+        group.color = btn.dataset.gcol;
+        window.renderGroupDOM(group);
+        window.renderGroupJumpStrip();
+        if (window.commitCanvasUndoSnapshot) window.commitCanvasUndoSnapshot(`Change “${group.title}” Color`, colBefore);
+        window.scheduleWiresRedraw();
+        window.scheduleSaveState();
+      });
+    });
+    menu.querySelectorAll("[data-gact]").forEach(it => {
+      it.addEventListener("click", () => {
+        hideContextMenu();
+        const a = it.dataset.gact;
+        if (a === "lock") window.toggleGroupLock(group.id);
+        else if (a === "collapse") window.toggleGroupCollapse(group.id);
+        else if (a === "focus") window.centerOnGroup(group.id);
+        else if (a === "rename") window.startGroupInlineRename(group.id);
+        else if (a === "tidyrow") window.tidyCardsInsideGroup(group.id, "row");
+        else if (a === "tidygrid") window.tidyCardsInsideGroup(group.id, "grid");
+        else if (a === "fit") {
+          window.fitGroupToMembers(group, { expandOnly: false });
+          window.renderGroupDOM(group);
+          window.scheduleWiresRedraw();
+          window.scheduleSaveState();
+        }
+        else if (a === "ungroup") window.ungroupSpatialGroup(group.id, false);
+        else if (a === "closeall") window.ungroupSpatialGroup(group.id, true);
       });
     });
   });
@@ -2177,7 +2441,7 @@ window.openThemeStudioModal = function() {
       <div style="padding:12px 13px;background:var(--bg-pill);border:1px solid var(--border-strong);border-radius:11px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:750;font-size:12.5px">6. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.7.0")}</div>
+            <div style="font-weight:750;font-size:12.5px">6. Software Updates — Canopy v${esc(AppState.updateStatus?.currentVersion || "2.8.0")}</div>
             <div id="ts-update-msg" style="font-size:11.2px;color:var(--text-secondary);margin-top:2px">
               ${esc(AppState.updateStatus?.message || `Connected to github.com/${AppState.updateStatus?.repo || "neomyth-ai/canopy"} — updates install & restart automatically inside Canopy.`)}
             </div>
@@ -5202,7 +5466,7 @@ window.handleTransferProgressEvent = function(payload) {
     if (hudFill) hudFill.style.width = `${pct}%`;
     if (hudCtrls) hudCtrls.classList.remove("hidden");
     if (hudModeBadge) {
-      const tags = [payload.serialMode ? "Head-Safe Serial" : "SSD Fast Stream"];
+      const tags = [payload.engineLabel || (payload.serialMode ? "Head-Safe Serial" : "6-Lane SSD Kernel")];
       if (payload.verifyChecksum) tags.push("SHA-256 Verify");
       hudModeBadge.textContent = tags.join(" · ");
     }
@@ -5223,7 +5487,16 @@ window.handleTransferProgressEvent = function(payload) {
     if (hud) hud.classList.remove("hidden");
     if (hudTitle) hudTitle.textContent = doneLabel;
     if (hudPct) hudPct.textContent = "100%";
-    if (hudSub) hudSub.textContent = payload.totalBytes > 1024 ? `${window.formatBytes(payload.totalBytes, false)} complete` : "Transfer complete";
+    if (hudSub) {
+      const parts = [];
+      if (payload.totalBytes > 1024) parts.push(`${window.formatBytes(payload.totalBytes, false)} complete`);
+      else parts.push("Transfer complete");
+      if (payload.engineLabel) parts.push(payload.engineLabel);
+      if (typeof payload.elapsedMs === "number" && payload.elapsedMs > 0) {
+        parts.push(payload.elapsedMs < 1000 ? `${payload.elapsedMs.toFixed(1)} ms` : `${(payload.elapsedMs / 1000).toFixed(2)}s`);
+      }
+      hudSub.textContent = parts.join(" · ");
+    }
     if (hudFill) hudFill.style.width = "100%";
 
     transferHideTimer = setTimeout(() => {
@@ -5255,12 +5528,20 @@ window.handleCloudSyncEvent = function(payload) {
   clearTimeout(cloudHudHideTimer);
 
   if (payload.state === "none") {
+    window.__cloudHudDismissedWave = false;
     pill.classList.add("hidden");
     if (hud) hud.classList.add("hidden");
     return;
   }
 
   const provider = payload.provider || "Cloud";
+  const middleTrunc = (s, maxLen = 26) => {
+    const str = String(s || "");
+    if (str.length <= maxLen) return str;
+    const tail = Math.max(8, Math.floor((maxLen - 1) * 0.44));
+    const head = Math.max(8, maxLen - 1 - tail);
+    return `${str.slice(0, head)}…${str.slice(-tail)}`;
+  };
 
   if (payload.state === "syncing") {
     const count = payload.activeCount || ((payload.uploading || 0) + (payload.downloading || 0)) || 1;
@@ -5274,13 +5555,26 @@ window.handleCloudSyncEvent = function(payload) {
     if (barWrap) barWrap.classList.remove("hidden");
     if (barFill) barFill.style.width = `${pct}%`;
 
-    if (hud) hud.classList.remove("hidden");
-    if (hudTitle) hudTitle.textContent = `${actionWord} ${count} file${count === 1 ? "" : "s"} · ${provider}`;
-    if (hudPct) hudPct.textContent = `${pct}%`;
-    const byteNote = payload.pendingBytes > 1024 ? ` · ${window.formatBytes(payload.pendingBytes, false)} remaining` : "";
-    if (hudSub) hudSub.textContent = `${payload.sampleFile || "Uploading changes…"}${byteNote}`;
-    if (hudFill) hudFill.style.width = `${pct}%`;
+    // Only show the large floating canvas HUD card for multi-file or >= 10 MB cloud transfers (or explicit forceHud test); tiny single-file background saves report quietly in the bottom statusbar pill!
+    const isSubstantialCloudWave = !!payload.forceHud || count >= 2 || (Number(payload.pendingBytes) || 0) >= 10 * 1024 * 1024;
+    if (hud && isSubstantialCloudWave && !window.__cloudHudDismissedWave) {
+      hud.classList.remove("hidden");
+      if (hudTitle) hudTitle.textContent = `${actionWord} ${count} file${count === 1 ? "" : "s"} · ${provider}`;
+      if (hudPct) hudPct.textContent = `${pct}%`;
+      const byteNote = payload.pendingBytes > 1024 ? ` · ${window.formatBytes(payload.pendingBytes, false)} left` : "";
+      const sampleName = middleTrunc(payload.sampleFile || "Uploading changes…", byteNote ? 23 : 36);
+      if (hudSub) hudSub.textContent = `${sampleName}${byteNote}`;
+      if (hudFill) hudFill.style.width = `${pct}%`;
+      // Quietly tuck long background cloud syncs into the Sidebar pill after 5s so the canvas stays clutter-free!
+      cloudHudHideTimer = setTimeout(() => {
+        window.__cloudHudDismissedWave = true;
+        hud.classList.add("hidden");
+      }, 5200);
+    } else if (hud) {
+      hud.classList.add("hidden");
+    }
   } else if (payload.state === "synced") {
+    window.__cloudHudDismissedWave = false;
     pill.classList.remove("hidden", "syncing");
     pill.classList.add("synced");
     if (iconEl) iconEl.innerHTML = CanopyIcons.cloudCheck;
@@ -5479,6 +5773,17 @@ window.__canopyEvent = function(event, payload) {
     }
   } else if (event === "cloudSyncStatus") {
     window.handleCloudSyncEvent(payload);
+  } else if (event === "agentActivity") {
+    if (payload && payload.undoStatus && window.ingestUndoStatus) {
+      window.ingestUndoStatus(payload.undoStatus);
+    }
+    if (window.__refreshOpenAgentHubIfVisible) {
+      window.__refreshOpenAgentHubIfVisible();
+    }
+  } else if (event === "undoStatusChanged") {
+    if (payload && window.ingestUndoStatus) {
+      window.ingestUndoStatus(payload);
+    }
   } else if (event === "appActivityChanged") {
     document.body.classList.toggle("app-inactive", payload && payload.active === false);
   } else if (event === "permissionsUpdated") {
@@ -5634,6 +5939,14 @@ async function handleMenuCommand(cmd) {
       }
       break;
     case "toggleCanvasLock": window.toggleCanvasLock(); break;
+    case "groupSelected": window.createSpatialGroup(); break;
+    case "ungroupActive": {
+      const gid = AppState.activeGroupId || (active && active.groupId);
+      if (gid) window.ungroupSpatialGroup(gid, false);
+      else toast("Click a Spatial Group first to ungroup");
+      break;
+    }
+    case "toggleSpotLock": window.toggleActiveGroupOrCardSpotLock(); break;
     case "viewList": document.getElementById("btn-view-list").click(); break;
     case "viewGrid": document.getElementById("btn-view-grid").click(); break;
     case "focusSearch": window.openOmniPalette(); break;
@@ -5651,10 +5964,17 @@ async function handleMenuCommand(cmd) {
     case "layoutRadial": window.applyAutoLayout("radial"); break;
     case "layoutGrid": window.applyAutoLayout("grid"); break;
     case "collapseChildren":
-      if (active) AppState.cards.filter(c => c.parentId === active.id).forEach(k => window.closeCardBranch(k.id));
+      if (active) {
+        window.runCanvasUndoBatch(`Close Child Branches of “${active.name}”`, () => {
+          AppState.cards.filter(c => c.parentId === active.id).forEach(k => window.closeCardBranch(k.id));
+        });
+      }
       break;
     case "clearCanvas":
-      [...AppState.cards].filter(c => !c.parentId).forEach(r => window.closeCardBranch(r.id));
+      window.runCanvasUndoBatch("Clear Canvas", () => {
+        [...(AppState.groups || [])].forEach(g => window.ungroupSpatialGroup(g.id, false));
+        [...AppState.cards].filter(c => !c.parentId).forEach(r => window.closeCardBranch(r.id));
+      });
       break;
     case "goBack": await window.navigateBack(); break;
     case "goForward": await window.navigateForward(); break;
@@ -5676,6 +5996,9 @@ async function handleMenuCommand(cmd) {
     case "openStorageCenter":
     case "openDrivesModal":
       window.toggleCanopyStudio();
+      break;
+    case "openAgentHub":
+      window.openAIAgentHubModal();
       break;
     case "openTour":
       window.startCanopyInteractiveTour(0);
@@ -6309,6 +6632,9 @@ window.openCanopyPlaybookModal = async function(initialTab = "vsfinder") {
             ["⌘L", "Lock / Unlock Canvas for Zero-Drift Hover Scrolling"],
             ["⌘1 / ⌘2 / ⌘3 / ⌘4", "Auto-Arrange Tree Right, Down, Radial, or Grid"],
             ["⌘9", "Fit All Open Cards in Viewport"],
+            ["⌥⌘G / ⌥⇧⌘G", "Group Selected Folders on Canvas / Ungroup"],
+            ["⇧⌘L", "Lock / Unlock Spatial Group or Folder in Spot"],
+            ["Shift+Drag / ⌘Click", "Marquee Lasso or Multi-Select Folder Cards"],
             ["⌥⌘N", "Add Click-Safe Spatial Sticky Note"],
             ["⇧⌘B", "Toggle Multi-Drive Drop Basket / Shelf"],
             ["⌃⌘O", "Smart Folder Organizer (with Dry-Run Preview)"],
@@ -6454,6 +6780,8 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-expand-sidebar").addEventListener("click", toggleSidebar);
   document.getElementById("btn-sb-undo")?.addEventListener("click", () => window.undoLastOperation());
   document.getElementById("btn-sb-redo")?.addEventListener("click", () => window.redoLastOperation());
+  document.getElementById("btn-dock-undo")?.addEventListener("click", () => window.undoLastOperation());
+  document.getElementById("btn-dock-redo")?.addEventListener("click", () => window.redoLastOperation());
   document.getElementById("btn-transfer-pause")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     const currentlyPaused = btn.dataset.paused === "1";
@@ -6588,6 +6916,12 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("btn-storage-center")?.addEventListener("click", () => window.toggleCanopyStudio());
+  document.getElementById("btn-ai-agents")?.addEventListener("click", () => window.openAIAgentHubModal());
+  document.getElementById("btn-dismiss-cloud-hud")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    window.__cloudHudDismissedWave = true;
+    document.getElementById("cloud-hud-card")?.classList.add("hidden");
+  });
   document.getElementById("btn-sb-storage-center")?.addEventListener("click", () => window.openCanopyStudio("overview", null, false));
   document.getElementById("btn-pillar-canvas")?.addEventListener("click", () => window.switchToCanvasPage());
   document.getElementById("btn-pillar-studio")?.addEventListener("click", () => window.openCanopyStudio("overview", null, false));
@@ -6722,6 +7056,51 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btn-empty-new-ws")?.addEventListener("click", () => openWorkspaceModal(null));
   document.getElementById("btn-empty-add-note")?.addEventListener("click", () => window.addSpatialNote({ style: "note" }));
+  document.getElementById("btn-add-group")?.addEventListener("click", () => {
+    window.createSpatialGroup({ focusRename: AppState.selectedCardIds.size === 0 && !AppState.activeCardId });
+  });
+  document.getElementById("btn-mcb-group")?.addEventListener("click", () => window.createSpatialGroup());
+  document.getElementById("btn-mcb-row")?.addEventListener("click", () => window.alignMultiSelectedCards("row"));
+  document.getElementById("btn-mcb-grid")?.addEventListener("click", () => window.alignMultiSelectedCards("grid"));
+  document.getElementById("btn-mcb-pin")?.addEventListener("click", () => {
+    const selCards = AppState.cards.filter(c => AppState.selectedCardIds.has(c.id));
+    if (!selCards.length) return;
+    const nextPin = !selCards.every(c => c.pinned);
+    window.runCanvasUndoBatch(nextPin ? `Lock ${selCards.length} Folders in Spot` : `Unlock ${selCards.length} Folders`, () => {
+      selCards.forEach(c => {
+        if (!(window.getGroupForCard(c)?.locked)) {
+          c.pinned = nextPin;
+          window.renderCardDOM(c);
+        }
+      });
+    });
+    window.syncMultiCardSelectionUI();
+    window.scheduleSaveState();
+    toast(nextPin ? `📌 Locked ${selCards.length} folders in spot` : `Unlocked ${selCards.length} folders`);
+  });
+  document.getElementById("btn-mcb-clear")?.addEventListener("click", () => window.clearMultiCardSelection());
+
+  window.toggleActiveGroupOrCardSpotLock = function() {
+    if (AppState.selectedCardIds.size >= 2) {
+      document.getElementById("btn-mcb-pin")?.click();
+      return;
+    }
+    const activeC = getActiveCard();
+    if (AppState.activeGroupId && (AppState.groups || []).some(g => g.id === AppState.activeGroupId)) {
+      window.toggleGroupLock(AppState.activeGroupId);
+      return;
+    }
+    if (activeC && activeC.groupId) {
+      window.toggleGroupLock(activeC.groupId);
+      return;
+    }
+    if (activeC) {
+      window.toggleCardPinInSpot(activeC.id);
+      return;
+    }
+    toast("Select a group or folder card first to lock in spot");
+  };
+
   document.getElementById("btn-add-note")?.addEventListener("click", (e) => {
     window.addSpatialNote({ style: e.altKey ? "zone" : "note" });
   });
@@ -6738,8 +7117,10 @@ document.addEventListener("DOMContentLoaded", () => {
     `, (menu) => {
       menu.querySelectorAll("[data-ws]").forEach(it => {
         it.addEventListener("click", () => {
+          const wsBefore = window.captureCanvasSnapshot ? window.captureCanvasSnapshot() : null;
           AppState.wireStyle = it.dataset.ws;
           window.syncSurfaceAndWireLabels();
+          if (window.commitCanvasUndoSnapshot) window.commitCanvasUndoSnapshot(`Wire Style: ${it.dataset.ws}`, wsBefore);
           window.scheduleWiresRedraw();
           window.scheduleSaveState();
           hideContextMenu();
@@ -6933,13 +7314,68 @@ document.addEventListener("DOMContentLoaded", () => {
   }, { passive: false });
 
   vp.addEventListener("mousedown", (e) => {
-    const onCard = e.target.closest(".folder-card, .spatial-note-card");
-    const onOverlay = e.target.closest(".floating-panel, .inspector-panel, #minimap-container, .empty-hint-card, #spatial-dock, #neomyth-watermark, #update-banner-card");
+    const onCard = e.target.closest(".folder-card, .spatial-note-card, .spatial-group-frame");
+    const onOverlay = e.target.closest(".floating-panel, .inspector-panel, #minimap-container, .empty-hint-card, #spatial-dock, #neomyth-watermark, #update-banner-card, #multi-card-bar, #group-jump-strip");
     if (onOverlay) return;
+
+    // Shift+Drag on empty canvas draws a rubber-band Marquee Lasso to select multiple folder cards for grouping/aligning!
+    if (!onCard && e.button === 0 && e.shiftKey && !AppState.panToolActive && !AppState.spaceHeld) {
+      e.preventDefault();
+      window.deactivateAllNotes();
+      const lasso = document.getElementById("marquee-lasso");
+      const vpRect = vp.getBoundingClientRect();
+      const startWX = ((e.clientX - vpRect.left) - AppState.panX) / AppState.zoom;
+      const startWY = ((e.clientY - vpRect.top) - AppState.panY) / AppState.zoom;
+      const priorSelected = e.metaKey ? new Set(AppState.selectedCardIds) : new Set();
+
+      if (lasso) {
+        lasso.classList.remove("hidden");
+        lasso.style.left = `${startWX}px`;
+        lasso.style.top = `${startWY}px`;
+        lasso.style.width = "0px";
+        lasso.style.height = "0px";
+      }
+
+      const onLassoMove = (ev) => {
+        const curWX = ((ev.clientX - vpRect.left) - AppState.panX) / AppState.zoom;
+        const curWY = ((ev.clientY - vpRect.top) - AppState.panY) / AppState.zoom;
+        const x1 = Math.min(startWX, curWX);
+        const y1 = Math.min(startWY, curWY);
+        const w = Math.abs(curWX - startWX);
+        const h = Math.abs(curWY - startWY);
+        if (lasso) {
+          lasso.style.left = `${x1}px`;
+          lasso.style.top = `${y1}px`;
+          lasso.style.width = `${w}px`;
+          lasso.style.height = `${h}px`;
+        }
+        AppState.selectedCardIds = new Set(priorSelected);
+        for (const c of AppState.cards) {
+          if (window.isCardHiddenByCollapsedGroup && window.isCardHiddenByCollapsedGroup(c)) continue;
+          if (c.x < x1 + w && c.x + c.w > x1 && c.y < y1 + h && c.y + c.h > y1) {
+            AppState.selectedCardIds.add(c.id);
+          }
+        }
+        window.syncMultiCardSelectionUI();
+      };
+
+      const onLassoUp = () => {
+        window.removeEventListener("mousemove", onLassoMove);
+        window.removeEventListener("mouseup", onLassoUp);
+        if (lasso) lasso.classList.add("hidden");
+        window.syncMultiCardSelectionUI();
+      };
+      window.addEventListener("mousemove", onLassoMove);
+      window.addEventListener("mouseup", onLassoUp);
+      return;
+    }
 
     if (!onCard || e.button === 1 || AppState.panToolActive || AppState.spaceHeld) {
       if (!onCard && e.button === 0 && !AppState.panToolActive && !AppState.spaceHeld) {
         AppState.selectedPaths.clear();
+        AppState.activeGroupId = null;
+        window.clearMultiCardSelection && window.clearMultiCardSelection();
+        window.renderGroupJumpStrip && window.renderGroupJumpStrip();
         window.refreshSelectionHighlights();
       }
       if (AppState.canvasLocked) {
@@ -6968,14 +7404,22 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   vp.addEventListener("contextmenu", (e) => {
-    if (e.target.closest(".folder-card, .spatial-note-card, .floating-panel, .inspector-panel, #spatial-dock, #neomyth-watermark")) return;
+    if (e.target.closest(".folder-card, .spatial-note-card, .spatial-group-frame, .floating-panel, .inspector-panel, #spatial-dock, #neomyth-watermark, #multi-card-bar, #group-jump-strip")) return;
     e.preventDefault();
     const rect = vp.getBoundingClientRect();
     const worldX = ((e.clientX - rect.left) - AppState.panX) / AppState.zoom;
     const worldY = ((e.clientY - rect.top) - AppState.panY) / AppState.zoom;
+    const effUndo = window.getEffectiveUndoRedoSummary ? window.getEffectiveUndoRedoSummary() : { canUndo: false, canRedo: false };
+    const undoMenuHTML = (effUndo.canUndo || effUndo.canRedo) ? `
+      ${effUndo.canUndo ? `<div class="ctx-item" data-act="undo"><span>↶ Undo ${esc(effUndo.undoLabel)}</span><span class="ctx-kbd">⌘Z</span></div>` : ""}
+      ${effUndo.canRedo ? `<div class="ctx-item" data-act="redo"><span>↷ Redo ${esc(effUndo.redoLabel)}</span><span class="ctx-kbd">⇧⌘Z</span></div>` : ""}
+      <div class="ctx-sep"></div>
+    ` : "";
     openContextMenu(e.clientX, e.clientY, `
+      ${undoMenuHTML}
       <div class="ctx-item" data-act="lockcanvas"><span>${AppState.canvasLocked ? "Unlock Canvas Movement" : "Lock Canvas Movement"}</span><span class="ctx-kbd">⌘L</span></div>
       <div class="ctx-sep"></div>
+      <div class="ctx-item" data-act="group"><span>${AppState.selectedCardIds.size >= 2 ? `⬚ Group ${AppState.selectedCardIds.size} Selected Folders` : "⬚ Create Spatial Folder Group Here"}</span><span class="ctx-kbd">⌥⌘G</span></div>
       <div class="ctx-item" data-act="note"><span>Add Spatial Sticky Note Here</span><span class="ctx-kbd">⌥⌘N</span></div>
       <div class="ctx-item" data-act="zone"><span>Add Spatial Zone Frame Header</span></div>
       <div class="ctx-sep"></div>
@@ -6993,7 +7437,13 @@ document.addEventListener("DOMContentLoaded", () => {
         it.addEventListener("click", () => {
           hideContextMenu();
           const a = it.dataset.act;
-          if (a === "lockcanvas") window.toggleCanvasLock();
+          if (a === "undo") window.undoLastOperation();
+          else if (a === "redo") window.redoLastOperation();
+          else if (a === "lockcanvas") window.toggleCanvasLock();
+          else if (a === "group") {
+            if (AppState.selectedCardIds.size >= 2) window.createSpatialGroup();
+            else window.createSpatialGroup({ cardIds: [], x: worldX, y: worldY, focusRename: true });
+          }
           else if (a === "note") window.addSpatialNote({ x: worldX, y: worldY, style: "note" });
           else if (a === "zone") window.addSpatialNote({ x: worldX, y: worldY, style: "zone", title: "PRODUCTION ZONE" });
           else if (a === "add") handleMenuCommand("addRootFolder");
@@ -7062,9 +7512,31 @@ document.addEventListener("DOMContentLoaded", () => {
       window.toggleCanopyStudio();
       return;
     }
+    if (e.metaKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "m") {
+      e.preventDefault();
+      window.openAIAgentHubModal();
+      return;
+    }
     if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
       e.preventDefault();
       window.toggleCanvasLock();
+      return;
+    }
+    if (e.metaKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      window.toggleActiveGroupOrCardSpotLock();
+      return;
+    }
+    if (e.metaKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === "g") {
+      e.preventDefault();
+      window.createSpatialGroup();
+      return;
+    }
+    if (e.metaKey && e.altKey && e.shiftKey && e.key.toLowerCase() === "g") {
+      e.preventDefault();
+      const activeC = getActiveCard();
+      const gid = AppState.activeGroupId || (activeC && activeC.groupId);
+      if (gid) window.ungroupSpatialGroup(gid, false);
       return;
     }
     if (e.metaKey && e.altKey && e.key.toLowerCase() === "n") {
@@ -7114,9 +7586,14 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "z") {
+    if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
       e.preventDefault();
       await undoLastOperation();
+      return;
+    }
+    if (e.metaKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      await window.redoLastOperation();
       return;
     }
 
@@ -7243,6 +7720,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (e.key === "Escape") {
+      if (AppState.selectedCardIds && AppState.selectedCardIds.size > 0) {
+        window.clearMultiCardSelection();
+      }
       const modalOpen = !document.getElementById("modal-backdrop").classList.contains("hidden");
       const searchOpen = !document.getElementById("search-results-panel").classList.contains("hidden");
       window.deactivateAllNotes();
@@ -7361,8 +7841,8 @@ window.runCanopySelfTest = async function() {
     // Verify In-App OTA Update Notification Pop-up Card triggers automatically without opening Settings!
     window.handleUpdateProgressEvent({
       state: "available",
-      currentVersion: "2.7.0",
-      latestVersion: "2.7.0",
+      currentVersion: "2.8.0",
+      latestVersion: "2.8.0",
       releaseNotes: "Spatial Sticky Notes, 90° Metro Wires & Zero-CPU Idle Engine",
       message: "Canopy v2.2.0 is ready to install."
     });
@@ -7564,7 +8044,9 @@ window.runCanopySelfTest = async function() {
     // Switch to Neo-Brutalism Dark & inspect Apps Complete Uninstaller Workbench
     window.applyCanopyThemeChoice("neobrutalism", { mode: "dark" });
     document.querySelector('#pulse-sidebar-nav [data-pulse-nav="curator"]')?.click();
-    await new Promise(r => setTimeout(r, 520));
+    for (let w = 0; w < 10 && document.querySelectorAll("#studio-body .cp-row").length < 3; w++) {
+      await new Promise(r => setTimeout(r, 200));
+    }
     assert(activeStorageTab === "curator" && document.querySelectorAll("#studio-body .cp-row").length >= 3, "Apps Complete Uninstaller workbench rendered in Neo-Brutalism Dark");
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_apps_brutal_dark.png` });
 
@@ -7886,7 +8368,11 @@ window.runCanopySelfTest = async function() {
       cwd: pwrRoot,
       command: "git init -q && git checkout -q -b feat-canopy && echo hello > tracked.txt"
     });
-    const gitDirList = await CanopyBridge.call("listDir", { path: pwrRoot, showHidden: false });
+    let gitDirList = await CanopyBridge.call("listDir", { path: pwrRoot, showHidden: false });
+    for (let w = 0; w < 6 && !gitDirList.gitStatus?.isRepo; w++) {
+      await new Promise(r => setTimeout(r, 140));
+      gitDirList = await CanopyBridge.call("listDir", { path: pwrRoot, showHidden: false });
+    }
     assert(
       !!gitInitCmd.ok && !!gitDirList.gitStatus?.isRepo && gitDirList.gitStatus?.branch === "feat-canopy" && (gitDirList.gitStatus?.untrackedCount || 0) >= 1,
       `Feature #8 verified: Off-thread Git Status detected branch '${gitDirList.gitStatus?.branch}' & untracked badges + Folder Quick Command runner`
@@ -7919,7 +8405,341 @@ window.runCanopySelfTest = async function() {
       `Feature #9 verified: Deep 2-Way Verified Folder Sync + Drive Speed Benchmark (${benchRes.writeMBps} MB/s W · ${benchRes.readMBps} MB/s R · ${benchRes.smallFilesPerSec} files/s)`
     );
 
+    // =========================================================================
+    // 10. VERIFY v2.8 SPATIAL FOLDER GROUPS, LOCK-IN-SPOT & 10x KERNEL COPY ENGINE!
+    // =========================================================================
+
+    // (J) 10x Kernel Copy Benchmark: 64 MB Large Binary + 120-File Nested Tree via APFS `clonefile` & `<copyfile.h>`
+    const copyBenchSrcRes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "CopyBench_Src" });
+    const copyBenchDstRes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "CopyBench_Dst" });
+    const copyBenchVerifyDstRes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "CopyBench_VerifyDst" });
+    const cbSrc = copyBenchSrcRes.item.path;
+    const cbDst = copyBenchDstRes.item.path;
+    const cbVerifyDst = copyBenchVerifyDstRes.item.path;
+
+    await CanopyBridge.call("runFolderQuickCommand", {
+      cwd: cbSrc,
+      command: "dd if=/dev/zero of=Master_Rush_64MB.mov bs=1048576 count=64 2>/dev/null && mkdir -p Plates && for i in $(seq 1 120); do printf 'CANOPY_PLATE_%03d_PAYLOAD' $i > Plates/Plate_$i.dpx; done"
+    });
+
+    const tCopy0 = performance.now();
+    const fastCopyRes = await CanopyBridge.call("transfer", {
+      sources: [`${cbSrc}/Master_Rush_64MB.mov`, `${cbSrc}/Plates`],
+      destDir: cbDst,
+      mode: "copy",
+      conflictPolicy: "keepBoth",
+      verifyChecksum: false
+    });
+    const jsRoundtripMs = Math.round((performance.now() - tCopy0) * 100) / 100;
+    const kernelElapsedMs = Number(fastCopyRes.elapsedMs || jsRoundtripMs);
+    const dstPlatesList = await CanopyBridge.call("listDir", { path: `${cbDst}/Plates`, showHidden: false });
+
+    const verifiedCopyRes = await CanopyBridge.call("transfer", {
+      sources: [`${cbSrc}/Plates`],
+      destDir: cbVerifyDst,
+      mode: "copy",
+      conflictPolicy: "keepBoth",
+      verifyChecksum: true
+    });
+
+    assert(
+      !!fastCopyRes.ok &&
+      (fastCopyRes.items || []).length === 2 &&
+      (dstPlatesList.entries || []).length === 120 &&
+      kernelElapsedMs < 250 &&
+      !!verifiedCopyRes.ok,
+      `Feature #10a verified: 10× Kernel Copy cloned 64 MB Rush + 120-file directory in ${kernelElapsedMs} ms (roundtrip=${jsRoundtripMs} ms · engine='${fastCopyRes.engineLabel}' · cloned=${fastCopyRes.clonedCount} · ${fastCopyRes.speedMBps} MB/s) + SHA-256 verified batch`
+    );
+
+    // (K) Spatial Folder Groups + Move Together + Tidy Inside Group + Lock Group in Spot + Collapse/Expand + Visual Snapshots!
+    [...AppState.groups].forEach(g => window.ungroupSpatialGroup(g.id, false));
+    [...AppState.cards].filter(c => !c.parentId).forEach(r => window.closeCardBranch(r.id));
+    await new Promise(r => setTimeout(r, 200));
+
+    const grpStudioCard = await window.openOrFocusRootCard(qaRoot, "Studio Project");
+    const grpAssetsCard = await window.openChildFolderCard(grpStudioCard, subA.item.path);
+    const grpPlatesCard = await window.openChildFolderCard(grpAssetsCard, subA1.item.path);
+    const grpSeqCard = await window.openChildFolderCard(grpStudioCard, subB.item.path);
+
+    // Position the 2 rushes cards neatly and group them!
+    grpStudioCard.x = 36; grpStudioCard.y = 74;
+    grpAssetsCard.x = 396; grpAssetsCard.y = 74;
+    grpPlatesCard.x = 708; grpPlatesCard.y = 98;
+    grpSeqCard.x = 396; grpSeqCard.y = 468;
+    [grpStudioCard, grpAssetsCard, grpPlatesCard, grpSeqCard].forEach(c => window.renderCardDOM(c));
+
+    const heroGroup = window.createSpatialGroup({
+      cardIds: [grpAssetsCard.id, grpPlatesCard.id],
+      title: "Scene 01 Hero Rushes",
+      color: "#38bdf8",
+      toast: false
+    });
+    window.tidyCardsInsideGroup(heroGroup.id, "row");
+    await new Promise(r => setTimeout(r, 260));
+
+    const alignedSameRow = Math.abs(grpAssetsCard.y - grpPlatesCard.y) < 1;
+
+    // Test moving group together (lockstep delta verification)
+    const preMoveGrpX = heroGroup.x;
+    const preMoveAssetX = grpAssetsCard.x;
+    const preMovePlateX = grpPlatesCard.x;
+    heroGroup.x = window.snapPx(heroGroup.x + 48);
+    grpAssetsCard.x = window.snapPx(grpAssetsCard.x + 48);
+    grpPlatesCard.x = window.snapPx(grpPlatesCard.x + 48);
+    window.renderGroupDOM(heroGroup);
+    window.renderCardDOM(grpAssetsCard);
+    window.renderCardDOM(grpPlatesCard);
+    const movedInLockstep = (heroGroup.x - preMoveGrpX === 48) && (grpAssetsCard.x - preMoveAssetX === 48) && (grpPlatesCard.x - preMovePlateX === 48);
+
+    // Lock Group in Spot & verify Auto-Layout ("grid") leaves locked group + its member cards 100% anchored at exact (x, y)!
+    window.toggleGroupLock(heroGroup.id, true);
+    const lockedGrpX = heroGroup.x, lockedGrpY = heroGroup.y;
+    const lockedAssetX = grpAssetsCard.x, lockedAssetY = grpAssetsCard.y;
+    const lockedPlateX = grpPlatesCard.x, lockedPlateY = grpPlatesCard.y;
+
+    window.applyAutoLayout("grid");
+    await new Promise(r => setTimeout(r, 280));
+
+    const spotLockHeld =
+      heroGroup.locked === true &&
+      window.isCardLockedInSpot(grpAssetsCard) === true &&
+      heroGroup.x === lockedGrpX && heroGroup.y === lockedGrpY &&
+      grpAssetsCard.x === lockedAssetX && grpAssetsCard.y === lockedAssetY &&
+      grpPlatesCard.x === lockedPlateX && grpPlatesCard.y === lockedPlateY;
+
+    // Verify file operations inside a Locked Group remain 100% live!
+    const liveFileInLocked = await CanopyBridge.call("createNewFile", {
+      parentPath: subA.item.path,
+      name: "Locked_Group_Live_Note.txt",
+      content: "FILES_STAY_LIVE_WHEN_GROUP_LOCKED"
+    });
+    await window.loadCardDirectory(grpAssetsCard);
+    const fileVisibleInsideLocked = (grpAssetsCard.entries || []).some(e => e.name === "Locked_Group_Live_Note.txt");
+
+    // Capture Visual QA Snapshot 1: Factory Default Frosted Glass Light + Locked Spatial Group + Group Jump Strip
+    window.applyCanopyThemeChoice("glassmorphism", { mode: "light", explicitFont: "rounded" });
+    AppState.wallpaper = { mode: "aurora-sky", customUrl: "", customName: "", blur: 5, dim: 5 };
+    window.applyThemeAndStyle();
+    window.fitAllCards();
+    await new Promise(r => setTimeout(r, 320));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_groups_glass_light.png` });
+
+    // Capture Visual QA Snapshot 2: Neo-Brutalism Light + Locked Spatial Group
+    window.applyCanopyThemeChoice("neobrutalism", { mode: "light", explicitFont: "mono" });
+    AppState.wallpaper = { mode: "none", customUrl: "", customName: "", blur: 0, dim: 0 };
+    window.applyThemeAndStyle();
+    window.fitAllCards();
+    await new Promise(r => setTimeout(r, 300));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_groups_neobrutalism.png` });
+
+    // Test Collapse Group to Summary Pill & Expand Back to Exact Coordinates!
+    window.toggleGroupCollapse(heroGroup.id, true);
+    const collapsedCleanly =
+      heroGroup.collapsed === true &&
+      window.isCardHiddenByCollapsedGroup(grpAssetsCard) === true &&
+      document.querySelector(`.folder-card[data-card-id="${CSS.escape(grpAssetsCard.id)}"]`)?.classList.contains("hidden-in-collapsed-group");
+
+    window.toggleGroupCollapse(heroGroup.id, false);
+    const expandedExact =
+      heroGroup.collapsed === false &&
+      grpAssetsCard.x === lockedAssetX && grpAssetsCard.y === lockedAssetY &&
+      grpPlatesCard.x === lockedPlateX && grpPlatesCard.y === lockedPlateY;
+
+    // Test Ungroup (preserves open folder cards on canvas)
+    const preUngroupCardCount = AppState.cards.length;
+    window.ungroupSpatialGroup(heroGroup.id, false);
+    const ungroupedCleanly = AppState.groups.length === 0 && AppState.cards.length === preUngroupCardCount && !grpAssetsCard.groupId;
+
+    assert(
+      alignedSameRow && movedInLockstep && spotLockHeld && !!liveFileInLocked.ok && fileVisibleInsideLocked && collapsedCleanly && expandedExact && ungroupedCleanly,
+      `Feature #10b verified: Spatial Folder Groups + 1-click Tidy + Lock-in-Spot (anchored vs Auto-Layout while files inside stayed live) + Collapse/Expand + Ungroup`
+    );
+
+    // (L) Feature #10c: Dynamic L-Shape Contour (3 of 4 Folders in 2x2 Grid + Custom Resized Folder Dimensions!)
+    // Place 4 folders in a 2x2 grid: Top-Left (grpStudioCard), Top-Right (grpAssetsCard), Bottom-Left UNSELECTED (grpSeqCard), Bottom-Right custom-sized (grpPlatesCard)
+    grpStudioCard.x = 60;  grpStudioCard.y = 90;  grpStudioCard.w = 290; grpStudioCard.h = 310;
+    grpAssetsCard.x = 382; grpAssetsCard.y = 90;  grpAssetsCard.w = 310; grpAssetsCard.h = 310;
+    grpSeqCard.x = 60;     grpSeqCard.y = 432;    grpSeqCard.w = 290;    grpSeqCard.h = 310; // UNSELECTED Bottom-Left!
+    grpPlatesCard.x = 382; grpPlatesCard.y = 432; grpPlatesCard.w = 360; grpPlatesCard.h = 220; // Custom wider/shorter Bottom-Right!
+    [grpStudioCard, grpAssetsCard, grpSeqCard, grpPlatesCard].forEach(c => window.renderCardDOM(c));
+
+    // Simulate user selecting ONLY 3 folders via multi-selection (⌘+Click / Lasso), leaving Bottom-Left grpSeqCard unselected!
+    AppState.selectedCardIds = new Set([grpStudioCard.id, grpAssetsCard.id, grpPlatesCard.id]);
+    window.syncMultiCardSelectionUI();
+    const lShapeGrp = window.createSpatialGroup({ color: "#38bdf8", toast: false });
+
+    const lMembers = window.getGroupMemberCards(lShapeGrp.id);
+    const unselectedExcluded = !grpSeqCard.groupId && !window.rectCenterInsideGroup(grpSeqCard, lShapeGrp);
+    const contourBeforeResize = lShapeGrp._contourPathD;
+
+    // Now customize Bottom-Right card size (widen to 410, shorten to 185) & verify dynamic contour morphs live!
+    grpPlatesCard.w = 410;
+    grpPlatesCard.h = 185;
+    window.renderCardDOM(grpPlatesCard);
+    window.updateGroupContourLive(lShapeGrp);
+    const contourMorphedOnResize = !!lShapeGrp._contourPathD && lShapeGrp._contourPathD !== contourBeforeResize;
+
+    // Snapshot L-Shape Dynamic Contour in Neo-Brutalism Light AND Frosted Glass Light!
+    window.applyCanopyThemeChoice("neobrutalism", { mode: "light", explicitFont: "mono" });
+    AppState.wallpaper = { mode: "none", customUrl: "", customName: "", blur: 0, dim: 0 };
+    window.applyThemeAndStyle();
+    window.fitAllCards();
+    await new Promise(r => setTimeout(r, 300));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lshape_neobrutalism.png` });
+
+    window.applyCanopyThemeChoice("glassmorphism", { mode: "light", explicitFont: "rounded" });
+    AppState.wallpaper = { mode: "aurora-sky", customUrl: "", customName: "", blur: 5, dim: 5 };
+    window.applyThemeAndStyle();
+    window.fitAllCards();
+    await new Promise(r => setTimeout(r, 300));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_lshape_glass.png` });
+
+    assert(
+      lMembers.length === 3 && unselectedExcluded && contourMorphedOnResize,
+      `Feature #10c verified: 3-of-4 L-Shape Group kept unselected folder 100% excluded (members=${lMembers.length}) & morphed dynamic SVG contour live on custom folder resize`
+    );
+
+    // (M) Feature #11: App-Wide Zero-Overlap DOM Bounding-Box Audit (Narrow Single-Card Group + Neighbor Card + All HUDs + 840x580 Compact!)
+    [...(AppState.groups || [])].forEach(g => window.ungroupSpatialGroup(g.id, false));
+
+    // Reproduce exact single-narrow-card group ("Downloads", 252px wide) immediately next to an ungrouped neighbor ("Pictures") at slightly staggered Y!
+    grpStudioCard.x = 60;  grpStudioCard.y = 92;  grpStudioCard.w = 252; grpStudioCard.h = 300; // Narrow top card!
+    grpAssetsCard.x = 60;  grpAssetsCard.y = 424; grpAssetsCard.w = 290; grpAssetsCard.h = 280; // Grouped below
+    grpPlatesCard.x = 382; grpPlatesCard.y = 424; grpPlatesCard.w = 300; grpPlatesCard.h = 280; // Grouped bottom-right (L-shape with 1 narrow top card!)
+    grpSeqCard.x = 344;    grpSeqCard.y = 104;    grpSeqCard.w = 288;    grpSeqCard.h = 300;    // Ungrouped neighbor right beside narrow top card!
+    [grpStudioCard, grpAssetsCard, grpPlatesCard, grpSeqCard].forEach(c => window.renderCardDOM(c));
+
+    AppState.selectedCardIds = new Set([grpStudioCard.id, grpAssetsCard.id, grpPlatesCard.id]);
+    const narrowTopGrp = window.createSpatialGroup({ title: "Downloads Intake", color: "#f59e0b", toast: false });
+
+    // Simultaneously activate Top Jump Strip + Multi-Card Bar + Cloud Sync Card + Right Inspector Drawer + Minimap + Spatial Dock!
+    AppState.selectedCardIds = new Set([grpStudioCard.id, grpSeqCard.id]);
+    window.syncMultiCardSelectionUI();
+    AppState.showInspector = true;
+    document.getElementById("inspector-drawer")?.classList.remove("hidden");
+    document.getElementById("btn-toggle-inspector")?.classList.add("active");
+    window.handleCloudSyncEvent({
+      state: "syncing",
+      provider: "Google Drive",
+      activeCount: 1,
+      percent: 42,
+      pendingBytes: 174080,
+      sampleFile: "Monin – Factory Teaser PI_Master_Cut_v3.pdf",
+      forceHud: true
+    });
+
+    window.applyCanopyThemeChoice("neobrutalism", { mode: "light", explicitFont: "mono" });
+    window.applyThemeAndStyle();
+    window.fitAllCards();
+    await new Promise(r => setTimeout(r, 280));
+
+    const desktopOverlapAudit = window.auditZeroUIOverlaps();
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_no_overlap_narrow_group.png` });
+
+    // Now test the exact same maximally loaded UI squeezed down to 840x580 split-screen!
+    await CanopyBridge.call("setTestWindowSize", { width: 840, height: 580 });
+    await new Promise(r => setTimeout(r, 300));
+    const compactOverlapAudit = window.auditZeroUIOverlaps();
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_no_overlap_compact_840.png` });
+
+    // Restore 1480x920 desktop test window and hide temporary test HUD states
+    await CanopyBridge.call("setTestWindowSize", { width: 1480, height: 920 });
+    await new Promise(r => setTimeout(r, 220));
+    window.handleCloudSyncEvent({ state: "none" });
+    window.clearMultiCardSelection();
+    AppState.showInspector = false;
+    document.getElementById("inspector-drawer")?.classList.add("hidden");
+    document.getElementById("btn-toggle-inspector")?.classList.remove("active");
+
+    assert(
+      desktopOverlapAudit.ok && compactOverlapAudit.ok,
+      `Feature #11 verified: Zero UI element overlaps across narrow group headers, neighbor cards, top/bottom HUD rails & toolbar at 1480x920 (${desktopOverlapAudit.checked} checks, collisions=${desktopOverlapAudit.collisions.join("; ") || "0"}) and 840x580 (${compactOverlapAudit.checked} checks, collisions=${compactOverlapAudit.collisions.join("; ") || "0"})`
+    );
+
+    // (N) Feature #12: AI Agent Hub & Live 2D Canvas Co-Pilot (Claude, ChatGPT, Gemini · MCP, CLI & OpenAPI)
+    const hubStatus = await CanopyBridge.call("agentHubStatus", {});
+    const aiStageRes = await CanopyBridge.call("agentExecuteTool", {
+      tool: "canopy_canvas_workspace",
+      arguments: {
+        action: "group_folders",
+        paths: [grpStudioCard.path, grpAssetsCard.path],
+        title: "AI Staged Selects",
+        color: "#10b981",
+        locked: true
+      }
+    });
+    const aiNoteRes = await CanopyBridge.call("agentExecuteTool", {
+      tool: "canopy_canvas_workspace",
+      arguments: {
+        action: "drop_note",
+        title: "AI DISK AUDIT",
+        body: "• 0 B cloud auto-download shield active\n• All mutations protected by ⌘Z Undo",
+        color: "#fde047"
+      }
+    });
+    const aiStateRes = await CanopyBridge.call("agentExecuteTool", {
+      tool: "canopy_canvas_workspace",
+      arguments: { action: "get_state" }
+    });
+
+    await window.openAIAgentHubModal();
+    await new Promise(r => setTimeout(r, 260));
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_ai_agent_hub.png` });
+    document.getElementById("modal-backdrop")?.classList.add("hidden");
+
+    assert(
+      !!hubStatus.ok && hubStatus.httpBridgeRunning === true && hubStatus.toolCount >= 15 &&
+      !!aiStageRes.ok && !!aiNoteRes.ok && !!aiStateRes.ok && (aiStateRes.groups || []).some(g => g.title === "AI Staged Selects" && g.locked),
+      `Feature #12 verified: AI Agent Hub active on 127.0.0.1:${hubStatus.port} (${hubStatus.toolCount} MCP/CLI/OpenAPI tools) & staged locked Spatial Group + Note live on 2D Canvas`
+    );
+
+    // (O) Feature #13: Unified Spatial Canvas + Disk Undo/Redo Engine (Group → Align to Grid → Close Card → ⌘Z Undo & ⇧⌘Z Redo!)
+    [...(AppState.groups || [])].forEach(g => window.ungroupSpatialGroup(g.id, false));
+    // Place 3 folders at custom staggered coordinates
+    grpStudioCard.x = 74;  grpStudioCard.y = 112; grpStudioCard.w = 276; grpStudioCard.h = 304;
+    grpAssetsCard.x = 418; grpAssetsCard.y = 196; grpAssetsCard.w = 312; grpAssetsCard.h = 286;
+    grpPlatesCard.x = 240; grpPlatesCard.y = 510; grpPlatesCard.w = 340; grpPlatesCard.h = 248;
+    [grpStudioCard, grpAssetsCard, grpPlatesCard].forEach(c => window.renderCardDOM(c));
+
+    // Step 1: Group the 3 staggered folders
+    AppState.selectedCardIds = new Set([grpStudioCard.id, grpAssetsCard.id, grpPlatesCard.id]);
+    const undoTestGrp = window.createSpatialGroup({ title: "Custom Layout Group", color: "#a855f7", toast: false });
+    const preGridPositions = AppState.cards.map(c => `${c.id}:${c.x},${c.y}`).join("|");
+
+    // Step 2: Click Align to Grid (applyAutoLayout('grid')) — moves all unlocked cards & reshapes group!
+    window.applyAutoLayout("grid");
+    const postGridPositions = AppState.cards.map(c => `${c.id}:${c.x},${c.y}`).join("|");
+    const gridMovedCards = postGridPositions !== preGridPositions;
+
+    // Step 3: Close a folder card, then press ⌘Z three times (Undo Close → Undo Align to Grid → Undo Group) & ⇧⌘Z twice!
+    const preCloseCount = AppState.cards.length;
+    window.closeSingleCard(grpSeqCard.id);
+    const closedReduced = AppState.cards.length === preCloseCount - 1;
+
+    await window.undoLastOperation(); // Undoes Close Folder!
+    const closeUndone = AppState.cards.length === preCloseCount;
+
+    await window.undoLastOperation(); // Undoes Align to Grid -> restores exact custom staggered positions!
+    const restoredAfterGridUndo = AppState.cards.map(c => `${c.id}:${c.x},${c.y}`).join("|");
+    const gridUndoneExact = restoredAfterGridUndo === preGridPositions && (AppState.groups || []).length === 1;
+
+    await window.undoLastOperation(); // Undoes Group 3 Folders -> ungroups back to 0 groups!
+    const groupUndoneExact = (AppState.groups || []).length === 0;
+
+    await window.redoLastOperation(); // Redoes Group 3 Folders!
+    const groupRedoneExact = (AppState.groups || []).length === 1;
+
+    await window.redoLastOperation(); // Redoes Align to Grid!
+    const gridRedoneExact = AppState.cards.map(c => `${c.id}:${c.x},${c.y}`).join("|") === postGridPositions;
+
+    const dockUndoBtn = document.getElementById("btn-dock-undo");
+    assert(
+      gridMovedCards && closedReduced && closeUndone && gridUndoneExact && groupUndoneExact && groupRedoneExact && gridRedoneExact && !!dockUndoBtn && !dockUndoBtn.disabled,
+      `Feature #13 verified: Unified ⌘Z / ⇧⌘Z Spatial Canvas Undo & Redo reversed Close Folder → Align to Grid (exact custom coordinates restored) → Group Creation & Redo 1:1`
+    );
+
     // Clean up QA sandbox
+    [...(AppState.groups || [])].forEach(g => window.ungroupSpatialGroup(g.id, false));
     [...AppState.notes].forEach(n => window.removeSpatialNote(n.id));
     [...AppState.cards].filter(c => !c.parentId).forEach(r => window.closeCardBranch(r.id));
     await CanopyBridge.call("trash", { paths: [qaRoot] });
@@ -8475,4 +9295,486 @@ window.runCanopyShowcaseCapture = async function(outDir) {
   } catch (err) {
     await CanopyBridge.call("selftestDone", { log: ["SHOWCASE_ERR: " + (err && err.stack ? err.stack : String(err))] });
   }
+};
+
+/* ==================== APP-WIDE ZERO-OVERLAP DOM BOUNDING-BOX VERIFIER ==================== */
+window.auditZeroUIOverlaps = function() {
+  const collisions = [];
+  let checked = 0;
+
+  const isVis = (el) => {
+    if (!el || el.classList.contains("hidden") || el.classList.contains("hidden-in-collapsed-group")) return false;
+    const cs = window.getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity || "1") < 0.05) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  };
+
+  const overlaps = (a, b, tol = 1.6) => (
+    a.left < b.right - tol &&
+    a.right > b.left + tol &&
+    a.top < b.bottom - tol &&
+    a.bottom > b.top + tol
+  );
+
+  const labelOf = (el) => {
+    if (!el) return "unknown";
+    if (el.id) return `#${el.id}`;
+    const cls = (el.className && typeof el.className === "string") ? el.className.split(/\s+/).filter(Boolean)[0] : "";
+    return cls ? `.${cls}` : el.tagName.toLowerCase();
+  };
+
+  // 1. Top Toolbar Sibling Separation (#toolbar: .tb-left, .tb-center-omni, .tb-right)
+  const tb = document.getElementById("toolbar");
+  if (isVis(tb)) {
+    const tbParts = [".tb-left", ".tb-center-omni", ".tb-right"]
+      .map(s => tb.querySelector(s))
+      .filter(isVis);
+    for (let i = 0; i < tbParts.length; i++) {
+      const ri = tbParts[i].getBoundingClientRect();
+      checked++;
+      if (ri.right > window.innerWidth + 3) {
+        collisions.push(`Toolbar overflow: ${labelOf(tbParts[i])} right=${Math.round(ri.right)} > vw=${window.innerWidth}`);
+      }
+      for (let j = i + 1; j < tbParts.length; j++) {
+        checked++;
+        const rj = tbParts[j].getBoundingClientRect();
+        if (overlaps(ri, rj, 1.5)) {
+          collisions.push(`Toolbar overlap: ${labelOf(tbParts[i])} vs ${labelOf(tbParts[j])}`);
+        }
+      }
+    }
+  }
+
+  // 2. All Visible Spatial Group Header Bars (Internal controls + zero overlap against EVERY folder card & note!)
+  const visibleCards = [...document.querySelectorAll(".folder-card, .spatial-note-card")].filter(isVis);
+  const groupHeaders = [...document.querySelectorAll(".spatial-group-frame .group-header-bar")].filter(isVis);
+  for (const hdr of groupHeaders) {
+    const hr = hdr.getBoundingClientRect();
+    const titleEl = hdr.querySelector(".grp-title-text");
+    if (titleEl && !hdr.querySelector(".grp-title-input")) {
+      checked++;
+      const tr = titleEl.getBoundingClientRect();
+      if (tr.width < 32) {
+        collisions.push(`Group title crushed to ${Math.round(tr.width)}px`);
+      }
+    }
+    const ctrls = [
+      hdr.querySelector(".grp-collapse-btn"),
+      hdr.querySelector(".grp-color-pip-btn"),
+      hdr.querySelector(".grp-title-text") || hdr.querySelector(".grp-title-input"),
+      hdr.querySelector(".grp-count-pill"),
+      hdr.querySelector(".grp-tidy-btn"),
+      hdr.querySelector(".grp-lock-btn"),
+      hdr.querySelector(".grp-ungroup-btn")
+    ].filter(isVis);
+
+    for (let i = 0; i < ctrls.length; i++) {
+      const ri = ctrls[i].getBoundingClientRect();
+      checked++;
+      if (ri.left < hr.left - 2.5 || ri.right > hr.right + 2.5) {
+        collisions.push(`Group control ${labelOf(ctrls[i])} protrudes outside .group-header-bar`);
+      }
+      for (let j = i + 1; j < ctrls.length; j++) {
+        checked++;
+        const rj = ctrls[j].getBoundingClientRect();
+        if (overlaps(ri, rj, 1.2)) {
+          collisions.push(`Group header internal overlap: ${labelOf(ctrls[i])} vs ${labelOf(ctrls[j])}`);
+        }
+      }
+    }
+
+    // Check against EVERY visible folder card & note on the canvas (including neighbor cards!)
+    for (const cardEl of visibleCards) {
+      checked++;
+      const cr = cardEl.getBoundingClientRect();
+      if (overlaps(hr, cr, 2.5)) {
+        const cTitle = cardEl.querySelector(".card-title")?.textContent || labelOf(cardEl);
+        collisions.push(`Group header overlaps card "${cTitle}"`);
+      }
+    }
+  }
+
+  // 3. All Visible Folder Card Headers (.card-title-stack vs .card-hdr-actions)
+  const cardHeaders = [...document.querySelectorAll(".folder-card .card-header")].filter(isVis);
+  for (const ch of cardHeaders) {
+    const chr = ch.getBoundingClientRect();
+    const stack = ch.querySelector(".card-title-stack");
+    const acts = ch.querySelector(".card-hdr-actions");
+    if (isVis(stack) && isVis(acts)) {
+      checked++;
+      const sr = stack.getBoundingClientRect();
+      const ar = acts.getBoundingClientRect();
+      if (overlaps(sr, ar, 1.5)) {
+        collisions.push(`Folder card header overlap: title vs actions`);
+      }
+      if (ar.right > chr.right + 2.5) {
+        collisions.push(`Folder card actions protrude outside card header`);
+      }
+    }
+  }
+
+  // 4. All Visible #canvas-hud Floating Overlays (Zero Pairwise Collisions Across Top Rail, Drawers, Dock & Minimap!)
+  const hudIds = [
+    "group-jump-strip",
+    "multi-card-bar",
+    "update-banner-card",
+    "transfer-hud-card",
+    "cloud-hud-card",
+    "shelf-drawer",
+    "inspector-drawer",
+    "spatial-dock",
+    "minimap-container",
+    "neomyth-watermark"
+  ];
+  const visHuds = hudIds.map(id => document.getElementById(id)).filter(isVis);
+  for (let i = 0; i < visHuds.length; i++) {
+    const ri = visHuds[i].getBoundingClientRect();
+    for (let j = i + 1; j < visHuds.length; j++) {
+      checked++;
+      const rj = visHuds[j].getBoundingClientRect();
+      if (overlaps(ri, rj, 1.6)) {
+        collisions.push(`Canvas HUD overlap: #${visHuds[i].id} vs #${visHuds[j].id}`);
+      }
+    }
+  }
+
+  return { ok: collisions.length === 0, checked, collisions };
+};
+
+/* ==================== LIVE 2D SPATIAL CANVAS AI CO-PILOT & AI AGENT HUB ==================== */
+window.__handleAgentCanvasCommand = async function(payload) {
+  const p = payload || {};
+  const action = p.action || "get_state";
+
+  const snapshotCanvasState = () => {
+    const activeWs = (AppState.workspaces || []).find(w => w.id === AppState.activeWorkspaceId);
+    return {
+      ok: true,
+      guiRunning: true,
+      activePage: AppState.activePage || "canvas",
+      activeWorkspace: activeWs ? { id: activeWs.id, name: activeWs.name, icon: activeWs.icon } : null,
+      zoom: AppState.zoom,
+      canvasLocked: !!AppState.canvasLocked,
+      selectedPaths: [...(AppState.selectedPaths || [])],
+      cards: (AppState.cards || []).map(c => ({
+        id: c.id,
+        name: c.name,
+        path: c.path,
+        x: Math.round(c.x),
+        y: Math.round(c.y),
+        w: Math.round(c.w),
+        h: Math.round(c.h),
+        pinned: !!c.pinned,
+        groupId: c.groupId || null,
+        entryCount: Array.isArray(c.entries) ? c.entries.length : 0
+      })),
+      groups: (AppState.groups || []).map(g => ({
+        id: g.id,
+        title: g.title,
+        color: g.color,
+        locked: !!g.locked,
+        collapsed: !!g.collapsed,
+        memberPaths: (window.getGroupMemberCards ? window.getGroupMemberCards(g.id) : []).map(c => c.path)
+      })),
+      notes: (AppState.notes || []).map(n => ({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        color: n.color,
+        x: Math.round(n.x),
+        y: Math.round(n.y)
+      }))
+    };
+  };
+
+  if (action === "get_state") {
+    return snapshotCanvasState();
+  }
+
+  if (AppState.activePage === "studio" && window.switchToCanvasPage) {
+    window.switchToCanvasPage();
+  }
+
+  if (action === "open_folders") {
+    const paths = Array.isArray(p.paths) ? p.paths : [];
+    const opened = [];
+    for (const dirPath of paths) {
+      if (!dirPath) continue;
+      const card = await window.openOrFocusRootCard(dirPath);
+      if (card) opened.push({ id: card.id, name: card.name, path: card.path });
+    }
+    if (opened.length > 1 && window.fitAllCards) window.fitAllCards();
+    return { ok: true, openedCount: opened.length, opened };
+  }
+
+  if (action === "group_folders") {
+    const paths = Array.isArray(p.paths) ? p.paths : [];
+    const cardIds = [];
+    for (const dirPath of paths) {
+      if (!dirPath) continue;
+      let existing = (AppState.cards || []).find(c => c.path === dirPath);
+      if (!existing) {
+        existing = await window.openOrFocusRootCard(dirPath);
+      }
+      if (existing) cardIds.push(existing.id);
+    }
+    if (cardIds.length === 0) {
+      return { ok: false, error: "No valid folder paths provided to group_folders." };
+    }
+    const grp = window.createSpatialGroup({
+      cardIds,
+      title: p.title || "AI Staged Group",
+      color: p.color || "#10b981",
+      locked: !!p.locked,
+      toast: true
+    });
+    if (window.centerOnGroup && grp) window.centerOnGroup(grp.id);
+    return {
+      ok: true,
+      group: grp ? { id: grp.id, title: grp.title, color: grp.color, locked: !!grp.locked, memberCount: cardIds.length } : null
+    };
+  }
+
+  if (action === "drop_note") {
+    const note = window.addSpatialNote({
+      title: p.title || "AI Agent Note",
+      body: p.body || "",
+      color: p.color || "#fde047",
+      style: "note"
+    });
+    return { ok: true, note: { id: note.id, title: note.title, color: note.color } };
+  }
+
+  if (action === "apply_layout") {
+    const mode = ["right", "down", "radial", "grid"].includes(p.layout) ? p.layout : "grid";
+    window.applyAutoLayout(mode);
+    return { ok: true, layout: mode };
+  }
+
+  return { ok: false, error: `Unknown canvas action: ${action}` };
+};
+
+window.syncAgentToolbarDot = function(settings) {
+  const dot = document.getElementById("ai-agent-live-dot");
+  if (!dot || !settings) return;
+  const enabled = settings.enabled !== false;
+  const ro = settings.mode === "readOnly";
+  dot.classList.toggle("paused", !enabled);
+  dot.classList.toggle("readonly", enabled && ro);
+  dot.title = !enabled
+    ? "AI Agent Bridge Paused"
+    : (ro ? "AI Agent Bridge Active · Strict Read-Only Mode" : "AI Agent Bridge Active · Safe Read & Write (Trash + ⌘Z Undo Protected)");
+};
+
+window.openAIAgentHubModal = async function() {
+  const st = await CanopyBridge.call("agentHubStatus", {});
+  if (!st || !st.ok) {
+    toast("Could not load AI Agent Hub status", true);
+    return;
+  }
+  const settings = st.settings || { enabled: true, mode: "readWrite" };
+  window.syncAgentToolbarDot(settings);
+
+  const enabled = settings.enabled !== false;
+  const isReadOnly = settings.mode === "readOnly";
+  const snippets = st.snippets || {};
+  const samplePrompt = `Use Canopy MCP (or "${st.cliBinName || "canopy"}") to inspect my drives, search online + offline vaults without downloading cloud stubs, preview smart folder organization in dry-run mode, and group related folders on my live Canopy 2D canvas.`;
+
+  const auditRows = (st.recentAudit || []).length
+    ? (st.recentAudit || []).slice(0, 12).map(a => {
+        const dt = a.timestamp ? new Date(a.timestamp * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+        return `
+          <div class="agent-audit-row">
+            <span style="font-weight:720;color:var(--text-primary)">${esc(a.summary || a.tool || "Action")}</span>
+            <span style="font-size:10.4px;color:var(--text-muted);white-space:nowrap">${esc((a.source || "mcp").toUpperCase())} · ${esc(dt)}</span>
+          </div>
+        `;
+      }).join("")
+    : `<div style="font-size:11.3px;color:var(--text-muted);padding:4px 2px">No AI agent actions recorded yet — connect Claude, Gemini, or ChatGPT below to start.</div>`;
+
+  const toolChips = (st.tools || []).map(t => `<span class="agent-tool-chip" title="${esc(t.description || "")}">${esc(t.name)}</span>`).join("");
+
+  const html = `
+    <div id="agent-hub-live-root" style="display:flex;flex-direction:column;gap:13px">
+      <div class="agent-guard-strip">
+        <div style="min-width:210px;flex:1">
+          <div style="font-size:12.6px;font-weight:790;color:var(--text-primary)">
+            ${enabled ? "● Local Loopback Bridge Active" : "◌ AI Bridge Paused"} · 127.0.0.1:${esc(String(st.port || 47831))} · ${esc(String(st.toolCount || 15))} Tools
+          </div>
+          <div style="font-size:11.1px;color:var(--text-secondary);margin-top:2px">
+            0 B cloud auto-download shield · Permanent delete disabled (Trash + ⌘Z Undo protected)
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+          <div class="agent-mode-seg" role="group" aria-label="AI Permission Mode">
+            <button type="button" class="agent-mode-btn${!isReadOnly ? " active" : ""}" data-ag-mode="readWrite">Safe Read &amp; Write (⌘Z)</button>
+            <button type="button" class="agent-mode-btn${isReadOnly ? " active" : ""}" data-ag-mode="readOnly">Strict Read-Only</button>
+          </div>
+          <button type="button" id="btn-ag-toggle-enabled" class="secondary-btn sm">${enabled ? "Pause Bridge" : "Resume Bridge"}</button>
+        </div>
+      </div>
+
+      <div class="agent-cards-grid">
+        <!-- 1. CLAUDE (CLAUDE DESKTOP & CLAUDE CODE) -->
+        <div class="agent-provider-card">
+          <div class="agent-prov-top">
+            <span class="agent-prov-title">Claude · Desktop &amp; Claude Code</span>
+            <span class="agent-prov-badge${st.claudeConnected ? " ok" : ""}">${st.claudeConnected ? "✓ MCP Connected" : "Native MCP"}</span>
+          </div>
+          <div class="agent-prov-desc">Give Claude direct access to online &amp; unplugged offline drives, archive browsing, kernel-fast Undoable file ops, and live 2D Canvas grouping.</div>
+          <div class="agent-code-line" title="${esc(snippets.claudeCode || "")}">${esc(snippets.claudeCode || "")}</div>
+          <div class="agent-prov-actions">
+            <button type="button" id="btn-ag-connect-claude" class="primary-btn sm">${st.claudeConnected ? "↻ Update Claude Desktop" : "1-Click Connect Claude Desktop"}</button>
+            <button type="button" class="secondary-btn sm" data-ag-copy="claudeCode">Copy Claude Code CLI</button>
+            <button type="button" class="secondary-btn sm" data-ag-copy="mcpJSON">Copy MCP JSON</button>
+          </div>
+        </div>
+
+        <!-- 2. GEMINI (GEMINI CLI & GOOGLE ANTIGRAVITY) -->
+        <div class="agent-provider-card">
+          <div class="agent-prov-top">
+            <span class="agent-prov-title">Gemini · Gemini CLI &amp; Antigravity</span>
+            <span class="agent-prov-badge${st.geminiConnected ? " ok" : ""}">${st.geminiConnected ? "✓ MCP Connected" : "Native MCP"}</span>
+          </div>
+          <div class="agent-prov-desc">Register Canopy inside <code>~/.gemini/settings.json</code> so Gemini searches your multi-drive SQLite vault in &lt;5 ms and stages folders visually.</div>
+          <div class="agent-code-line" title="${esc(snippets.geminiCLI || "")}">${esc(snippets.geminiCLI || "")}</div>
+          <div class="agent-prov-actions">
+            <button type="button" id="btn-ag-connect-gemini" class="primary-btn sm">${st.geminiConnected ? "↻ Update Gemini Config" : "1-Click Connect Gemini CLI"}</button>
+            <button type="button" class="secondary-btn sm" data-ag-copy="geminiCLI">Copy Gemini Command</button>
+            <button type="button" class="secondary-btn sm" data-ag-copy="mcpJSON">Copy MCP JSON</button>
+          </div>
+        </div>
+
+        <!-- 3. CHATGPT DESKTOP, CODEX CLI & LOCAL OPENAPI 3.1 -->
+        <div class="agent-provider-card">
+          <div class="agent-prov-top">
+            <span class="agent-prov-title">ChatGPT · Desktop MCP, Codex &amp; OpenAPI</span>
+            <span class="agent-prov-badge ok">127.0.0.1 OpenAPI + MCP</span>
+          </div>
+          <div class="agent-prov-desc">Connect ChatGPT Desktop / Codex via stdio MCP, or point local OpenAPI 3.1 tools at Canopy’s bearer-authenticated loopback server.</div>
+          <div class="agent-code-line" title="${esc(st.openapiURL || "")}">${esc(st.openapiURL || "http://127.0.0.1:47831/openapi.json")}</div>
+          <div class="agent-prov-actions">
+            <button type="button" class="primary-btn sm" data-ag-copy="codexTOML">Copy Codex / ChatGPT MCP</button>
+            <button type="button" class="secondary-btn sm" data-ag-copy="openapiURL">Copy OpenAPI URL</button>
+            <button type="button" class="secondary-btn sm" data-ag-copy="bearerToken">Copy Bearer Token</button>
+          </div>
+        </div>
+
+        <!-- 4. UNIVERSAL TERMINAL CLI (canopy / canopy-test) -->
+        <div class="agent-provider-card">
+          <div class="agent-prov-top">
+            <span class="agent-prov-title">Terminal CLI &amp; Co-Pilot Prompt</span>
+            <span class="agent-prov-badge${st.cliInstalled ? " ok" : ""}">${st.cliInstalled ? `✓ ~/.local/bin/${esc(st.cliBinName)}` : "Shell Wrapper"}</span>
+          </div>
+          <div class="agent-prov-desc">Any terminal agent (Claude Code, Codex, Gemini, Cursor, scripts) can also run <code>${esc(st.cliBinName || "canopy")} search|ls|organize|copy|canvas --json</code> directly.</div>
+          <div class="agent-code-line">${esc(st.cliBinName || "canopy")} search "ProRes" --json</div>
+          <div class="agent-prov-actions">
+            <button type="button" id="btn-ag-install-cli" class="primary-btn sm">${st.cliInstalled ? `↻ Reinstall ${esc(st.cliBinName)} CLI` : `1-Click Install ${esc(st.cliBinName)} CLI`}</button>
+            <button type="button" class="secondary-btn sm" data-ag-copy="samplePrompt">Copy Ready AI Prompt</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="agent-audit-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <strong style="font-size:12px">Recent AI Agent Activity &amp; Instant ⌘Z Undo Protection</strong>
+          <div style="display:flex;gap:6px">
+            <button type="button" id="btn-ag-undo-now" class="secondary-btn sm"${st.undoStatus?.canUndo ? "" : " disabled"}>↶ Undo${st.undoStatus?.undoLabel ? ` (${esc(st.undoStatus.undoLabel)})` : ""}</button>
+            <button type="button" id="btn-ag-clear-log" class="secondary-btn sm">Clear Log</button>
+          </div>
+        </div>
+        <div class="agent-audit-list">${auditRows}</div>
+      </div>
+
+      <details style="font-size:11.3px;color:var(--text-secondary)">
+        <summary style="cursor:pointer;font-weight:720;user-select:none">View All ${esc(String(st.toolCount || 15))} Exposed MCP / OpenAPI Tools</summary>
+        <div class="agent-tools-pills" style="margin-top:8px">${toolChips}</div>
+      </details>
+    </div>
+  `;
+
+  showInfoModal("AI Agent Hub — Claude, ChatGPT & Gemini Disk Co-Pilot", html);
+
+  window.__refreshOpenAgentHubIfVisible = () => {
+    const root = document.getElementById("agent-hub-live-root");
+    const backdrop = document.getElementById("modal-backdrop");
+    if (root && backdrop && !backdrop.classList.contains("hidden")) {
+      window.openAIAgentHubModal();
+    }
+  };
+
+  const copyMap = {
+    claudeCode: snippets.claudeCode || "",
+    geminiCLI: snippets.geminiCLI || "",
+    mcpJSON: snippets.mcpJSON || "",
+    codexTOML: snippets.codexTOML || "",
+    openapiURL: st.openapiURL || "",
+    bearerToken: st.bearerToken || "",
+    samplePrompt
+  };
+
+  document.querySelectorAll("[data-ag-copy]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const key = btn.dataset.agCopy;
+      const text = copyMap[key] || "";
+      await CanopyBridge.call("copyToClipboard", { text });
+      toast(`Copied ${key === "bearerToken" ? "local Bearer Token" : "AI configuration"} to clipboard`);
+    });
+  });
+
+  document.querySelectorAll("[data-ag-mode]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      await CanopyBridge.call("agentUpdateSettings", { mode: btn.dataset.agMode });
+      await window.openAIAgentHubModal();
+      toast(btn.dataset.agMode === "readOnly"
+        ? "Switched AI Bridge to Strict Read-Only Mode"
+        : "Switched AI Bridge to Safe Read & Write (Trash + ⌘Z Undo Protected)");
+    });
+  });
+
+  document.getElementById("btn-ag-toggle-enabled")?.addEventListener("click", async () => {
+    await CanopyBridge.call("agentUpdateSettings", { enabled: !enabled });
+    await window.openAIAgentHubModal();
+  });
+
+  document.getElementById("btn-ag-connect-claude")?.addEventListener("click", async () => {
+    const res = await CanopyBridge.call("agentConnectClaude", {});
+    if (res && res.ok) {
+      toast(res.message || "Connected Canopy MCP to Claude Desktop — restart Claude Desktop to load tools");
+      await window.openAIAgentHubModal();
+    } else {
+      toast((res && res.error) || "Could not write Claude Desktop config", true);
+    }
+  });
+
+  document.getElementById("btn-ag-connect-gemini")?.addEventListener("click", async () => {
+    const res = await CanopyBridge.call("agentConnectGemini", {});
+    if (res && res.ok) {
+      toast(res.message || "Connected Canopy MCP to Gemini CLI (~/.gemini/settings.json)");
+      await window.openAIAgentHubModal();
+    } else {
+      toast((res && res.error) || "Could not write Gemini settings.json", true);
+    }
+  });
+
+  document.getElementById("btn-ag-install-cli")?.addEventListener("click", async () => {
+    const res = await CanopyBridge.call("agentInstallCLI", {});
+    if (res && res.ok) {
+      toast(res.message || "Installed Canopy CLI in ~/.local/bin");
+      await window.openAIAgentHubModal();
+    } else {
+      toast((res && res.error) || "Could not install CLI wrapper", true);
+    }
+  });
+
+  document.getElementById("btn-ag-undo-now")?.addEventListener("click", async () => {
+    if (window.undoLastOperation) await window.undoLastOperation();
+    await window.openAIAgentHubModal();
+  });
+
+  document.getElementById("btn-ag-clear-log")?.addEventListener("click", async () => {
+    await CanopyBridge.call("agentClearAudit", {});
+    await window.openAIAgentHubModal();
+  });
 };

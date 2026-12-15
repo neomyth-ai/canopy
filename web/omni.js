@@ -753,14 +753,17 @@
       { id: "cp_cloud",      cat: "Canopy Pulse",     icon: "cloud",    title: "Open Cloud & Drives Manager", sub: "Inspect Google Drive, iCloud, OneDrive & external SSDs (0 B pull)", keywords: "gdrive onedrive icloud external ssd", run: () => runInMainOrLocal("openPulse", { tab: "cloud" }, () => window.openCanopyStudio?.("cloud", null, false)) },
       { id: "cp_toolbox",    cat: "Canopy Pulse",     icon: "toolbox",  title: "Open 16-Tool Precision Toolbox", sub: "Drive Speed Benchmark, Duplicates, Large Archives, LaunchAgents & Shield", keywords: "tools utilities duplicates snapshots benchmark speed", run: () => runInMainOrLocal("openPulse", { tab: "atelier" }, () => window.openCanopyStudio?.("atelier", null, false)) },
       { id: "cp_bench",      cat: "Canopy Pulse",     icon: "vitals",   title: "Run Drive & I/O Speed Benchmark", sub: "Uncached sequential Read/Write MB/s, small-file burst & 10k listing latency", keywords: "speed test disk ssd nvme benchmark mb/s", run: () => runInMainOrLocal("openBench", {}, () => window.openDriveSpeedBenchmarkModal?.()) },
+      { id: "cp_ai_hub",     cat: "AI Co-Pilot",      icon: "spacemap", title: "AI Agent Hub — Connect Claude, ChatGPT & Gemini", sub: "1-click MCP server, canopy CLI, OpenAPI 127.0.0.1 bridge & Undo-safe guardrails · ⇧⌘M", keywords: "ai agent mcp claude chatgpt gemini codex cli openapi", run: () => runInMainOrLocal("openAgentHub", {}, () => window.openAIAgentHubModal?.()) },
       { id: "cp_tour",       cat: "Canopy Studio",    icon: "spacemap", title: "Interactive App Tour & Permissions Setup", sub: "Guided spotlight walkthrough + macOS permissions checklist", keywords: "tour onboarding welcome guide tutorial finder permissions", run: () => runInMainOrLocal("openTour", {}, () => window.startCanopyInteractiveTour?.(0)) },
       { id: "cp_permissions",cat: "Canopy Studio",    icon: "shield",   title: "Permissions & Disk Access Checklist", sub: "Verify Full Disk Access, Folders, External Drives, Cloud, Finder & Accessibility", keywords: "permissions privacy full disk access fda trash tcc accessibility", run: () => runInMainOrLocal("openPermissions", {}, () => window.openCanopyPlaybookModal?.("permissions")) },
       { id: "cp_playbook",   cat: "Canopy Studio",    icon: "documents",title: "Finder → Canopy 10× Playbook, Pro Tips & Hacks", sub: "Complete transition cheatsheet, hidden power hacks & keyboard shortcuts · ⌘/", keywords: "tips hacks shortcuts help playbook cheatsheet finder", run: () => runInMainOrLocal("openPlaybook", {}, () => window.openCanopyPlaybookModal?.("vsfinder")) },
       { id: "cp_studio",     cat: "Canopy Studio",    icon: "spacemap", title: "Switch to Canopy Studio — 2D Spatial Canvas", sub: "Interactive node-connected folder graph", keywords: "canvas folders workspace", run: () => runInMainOrLocal("openCanvas", {}, () => window.switchToCanvasPage?.()) },
       { id: "cp_organize",   cat: "Canopy Studio",    icon: "sweep",    title: "Smart Organize Active Folder — Rules & Dry-Run", sub: "Sort by Kind, Year-Month, or custom rules with 1-click Undo · ⌃⌘O", keywords: "organize tidy rules auto sort downloads", run: () => runInMainOrLocal("openOrganizer", {}, () => window.openSmartOrganizerModal?.()) },
       { id: "cp_quickcmd",   cat: "Canopy Studio",    icon: "dev",      title: "Run Command or Jump Path in Active Folder", sub: "Execute code ., git status, zsh commands or path jump · ⌘G", keywords: "address bar command shell git code path", run: () => runInMainOrLocal("openQuickCmd", {}, () => window.openQuickFolderCommandModal?.()) },
-      { id: "cp_undo",       cat: "Canopy Studio",    icon: "clock",    title: "Undo Last File Operation", sub: "Revert move, copy, rename, batch rename, trash, flatten or organize · ⌘Z", keywords: "undo revert put back trash", run: () => runInMainOrLocal("undoFileOp", {}, () => window.undoLastOperation?.()) },
-      { id: "cp_redo",       cat: "Canopy Studio",    icon: "clock",    title: "Redo Last File Operation", sub: "Re-apply undone file transaction · ⇧⌘Z", keywords: "redo reapply", run: () => runInMainOrLocal("redoFileOp", {}, () => window.redoLastOperation?.()) },
+      { id: "cp_undo",       cat: "Canopy Studio",    icon: "clock",    title: "Undo Last Action (Canvas Layout, Group or File)", sub: "Revert layout, group, move, resize, close, note, rename, trash or organize · ⌘Z", keywords: "undo revert layout grid group put back trash", run: () => runInMainOrLocal("undoFileOp", {}, () => window.undoLastOperation?.()) },
+      { id: "cp_redo",       cat: "Canopy Studio",    icon: "clock",    title: "Redo Last Action (Canvas Layout, Group or File)", sub: "Re-apply undone spatial layout, group or file transaction · ⇧⌘Z", keywords: "redo reapply layout group", run: () => runInMainOrLocal("redoFileOp", {}, () => window.redoLastOperation?.()) },
+      { id: "cp_group",      cat: "Canopy Studio",    icon: "spacemap", title: "Group Folders on Spatial Canvas", sub: "Wrap selected folders or connected branch into a movable Spatial Group · ⌥⌘G", keywords: "group folders container frame bundle canvas", run: () => runInMainOrLocal("createGroup", {}, () => { window.switchToCanvasPage?.(); window.createSpatialGroup?.(); }) },
+      { id: "cp_spotlock",   cat: "Canopy Studio",    icon: "shield",   title: "Lock / Unlock Group or Folder in Spot", sub: "Anchor a Spatial Group or folder card in spot on the canvas · ⇧⌘L", keywords: "lock pin spot anchor freeze group folder", run: () => runInMainOrLocal("lockSpot", {}, () => { window.switchToCanvasPage?.(); window.toggleActiveGroupOrCardSpotLock?.(); }) },
       { id: "cp_note",       cat: "Canopy Studio",    icon: "documents",title: "Add Spatial Sticky Note to Canvas", sub: "Drop an annotation card on the spatial workspace · ⌥⌘N", keywords: "sticky note memo canvas", run: () => runInMainOrLocal("addNote", {}, () => { window.switchToCanvasPage?.(); window.addSpatialNote?.({ style: "note" }); }) },
       { id: "cp_compare",    cat: "Canopy Studio",    icon: "dupes",    title: "Compare & 2-Way Sync Folders / Audit SHA-256 Duplicates", sub: "Side-by-side directory diff, 2s exFAT tolerance & verified sync · ⇧⌘K", keywords: "diff duplicate folders compare sync", run: () => runInMainOrLocal("openCompare", {}, () => window.openCompareModal?.()) },
 
@@ -780,6 +783,21 @@
       { id: "fn_mono",       cat: "Typography",       icon: "documents",title: "Font: SF Mono (Technical Brutalist Mono)", sub: "Signature default for Neo-Brutalism · Mix onto any theme", keywords: "font typography sf mono monospace brutal", run: () => runInMainOrLocal("setFont", { font: "mono" }, () => window.applyCanopyFontChoice?.("mono")) },
       { id: "fn_editorial",  cat: "Typography",       icon: "documents",title: "Font: New York Serif (Editorial Cinema)", sub: "Signature default for Cinema Console · Mix onto any theme", keywords: "font typography new york serif charter editorial cinema", run: () => runInMainOrLocal("setFont", { font: "editorial" }, () => window.applyCanopyFontChoice?.("editorial")) }
     ];
+
+    // Dynamically inject active Spatial Groups on the canvas so typing a group's name jumps straight to it!
+    ((window.AppState && window.AppState.groups) || []).forEach(grp => {
+      if (!grp || !grp.id) return;
+      const cnt = window.getGroupMemberCards ? window.getGroupMemberCards(grp.id).length : 0;
+      cmds.push({
+        id: `focus_grp_${grp.id}`,
+        cat: "Spatial Group",
+        icon: "spacemap",
+        title: `Jump to Group: ${grp.title || "Folder Group"}${grp.locked ? " (Locked)" : ""}`,
+        sub: `${cnt} folder${cnt === 1 ? "" : "s"} on active canvas${grp.collapsed ? " · Collapsed" : ""}`,
+        keywords: `group jump focus ${(grp.title || "").toLowerCase()}`,
+        run: () => runInMainOrLocal("focusGroup", { groupId: grp.id }, () => window.centerOnGroup?.(grp.id))
+      });
+    });
 
     // Dynamically inject "Eject <Volume>" & "Open <Drive / Cloud>" commands for every mounted volume!
     (locations || []).forEach(loc => {
@@ -1402,7 +1420,7 @@
 
   let pointerMovedSinceRender = false;
   window.addEventListener("mousemove", (ev) => {
-    if (!OmniState.isOpen && !IS_SPOTLIGHT_PANEL) return;
+    if (!OmniState.isOpen && !IS_STANDALONE) return;
     if (Math.abs(ev.movementX || 0) + Math.abs(ev.movementY || 0) > 1) {
       pointerMovedSinceRender = true;
     }
@@ -1875,6 +1893,14 @@
       } else if (act === "addNote") {
         window.switchToCanvasPage?.();
         window.addSpatialNote?.({ style: "note" });
+      } else if (act === "createGroup") {
+        window.switchToCanvasPage?.();
+        window.createSpatialGroup?.();
+      } else if (act === "lockSpot") {
+        window.switchToCanvasPage?.();
+        window.toggleActiveGroupOrCardSpotLock?.();
+      } else if (act === "focusGroup" && payload.groupId) {
+        window.centerOnGroup?.(payload.groupId);
       } else if (act === "openCompare") {
         window.openCompareModal?.();
       } else if (act === "openOrganizer") {

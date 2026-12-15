@@ -95,7 +95,14 @@ window.CanopyIcons = {
   doc: `<svg viewBox="0 0 16 16" fill="none" stroke="#93c5fd" stroke-width="1.35"><path d="M4 2h5.5L13 5.5V14H4z"/><line x1="6" y1="8" x2="11" y2="8"/><line x1="6" y1="10.6" x2="10" y2="10.6"/></svg>`,
   code: `<svg viewBox="0 0 16 16" fill="none" stroke="#38bdf8" stroke-width="1.4"><polyline points="5.5 5 2.5 8 5.5 11"/><polyline points="10.5 5 13.5 8 10.5 11"/></svg>`,
   archive: `<svg viewBox="0 0 16 16" fill="none" stroke="#fbbf24" stroke-width="1.35"><rect x="2.5" y="3" width="11" height="10.5" rx="1.5"/><line x1="8" y1="3" x2="8" y2="9.5"/><rect x="6.8" y="8.5" width="2.4" height="2.4" rx="0.4"/></svg>`,
-  file: `<svg viewBox="0 0 16 16" fill="none" stroke="#94a3b8" stroke-width="1.35"><path d="M4 2h5.5L13 5.5V14H4z"/><polyline points="9.5 2 9.5 5.5 13 5.5"/></svg>`
+  file: `<svg viewBox="0 0 16 16" fill="none" stroke="#94a3b8" stroke-width="1.35"><path d="M4 2h5.5L13 5.5V14H4z"/><polyline points="9.5 2 9.5 5.5 13 5.5"/></svg>`,
+  groupBox: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.8" y="2.2" width="12.4" height="11.6" rx="2.3" stroke-dasharray="2.6 1.8"/><rect x="4.1" y="5.1" width="3.5" height="5.4" rx="0.9"/><rect x="8.6" y="5.1" width="3.5" height="5.4" rx="0.9"/></svg>`,
+  pinSpot: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 2.5h5l-.8 3.6 2.1 1.9v1.2H4.2V8l2.1-1.9-.8-3.6z"/><line x1="8" y1="9.3" x2="8" y2="13.8"/></svg>`,
+  tidyGroup: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2.2" y="2.5" width="5" height="4.8" rx="1"/><rect x="8.8" y="2.5" width="5" height="4.8" rx="1"/><rect x="2.2" y="8.7" width="5" height="4.8" rx="1"/><rect x="8.8" y="8.7" width="5" height="4.8" rx="1"/></svg>`,
+  fitBounds: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.6V2.8h2.8M13.5 5.6V2.8h-2.8M2.5 10.4v2.8h2.8M13.5 10.4v2.8h-2.8"/><rect x="5.4" y="5.4" width="5.2" height="5.2" rx="1"/></svg>`,
+  aiAgent: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.9l1.35 3.15L12.5 6.4 9.35 7.75 8 10.9 6.65 7.75 3.5 6.4l3.15-1.35L8 1.9z"/><circle cx="12.6" cy="12.2" r="1.45"/><path d="M3.2 12.6h5.2"/></svg>`,
+  undo: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 4.1L2.8 7.4l3.4 3.3"/><path d="M3.2 7.4h6.3a3.6 3.6 0 1 1 0 7.2H7.4"/></svg>`,
+  redo: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 4.1l3.4 3.3-3.4 3.3"/><path d="M12.8 7.4H6.5a3.6 3.6 0 1 0 0 7.2h2.1"/></svg>`
 };
 
 window.iconForEntry = function(entry, accentColor) {

@@ -94,6 +94,7 @@ enum FSInspector {
         .isUbiquitousItemKey,
         .ubiquitousItemIsUploadedKey,
         .ubiquitousItemIsUploadingKey,
+        .ubiquitousItemUploadingErrorKey,
         .ubiquitousItemIsDownloadingKey,
         .ubiquitousItemDownloadingStatusKey
     ])
@@ -172,11 +173,14 @@ enum FSInspector {
             .isDirectoryKey,
             .isPackageKey,
             .fileSizeKey,
+            .contentModificationDateKey,
             .isUbiquitousItemKey,
             .ubiquitousItemIsUploadedKey,
             .ubiquitousItemIsUploadingKey,
+            .ubiquitousItemUploadingErrorKey,
             .ubiquitousItemIsDownloadingKey
         ]
+        let nowTs = Date().timeIntervalSince1970
         var provider = ""
         var uploading = 0
         var downloading = 0
@@ -195,8 +199,13 @@ enum FSInspector {
                 let isDir = (rv.isDirectory ?? false) && !(rv.isPackage ?? false)
                 if isDir { continue }
                 let isUbiq = rv.isUbiquitousItem ?? false
-                let isUp = rv.ubiquitousItemIsUploading == true || (isUbiq && rv.ubiquitousItemIsUploaded == false)
-                let isDown = rv.ubiquitousItemIsDownloading == true
+                let mtime = rv.contentModificationDate?.timeIntervalSince1970 ?? 0
+                let isFreshlyQueuedUpload = isUbiq &&
+                    (rv.ubiquitousItemIsUploaded == false) &&
+                    (rv.ubiquitousItemUploadingError == nil) &&
+                    (mtime > 0 && (nowTs - mtime) < 18.0)
+                let isUp = (rv.ubiquitousItemIsUploading == true) || isFreshlyQueuedUpload
+                let isDown = (rv.ubiquitousItemIsDownloading == true)
                 if isUp || isDown {
                     if isUp { uploading += 1 }
                     if isDown { downloading += 1 }
@@ -260,9 +269,15 @@ enum FSInspector {
 
         var cloudState = "local"
         if cloudPath || (rv.isUbiquitousItem ?? false) {
+            let nowTs = Date().timeIntervalSince1970
+            let isFreshQueued = (rv.isUbiquitousItem ?? false) &&
+                (rv.ubiquitousItemIsUploaded == false) &&
+                (rv.ubiquitousItemUploadingError == nil) &&
+                !isDir &&
+                (mtime > 0 && (nowTs - mtime) < 18.0)
             if rv.ubiquitousItemIsDownloading == true {
                 cloudState = "cloud_downloading"
-            } else if rv.ubiquitousItemIsUploading == true || ((rv.isUbiquitousItem ?? false) && rv.ubiquitousItemIsUploaded == false && !isDir) {
+            } else if rv.ubiquitousItemIsUploading == true || isFreshQueued {
                 cloudState = "cloud_uploading"
             } else if let dlStatus = rv.ubiquitousItemDownloadingStatus, dlStatus == .notDownloaded {
                 cloudState = "cloud_stub"
