@@ -10,8 +10,11 @@
     <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.7.0">
       <img src="https://img.shields.io/badge/Release-v2.7.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.7.0" />
     </a>
+    <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Everyday_Ad_60s_1080p.mp4">
+      <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%201--Min%20Overview%20Ad-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 1-Minute Overview Ad with Sound" />
+    </a>
     <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4">
-      <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Launch%20Film-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 1080p Launch Film with Sound" />
+      <img src="https://img.shields.io/badge/%E2%96%B6%2045s%20Feature%20Reel-Studio%20%C2%B7%20Pulse%20%C2%B7%20Search-0EA5E9?style=for-the-badge" alt="Watch 45s 3-Pillar Feature Reel with Sound" />
     </a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B%20(arm64%20%2B%20x86__64)-0F172A?style=for-the-badge" alt="macOS 13+ Universal" />
     <img src="https://img.shields.io/badge/Footprint-0%25%20Idle%20CPU%20%C2%B7%20~85%20MB%20RAM-06B6D4?style=for-the-badge" alt="Feather-Light Native Swift" />
@@ -21,11 +24,11 @@
 </div>
 
 <p align="center">
-  <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4" title="Click to watch the full 44.5s 1080p Launch Film with dynamic score &amp; tactile UI sound design">
-    <img src="docs/assets/canopy-launch-preview.gif" width="100%" alt="Canopy Launch Film Motion Preview — Click for 1080p Video with Sound" />
+  <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Everyday_Ad_60s_1080p.mp4" title="Click to watch the full 60-second 1080p Overview Commercial with dynamic score &amp; tactile UI sound design">
+    <img src="docs/assets/canopy-everyday-ad-preview.gif" width="100%" alt="Canopy 1-Minute Everyday Commercial Preview — Click for 1080p Video with Sound" />
   </a>
   <br/>
-  <sub><strong>🎬 44.5s Launch Film Preview (Studio · Pulse · Omni Search)</strong> — <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4"><strong>Watch / Download Full 1080p HD Launch Film (with Score &amp; Tactile UI Sound) ↗</strong></a></sub>
+  <sub><strong>🎬 1-Minute Overview Commercial (What Canopy Is, Why It Exists &amp; How It Fits Everyday Mac Life)</strong> — <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Everyday_Ad_60s_1080p.mp4"><strong>Watch Full 60s 1080p HD Ad (With Sound) ↗</strong></a> &nbsp;·&nbsp; <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Launch_Film_1080p.mp4"><strong>Watch 45s 3-Pillar Feature Reel ↗</strong></a></sub>
 </p>
 
 <p align="center">

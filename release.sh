@@ -25,6 +25,9 @@ if [ "$DO_PUSH" = "--push" ]; then
     exit 1
   fi
   ASSETS=("$ROOT/build/Canopy-${VER}.dmg" "$ROOT/build/Canopy.app.zip")
+  if [ -f "$ROOT/promo_ad/Canopy_Everyday_Ad_60s_1080p.mp4" ]; then
+    ASSETS+=("$ROOT/promo_ad/Canopy_Everyday_Ad_60s_1080p.mp4")
+  fi
   if [ -f "$ROOT/promo/Canopy_Launch_Film_1080p.mp4" ]; then
     ASSETS+=("$ROOT/promo/Canopy_Launch_Film_1080p.mp4")
   fi
