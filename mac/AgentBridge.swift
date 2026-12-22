@@ -238,8 +238,8 @@ final class CanopyAgentCore {
             ],
             [
                 "name": "canopy_transfer_files",
-                "description": "Copy or move files and folders using Canopy's kernel-accelerated engine (instant O(1) APFS clonefile on same volume, 6-lane parallel kernel copyfile across SSDs, head-safe serial queue on rotational HDDs). Fully recorded on Canopy's Undo stack.",
-                "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": false],
+                "description": "Copy or move files and folders using Canopy's kernel-accelerated engine (instant O(1) APFS clonefile on same volume, 6-lane parallel kernel copyfile across SSDs, head-safe serial queue on rotational HDDs). Destructive transfers (mode='move' or conflictPolicy='replace'/'merge') require confirm=true, refuse system paths, and are fully recorded on Canopy's Undo stack.",
+                "annotations": ["readOnlyHint": false, "destructiveHint": true, "idempotentHint": false],
                 "inputSchema": [
                     "type": "object",
                     "properties": [
@@ -247,14 +247,15 @@ final class CanopyAgentCore {
                         "destDir": ["type": "string", "description": "Destination directory path."],
                         "mode": ["type": "string", "enum": ["copy", "move"], "description": "Transfer mode: 'copy' (default) or 'move'."],
                         "conflictPolicy": ["type": "string", "enum": ["keepBoth", "replace", "skip", "merge"], "description": "How to resolve existing destination names (default 'keepBoth')."],
-                        "verifyChecksum": ["type": "boolean", "description": "Verify SHA-256 checksum on copied files (default false)."]
+                        "verifyChecksum": ["type": "boolean", "description": "Verify SHA-256 checksum on copied files (default false)."],
+                        "confirm": ["type": "boolean", "description": "Explicit safety confirmation required (must be true) when mode='move' or conflictPolicy='replace'/'merge'."]
                     ],
                     "required": ["sources", "destDir"]
                 ]
             ],
             [
                 "name": "canopy_create_folder",
-                "description": "Create a new directory inside parentPath and record it on Canopy's Undo stack.",
+                "description": "Create a new directory inside parentPath (refuses system paths) and record it on Canopy's Undo stack.",
                 "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": false],
                 "inputSchema": [
                     "type": "object",
@@ -267,8 +268,8 @@ final class CanopyAgentCore {
             ],
             [
                 "name": "canopy_rename_items",
-                "description": "Rename one or multiple files/folders in batch and record the rename on Canopy's Undo stack so it can be reversed in 1 click.",
-                "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": false],
+                "description": "Rename one or multiple files/folders in batch. Requires confirm=true, refuses system paths, and records the rename on Canopy's Undo stack so it can be reversed in 1 click.",
+                "annotations": ["readOnlyHint": false, "destructiveHint": true, "idempotentHint": false],
                 "inputSchema": [
                     "type": "object",
                     "properties": [
@@ -283,9 +284,10 @@ final class CanopyAgentCore {
                                 ],
                                 "required": ["path", "newName"]
                             ]
-                        ]
+                        ],
+                        "confirm": ["type": "boolean", "description": "Explicit safety confirmation required (must be true) to execute file/folder rename."]
                     ],
-                    "required": ["items"]
+                    "required": ["items", "confirm"]
                 ]
             ],
             [
@@ -303,43 +305,47 @@ final class CanopyAgentCore {
             ],
             [
                 "name": "canopy_organize_folder",
-                "description": "Preview (dryRun=true by default) or apply rule-based smart folder organization into clean subfolders (by media kind, by YYYY/MM date, or production shoot intake). Undoable via canopy_undo_redo.",
-                "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": false],
+                "description": "Preview (dryRun=true by default) or apply rule-based smart folder organization into clean subfolders (by media kind, by YYYY/MM date, or production shoot intake). Applying changes (dryRun=false) requires confirm=true, refuses system paths, and is Undoable via canopy_undo_redo.",
+                "annotations": ["readOnlyHint": false, "destructiveHint": true, "idempotentHint": false],
                 "inputSchema": [
                     "type": "object",
                     "properties": [
                         "folderPath": ["type": "string", "description": "Target folder path to analyze or organize."],
                         "preset": ["type": "string", "enum": ["preset_kind", "preset_year_month", "preset_shoot_intake"], "description": "Organization rule preset (default 'preset_kind')."],
-                        "dryRun": ["type": "boolean", "description": "When true (default), only previews planned moves without touching disk. Set false to execute."]
+                        "dryRun": ["type": "boolean", "description": "When true (default), only previews planned moves without touching disk. Set false with confirm=true to execute."],
+                        "confirm": ["type": "boolean", "description": "Explicit safety confirmation required (must be true) when dryRun=false."]
                     ],
                     "required": ["folderPath"]
                 ]
             ],
             [
                 "name": "canopy_sync_folders",
-                "description": "Synchronize missing or newer files between two directories (never deletes destination files; recorded on Canopy's Undo stack).",
-                "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": false],
+                "description": "Synchronize missing or newer files between two directories. Requires confirm=true to execute (or pass dryRun=true to preview diffs), refuses system paths, and records all synced/replaced files on Canopy's Undo stack.",
+                "annotations": ["readOnlyHint": false, "destructiveHint": true, "idempotentHint": false],
                 "inputSchema": [
                     "type": "object",
                     "properties": [
                         "pathA": ["type": "string", "description": "Source/left directory path."],
                         "pathB": ["type": "string", "description": "Target/right directory path."],
-                        "direction": ["type": "string", "enum": ["aToBMissing", "bToAMissing", "twoWayNewer"], "description": "Sync direction (default 'aToBMissing')."],
-                        "verifyChecksum": ["type": "boolean", "description": "Verify SHA-256 checksums on synced files."]
+                        "direction": ["type": "string", "enum": ["aToBMissing", "aToBMissingAndNewer", "bToAMissing", "twoWayNewer", "twoWayMerge"], "description": "Sync direction (default 'aToBMissing')."],
+                        "verifyChecksum": ["type": "boolean", "description": "Verify SHA-256 checksums on synced files."],
+                        "dryRun": ["type": "boolean", "description": "When true, previews folder differences without modifying disk."],
+                        "confirm": ["type": "boolean", "description": "Explicit safety confirmation required (must be true) to execute folder synchronization."]
                     ],
                     "required": ["pathA", "pathB"]
                 ]
             ],
             [
                 "name": "canopy_trash_items",
-                "description": "Safely recycle files or folders to the macOS Trash with full Put-Back Undo recovery (⌘Z / canopy_undo_redo). Permanent unrecoverable deletion is intentionally disabled for AI safety.",
+                "description": "Safely recycle files or folders to the macOS Trash with full Put-Back Undo recovery (⌘Z / canopy_undo_redo). Requires confirm=true and refuses system paths. Permanent unrecoverable deletion is intentionally disabled for AI safety.",
                 "annotations": ["readOnlyHint": false, "destructiveHint": true, "idempotentHint": false],
                 "inputSchema": [
                     "type": "object",
                     "properties": [
-                        "paths": ["type": "array", "items": ["type": "string"], "description": "File or folder paths to move safely to macOS Trash."]
+                        "paths": ["type": "array", "items": ["type": "string"], "description": "File or folder paths to move safely to macOS Trash."],
+                        "confirm": ["type": "boolean", "description": "Explicit safety confirmation required (must be true) to recycle items to macOS Trash."]
                     ],
-                    "required": ["paths"]
+                    "required": ["paths", "confirm"]
                 ]
             ],
             [
@@ -434,23 +440,30 @@ final class CanopyAgentCore {
 
     // MARK: - Unified Synchronous Tool Executor
 
-    func executeTool(name: String, args: [String: Any], source: String = "mcp") -> [String: Any] {
+    func executeTool(
+        name: String,
+        args: [String: Any],
+        source: String = "mcp",
+        allowForwardToGUI: Bool = true,
+        overrideIndexDB: IndexDB? = nil
+    ) -> [String: Any] {
         // Forward to running GUI process if we are in a separate CLI/MCP process so live Canvas & Undo stack stay 100% synced!
-        if let forwarded = tryForwardToRunningGUI(tool: name, args: args, source: source) {
+        if allowForwardToGUI, overrideIndexDB == nil, let forwarded = tryForwardToRunningGUI(tool: name, args: args, source: source) {
             return forwarded
         }
 
         let settings = loadSettings()
-        if (settings["enabled"] as? Bool) == false {
+        if overrideIndexDB == nil && (settings["enabled"] as? Bool) == false {
             return ["ok": false, "error": "Canopy AI Agent Bridge is currently paused by the user in Canopy → AI Agent Hub."]
         }
 
-        let mode = (settings["mode"] as? String) ?? "readWrite"
+        let mode = overrideIndexDB != nil ? "readWrite" : ((settings["mode"] as? String) ?? "readWrite")
         let isDryRunOrganize = (name == "canopy_organize_folder") && ((args["dryRun"] as? Bool) ?? true)
+        let isDryRunSync = (name == "canopy_sync_folders") && ((args["dryRun"] as? Bool) ?? false)
         let isReadUndoStatus = (name == "canopy_undo_redo") && (((args["action"] as? String) ?? "status") == "status")
         let isReadCanvasState = (name == "canopy_canvas_workspace") && (((args["action"] as? String) ?? "get_state") == "get_state")
 
-        if mode == "readOnly" && Self.writeToolNames.contains(name) && !isDryRunOrganize && !isReadUndoStatus {
+        if mode == "readOnly" && Self.writeToolNames.contains(name) && !isDryRunOrganize && !isDryRunSync && !isReadUndoStatus {
             recordAudit(source: source, tool: name, summary: "Blocked in Read-Only mode", ok: false)
             return [
                 "ok": false,
@@ -462,7 +475,8 @@ final class CanopyAgentCore {
             return ["ok": false, "error": "Canopy AI Agent Hub is in Read-Only Mode."]
         }
 
-        let db = activeIndexDB
+        let db = overrideIndexDB ?? activeIndexDB
+        let confirmed = (args["confirm"] as? Bool) == true
 
         switch name {
         case "canopy_list_drives":
@@ -587,6 +601,36 @@ final class CanopyAgentCore {
             if rawSources.isEmpty || destDir.isEmpty {
                 return ["ok": false, "error": "Both 'sources' (non-empty array) and 'destDir' are required."]
             }
+            if txMode == "move" {
+                for src in rawSources {
+                    if let reason = CanopyAgentSafety.validateTarget(path: src, role: .mutateExistingItem, actionLabel: "move") {
+                        recordAudit(source: source, tool: name, summary: "Blocked protected path move (\(src))", ok: false)
+                        return ["ok": false, "refusedProtectedPath": true, "path": src, "error": reason]
+                    }
+                }
+            }
+            if let destReason = CanopyAgentSafety.validateTarget(path: destDir, role: .writeIntoDirectory, actionLabel: txMode) {
+                recordAudit(source: source, tool: name, summary: "Blocked protected destination (\(destDir))", ok: false)
+                return ["ok": false, "refusedProtectedPath": true, "path": destDir, "error": destReason]
+            }
+            if ["replace", "merge"].contains(policy) {
+                for src in rawSources {
+                    let candidateDst = (destDir as NSString).appendingPathComponent((src as NSString).lastPathComponent)
+                    if let targetReason = CanopyAgentSafety.validateTarget(path: candidateDst, role: .mutateExistingItem, actionLabel: "\(txMode) (\(policy))") {
+                        recordAudit(source: source, tool: name, summary: "Blocked protected overwrite target (\(candidateDst))", ok: false)
+                        return ["ok": false, "refusedProtectedPath": true, "path": candidateDst, "error": targetReason]
+                    }
+                }
+            }
+            let isDestructiveTransfer = (txMode == "move") || ["replace", "merge"].contains(policy)
+            if isDestructiveTransfer && !confirmed {
+                recordAudit(source: source, tool: name, summary: "Refused unconfirmed \(txMode) (\(policy))", ok: false)
+                return [
+                    "ok": false,
+                    "requiresConfirm": true,
+                    "error": "Destructive file transfer (mode='\(txMode)', conflictPolicy='\(policy)') requires explicit confirm=true (CLI: --confirm)."
+                ]
+            }
             let sem = DispatchSemaphore(value: 0)
             var out: [String: Any] = ["ok": false]
             var doneTelemetry: [String: Any] = [:]
@@ -632,6 +676,13 @@ final class CanopyAgentCore {
             if parent.isEmpty || folderName.isEmpty {
                 return ["ok": false, "error": "Both 'parentPath' and 'name' are required."]
             }
+            if let nameErr = CanopyAgentSafety.validateNewItemName(folderName) {
+                return ["ok": false, "error": nameErr]
+            }
+            if let reason = CanopyAgentSafety.validateTarget(path: parent, role: .writeIntoDirectory, actionLabel: "create folder in") {
+                recordAudit(source: source, tool: name, summary: "Blocked protected mkdir (\(parent))", ok: false)
+                return ["ok": false, "refusedProtectedPath": true, "path": parent, "error": reason]
+            }
             do {
                 let item = try FileOps.createFolder(parentPath: parent, name: folderName, indexDB: db)
                 refreshGUIFoldersIfLive()
@@ -644,11 +695,28 @@ final class CanopyAgentCore {
 
         case "canopy_rename_items":
             let rawItems = args["items"] as? [[String: Any]] ?? []
-            let pairs: [[String: String]] = rawItems.compactMap { dict in
-                guard let p = dict["path"] as? String, let nn = dict["newName"] as? String, !p.isEmpty, !nn.isEmpty else { return nil }
-                return ["path": Self.expandPath(p), "newName": nn]
+            var pairs: [[String: String]] = []
+            for dict in rawItems {
+                guard let rawP = dict["path"] as? String, let nn = dict["newName"] as? String, !rawP.isEmpty else { continue }
+                let expandedP = Self.expandPath(rawP)
+                if let nameErr = CanopyAgentSafety.validateNewItemName(nn) {
+                    return ["ok": false, "error": nameErr]
+                }
+                if let reason = CanopyAgentSafety.validateTarget(path: expandedP, role: .mutateExistingItem, actionLabel: "rename") {
+                    recordAudit(source: source, tool: name, summary: "Blocked protected rename (\(expandedP))", ok: false)
+                    return ["ok": false, "refusedProtectedPath": true, "path": expandedP, "error": reason]
+                }
+                pairs.append(["path": expandedP, "newName": nn.trimmingCharacters(in: .whitespacesAndNewlines)])
             }
             if pairs.isEmpty { return ["ok": false, "error": "Provide non-empty 'items' array of {path, newName}."] }
+            if !confirmed {
+                recordAudit(source: source, tool: name, summary: "Refused unconfirmed rename (\(pairs.count) item(s))", ok: false)
+                return [
+                    "ok": false,
+                    "requiresConfirm": true,
+                    "error": "Renaming \(pairs.count) item(s) requires explicit confirm=true (CLI: --confirm)."
+                ]
+            }
             do {
                 let items = try FileOps.batchRename(pairs: pairs, indexDB: db)
                 refreshGUIFoldersIfLive()
@@ -663,6 +731,12 @@ final class CanopyAgentCore {
             let paths = (args["paths"] as? [String] ?? []).map { Self.expandPath($0) }.filter { !$0.isEmpty }
             let tags = args["tags"] as? [String] ?? []
             if paths.isEmpty { return ["ok": false, "error": "Missing required 'paths' array."] }
+            for p in paths {
+                if let reason = CanopyAgentSafety.validateTarget(path: p, role: .writeIntoDirectory, actionLabel: "modify tags on") {
+                    recordAudit(source: source, tool: name, summary: "Blocked protected tag write (\(p))", ok: false)
+                    return ["ok": false, "refusedProtectedPath": true, "path": p, "error": reason]
+                }
+            }
             do {
                 try FileOps.setFinderTags(paths: paths, tags: tags, indexDB: db)
                 refreshGUIFoldersIfLive()
@@ -675,6 +749,10 @@ final class CanopyAgentCore {
         case "canopy_organize_folder":
             let folderPath = Self.expandPath(args["folderPath"] as? String ?? "")
             if folderPath.isEmpty { return ["ok": false, "error": "Missing required 'folderPath'."] }
+            if let reason = CanopyAgentSafety.validateTarget(path: folderPath, role: .organizeOrSyncDirectory, actionLabel: "organize") {
+                recordAudit(source: source, tool: name, summary: "Blocked protected organize (\(folderPath))", ok: false)
+                return ["ok": false, "refusedProtectedPath": true, "path": folderPath, "error": reason]
+            }
             let preset = (args["preset"] as? String) ?? "preset_kind"
             let dryRun = (args["dryRun"] as? Bool) ?? true
             if dryRun {
@@ -683,6 +761,14 @@ final class CanopyAgentCore {
                 recordAudit(source: source, tool: name, summary: "Dry-run organize preview on \((folderPath as NSString).lastPathComponent)", ok: true)
                 return prev
             } else {
+                if !confirmed {
+                    recordAudit(source: source, tool: name, summary: "Refused unconfirmed organize on \((folderPath as NSString).lastPathComponent)", ok: false)
+                    return [
+                        "ok": false,
+                        "requiresConfirm": true,
+                        "error": "Applying folder organization (dryRun=false) requires explicit confirm=true (CLI: --apply --confirm)."
+                    ]
+                }
                 var res = PowerOrganizer.apply(folderPath: folderPath, adHocPreset: preset, indexDB: db)
                 res["dryRun"] = false
                 refreshGUIFoldersIfLive()
@@ -697,6 +783,28 @@ final class CanopyAgentCore {
             if a.isEmpty || b.isEmpty { return ["ok": false, "error": "Both 'pathA' and 'pathB' are required."] }
             let dir = (args["direction"] as? String) ?? "aToBMissing"
             let verify = (args["verifyChecksum"] as? Bool) ?? false
+            let dryRun = (args["dryRun"] as? Bool) ?? false
+            if let reasonA = CanopyAgentSafety.validateTarget(path: a, role: .organizeOrSyncDirectory, actionLabel: "sync") {
+                recordAudit(source: source, tool: name, summary: "Blocked protected sync pathA (\(a))", ok: false)
+                return ["ok": false, "refusedProtectedPath": true, "path": a, "error": reasonA]
+            }
+            if let reasonB = CanopyAgentSafety.validateTarget(path: b, role: .organizeOrSyncDirectory, actionLabel: "sync") {
+                recordAudit(source: source, tool: name, summary: "Blocked protected sync pathB (\(b))", ok: false)
+                return ["ok": false, "refusedProtectedPath": true, "path": b, "error": reasonB]
+            }
+            if dryRun {
+                let preview = FileOps.compareFolders(pathA: a, pathB: b, deepByteCompare: false)
+                recordAudit(source: source, tool: name, summary: "Dry-run sync preview \((a as NSString).lastPathComponent) ↔ \((b as NSString).lastPathComponent)", ok: true)
+                return ["ok": true, "dryRun": true, "direction": dir, "preview": preview]
+            }
+            if !confirmed {
+                recordAudit(source: source, tool: name, summary: "Refused unconfirmed sync \((a as NSString).lastPathComponent) → \((b as NSString).lastPathComponent)", ok: false)
+                return [
+                    "ok": false,
+                    "requiresConfirm": true,
+                    "error": "Synchronizing folders requires explicit confirm=true (CLI: --confirm), or pass dryRun=true to preview differences."
+                ]
+            }
             do {
                 let res = try PowerSyncAndBench.syncFolderDiffs(pathA: a, pathB: b, direction: dir, verifyChecksum: verify, indexDB: db)
                 refreshGUIFoldersIfLive()
@@ -710,6 +818,20 @@ final class CanopyAgentCore {
         case "canopy_trash_items":
             let paths = (args["paths"] as? [String] ?? []).map { Self.expandPath($0) }.filter { !$0.isEmpty }
             if paths.isEmpty { return ["ok": false, "error": "Missing required 'paths' array."] }
+            for p in paths {
+                if let reason = CanopyAgentSafety.validateTarget(path: p, role: .mutateExistingItem, actionLabel: "move to Trash") {
+                    recordAudit(source: source, tool: name, summary: "Blocked protected trash (\(p))", ok: false)
+                    return ["ok": false, "refusedProtectedPath": true, "path": p, "error": reason]
+                }
+            }
+            if !confirmed {
+                recordAudit(source: source, tool: name, summary: "Refused unconfirmed trash (\(paths.count) item(s))", ok: false)
+                return [
+                    "ok": false,
+                    "requiresConfirm": true,
+                    "error": "Moving \(paths.count) item(s) to macOS Trash requires explicit confirm=true (CLI: --confirm)."
+                ]
+            }
             do {
                 let trashed = try FileOps.trashItems(paths: paths, indexDB: db)
                 refreshGUIFoldersIfLive()
@@ -1264,7 +1386,7 @@ enum CanopyCLI {
         "--cli", "--mcp", "mcp", "--help", "-h", "help", "--version", "-v", "version",
         "status", "drives", "search", "ls", "inspect", "compare", "pulse",
         "copy", "move", "mkdir", "rename", "tag", "organize", "sync",
-        "trash", "undo", "redo", "canvas", "openapi"
+        "trash", "undo", "redo", "canvas", "openapi", "test-safety", "--test-safety"
     ]
 
     static func shouldInterceptProcessArgs(_ argv: [String]) -> Bool {
@@ -1413,11 +1535,12 @@ enum CanopyCLI {
 
         case "copy", "move":
             guard pos.count >= 2 else {
-                emit(["ok": false, "error": "Usage: canopy \(cmd) <source...> <destDir> [--policy keepBoth|replace|skip] [--verify] [--json]"], asJSON: forceJSON) { "Usage: canopy \(cmd) <source...> <destDir>" }
+                emit(["ok": false, "error": "Usage: canopy \(cmd) <source...> <destDir> [--policy keepBoth|replace|skip|merge] [--verify] [--confirm] [--json]"], asJSON: forceJSON) { "Usage: canopy \(cmd) <source...> <destDir> [--confirm]" }
                 Darwin.exit(1)
             }
             let sources = Array(pos.dropLast())
             let dest = pos.last!
+            let hasConfirm = rest.contains("--confirm") || rest.contains("--yes")
             let res = CanopyAgentCore.shared.executeTool(
                 name: "canopy_transfer_files",
                 args: [
@@ -1425,7 +1548,8 @@ enum CanopyCLI {
                     "destDir": dest,
                     "mode": cmd,
                     "conflictPolicy": flagValue("--policy") ?? "keepBoth",
-                    "verifyChecksum": rest.contains("--verify")
+                    "verifyChecksum": rest.contains("--verify"),
+                    "confirm": hasConfirm
                 ],
                 source: "cli"
             )
@@ -1446,10 +1570,15 @@ enum CanopyCLI {
 
         case "rename":
             guard pos.count >= 2 else {
-                emit(["ok": false, "error": "Usage: canopy rename <path> <newName> [--json]"], asJSON: forceJSON) { "Usage: canopy rename <path> <newName>" }
+                emit(["ok": false, "error": "Usage: canopy rename <path> <newName> --confirm [--json]"], asJSON: forceJSON) { "Usage: canopy rename <path> <newName> --confirm" }
                 Darwin.exit(1)
             }
-            let res = CanopyAgentCore.shared.executeTool(name: "canopy_rename_items", args: ["items": [["path": pos[0], "newName": pos[1]]]], source: "cli")
+            let hasConfirm = rest.contains("--confirm") || rest.contains("--yes")
+            let res = CanopyAgentCore.shared.executeTool(
+                name: "canopy_rename_items",
+                args: ["items": [["path": pos[0], "newName": pos[1]]], "confirm": hasConfirm],
+                source: "cli"
+            )
             emit(res, asJSON: true) { "" }
             Darwin.exit(((res["ok"] as? Bool) == true) ? 0 : 1)
 
@@ -1466,15 +1595,17 @@ enum CanopyCLI {
 
         case "organize":
             guard let folder = pos.first else {
-                emit(["ok": false, "error": "Usage: canopy organize <folderPath> [--preset preset_kind|preset_year_month|preset_shoot_intake] [--apply] [--json]"], asJSON: forceJSON) { "Usage: canopy organize <folderPath> [--apply]" }
+                emit(["ok": false, "error": "Usage: canopy organize <folderPath> [--preset preset_kind|preset_year_month|preset_shoot_intake] [--apply --confirm] [--json]"], asJSON: forceJSON) { "Usage: canopy organize <folderPath> [--apply --confirm]" }
                 Darwin.exit(1)
             }
+            let hasConfirm = rest.contains("--confirm") || rest.contains("--yes")
             let res = CanopyAgentCore.shared.executeTool(
                 name: "canopy_organize_folder",
                 args: [
                     "folderPath": folder,
                     "preset": flagValue("--preset") ?? "preset_kind",
-                    "dryRun": !rest.contains("--apply")
+                    "dryRun": !rest.contains("--apply"),
+                    "confirm": hasConfirm
                 ],
                 source: "cli"
             )
@@ -1483,16 +1614,19 @@ enum CanopyCLI {
 
         case "sync":
             guard pos.count >= 2 else {
-                emit(["ok": false, "error": "Usage: canopy sync <pathA> <pathB> [--direction aToBMissing|bToAMissing|twoWayNewer] [--verify] [--json]"], asJSON: forceJSON) { "Usage: canopy sync <pathA> <pathB>" }
+                emit(["ok": false, "error": "Usage: canopy sync <pathA> <pathB> [--direction aToBMissing|aToBMissingAndNewer|bToAMissing|twoWayNewer] [--dry-run] [--verify] [--confirm] [--json]"], asJSON: forceJSON) { "Usage: canopy sync <pathA> <pathB> --confirm" }
                 Darwin.exit(1)
             }
+            let hasConfirm = rest.contains("--confirm") || rest.contains("--yes")
             let res = CanopyAgentCore.shared.executeTool(
                 name: "canopy_sync_folders",
                 args: [
                     "pathA": pos[0],
                     "pathB": pos[1],
                     "direction": flagValue("--direction") ?? "aToBMissing",
-                    "verifyChecksum": rest.contains("--verify")
+                    "verifyChecksum": rest.contains("--verify"),
+                    "dryRun": rest.contains("--dry-run"),
+                    "confirm": hasConfirm
                 ],
                 source: "cli"
             )
@@ -1501,10 +1635,20 @@ enum CanopyCLI {
 
         case "trash":
             guard !pos.isEmpty else {
-                emit(["ok": false, "error": "Usage: canopy trash <path...> [--json]"], asJSON: forceJSON) { "Usage: canopy trash <path...>" }
+                emit(["ok": false, "error": "Usage: canopy trash <path...> --confirm [--json]"], asJSON: forceJSON) { "Usage: canopy trash <path...> --confirm" }
                 Darwin.exit(1)
             }
-            let res = CanopyAgentCore.shared.executeTool(name: "canopy_trash_items", args: ["paths": pos], source: "cli")
+            let hasConfirm = rest.contains("--confirm") || rest.contains("--yes")
+            let res = CanopyAgentCore.shared.executeTool(
+                name: "canopy_trash_items",
+                args: ["paths": pos, "confirm": hasConfirm],
+                source: "cli"
+            )
+            emit(res, asJSON: true) { "" }
+            Darwin.exit(((res["ok"] as? Bool) == true) ? 0 : 1)
+
+        case "test-safety", "--test-safety":
+            let res = CanopyAgentSafetyTests.runAll()
             emit(res, asJSON: true) { "" }
             Darwin.exit(((res["ok"] as? Bool) == true) ? 0 : 1)
 
@@ -1578,18 +1722,342 @@ enum CanopyCLI {
           canopy inspect <path> [--hash] [--lockers] [--json]
           canopy compare <pathA> <pathB> [--deep] [--json]
           canopy pulse [--json]
-          canopy copy <src...> <destDir> [--policy keepBoth|replace|skip] [--verify] [--json]
-          canopy move <src...> <destDir> [--policy keepBoth|replace|skip] [--verify] [--json]
+          canopy copy <src...> <destDir> [--policy keepBoth|replace|skip|merge] [--verify] [--confirm] [--json]
+          canopy move <src...> <destDir> [--policy keepBoth|replace|skip|merge] [--verify] --confirm [--json]
           canopy mkdir <parentPath> <name> [--json]
-          canopy rename <path> <newName> [--json]
+          canopy rename <path> <newName> --confirm [--json]
           canopy tag <Red,Blue> <path...> [--json]
-          canopy organize <folderPath> [--preset preset_kind|preset_year_month|preset_shoot_intake] [--apply] [--json]
-          canopy sync <pathA> <pathB> [--direction aToBMissing|bToAMissing|twoWayNewer] [--verify] [--json]
-          canopy trash <path...> [--json]        (Safe macOS Trash + Undo recovery; permanent delete disabled)
+          canopy organize <folderPath> [--preset preset_kind|preset_year_month|preset_shoot_intake] [--apply --confirm] [--json]
+          canopy sync <pathA> <pathB> [--direction aToBMissing|aToBMissingAndNewer|bToAMissing|twoWayNewer] [--dry-run] [--verify] --confirm [--json]
+          canopy trash <path...> --confirm [--json]   (Safe macOS Trash + Undo recovery; permanent delete disabled)
           canopy undo | redo [--json]
           canopy canvas [state | open <dir...> | group <title> <dir...> [--lock] | note <title> <body>] [--json]
           canopy openapi
         """)
+    }
+}
+
+// MARK: - System-Path Guard & Automated Destructive-Action Safety Verifier
+
+enum CanopyAgentSafety {
+    enum AccessRole {
+        /// Moving, renaming, or trashing an existing file/directory.
+        case mutateExistingItem
+        /// Creating/copying/moving items inside a target directory or tagging user items.
+        case writeIntoDirectory
+        /// Bulk organizing or synchronizing a directory tree.
+        case organizeOrSyncDirectory
+    }
+
+    static func validateNewItemName(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return "Invalid item name: name cannot be empty."
+        }
+        if trimmed == "." || trimmed == ".." || trimmed.contains("/") || trimmed.contains("\0") {
+            return "Invalid item name '\(trimmed)': path separators and '..' segments are not allowed."
+        }
+        return nil
+    }
+
+    private static func resolvePathPreservingMissingTail(_ path: String) -> String {
+        let fm = FileManager.default
+        var cur = URL(fileURLWithPath: path)
+        var missingTail: [String] = []
+        while !fm.fileExists(atPath: cur.path) && cur.path != "/" {
+            missingTail.insert(cur.lastPathComponent, at: 0)
+            let parent = cur.deletingLastPathComponent()
+            if parent.path == cur.path { break }
+            cur = parent
+        }
+        var resolved = cur.resolvingSymlinksInPath()
+        for comp in missingTail {
+            resolved.appendPathComponent(comp)
+        }
+        return (resolved.path as NSString).standardizingPath
+    }
+
+    private static func canonicalVariants(for path: String) -> [String] {
+        var set: [String] = []
+        func add(_ raw: String) {
+            var clean = (raw as NSString).standardizingPath
+            while clean.count > 1 && clean.hasSuffix("/") { clean.removeLast() }
+            if !set.contains(clean) { set.append(clean) }
+            let dataPrefix = "/System/Volumes/Data/"
+            if clean == "/System/Volumes/Data" {
+                if !set.contains("/") { set.append("/") }
+            } else if clean.hasPrefix(dataPrefix) {
+                let stripped = "/" + String(clean.dropFirst(dataPrefix.count))
+                if !set.contains(stripped) { set.append(stripped) }
+            }
+        }
+        add(path)
+        add(resolvePathPreservingMissingTail(path))
+        return set
+    }
+
+    private static func isInside(_ path: String, root: String) -> Bool {
+        if root == "/" { return path.hasPrefix("/") }
+        return path == root || path.hasPrefix(root + "/")
+    }
+
+    /// Returns a human-readable refusal reason if `path` is a protected macOS system/root/library path, or `nil` if safe.
+    static func validateTarget(path rawPath: String, role: AccessRole, actionLabel: String) -> String? {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return "Refused \(actionLabel): empty path."
+        }
+        if trimmed.hasPrefix("__") || PowerArchiveEngine.locate(trimmed) != nil {
+            return "Refused \(actionLabel) on virtual or archive-internal path '\(trimmed)'."
+        }
+        let rawSegments = trimmed.split(separator: "/").map(String.init)
+        if rawSegments.contains("..") {
+            return "Refused \(actionLabel): relative '..' path traversal is prohibited ('\(trimmed)')."
+        }
+        guard trimmed.hasPrefix("/") else {
+            return "Refused \(actionLabel): expected an absolute POSIX path ('\(trimmed)')."
+        }
+
+        let variants = canonicalVariants(for: trimmed)
+
+        // Compute allowed user temp sandbox roots (/tmp, /private/tmp, NSTemporaryDirectory -> /private/var/folders/...)
+        var allowedTempRoots: [String] = ["/tmp", "/private/tmp"]
+        for v in canonicalVariants(for: NSTemporaryDirectory()) where v != "/" {
+            if !allowedTempRoots.contains(v) { allowedTempRoots.append(v) }
+        }
+
+        let homeRaw = FileManager.default.homeDirectoryForCurrentUser.path
+        let homeVariants = canonicalVariants(for: homeRaw).filter { $0 != "/" }
+
+        let systemBlockedPrefixes: [String] = [
+            "/System",
+            "/Library",
+            "/Applications",
+            "/usr",
+            "/bin",
+            "/sbin",
+            "/etc",
+            "/private/etc",
+            "/dev",
+            "/cores",
+            "/Network",
+            "/opt"
+        ]
+
+        let protectedHomeChildren: [String] = [
+            "Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", "Public", "Applications"
+        ]
+        let protectedHomeSubtrees: [String] = [
+            "Library", ".Trash", ".ssh", ".gnupg", ".aws"
+        ]
+
+        for p in variants {
+            // 1. Filesystem root & /Volumes container
+            if p == "/" || p == "/Volumes" || p == "/private" {
+                return "Refused \(actionLabel) on protected system root '\(p)'."
+            }
+
+            // 2. Direct volume mount roots (/Volumes/<DriveName>) cannot be moved, renamed, trashed, or bulk-organized
+            let comps = (p as NSString).pathComponents
+            if p.hasPrefix("/Volumes/") && comps.count == 3 {
+                // Allow only if this exact path is a sub-folder? comps.count == 3 is `/`, `Volumes`, `<DriveName>`
+                if role == .mutateExistingItem || role == .organizeOrSyncDirectory {
+                    return "Refused \(actionLabel) directly on volume mount root '\(p)'."
+                }
+            }
+
+            // 3. Temp sandbox roots themselves (/tmp, /private/tmp, NSTemporaryDirectory root) cannot be trashed/renamed/organized
+            if allowedTempRoots.contains(p) && (role == .mutateExistingItem || role == .organizeOrSyncDirectory) {
+                return "Refused \(actionLabel) directly on system temporary root '\(p)'."
+            }
+
+            let isInsideAllowedTemp = allowedTempRoots.contains { root in
+                p.hasPrefix(root + "/")
+            }
+
+            // 4. System trees (/System, /Library, /Applications, /usr, /bin, /sbin, /etc, /var outside user temp, etc.)
+            for sys in systemBlockedPrefixes {
+                if isInside(p, root: sys) {
+                    return "Refused \(actionLabel) on protected macOS system path '\(p)'."
+                }
+            }
+            if (isInside(p, root: "/var") || isInside(p, root: "/private/var")) && !isInsideAllowedTemp {
+                return "Refused \(actionLabel) on protected macOS system path '\(p)'."
+            }
+
+            // 5. User Home root & protected user Library / credential trees
+            for h in homeVariants {
+                if p == h && (role == .mutateExistingItem || role == .organizeOrSyncDirectory) {
+                    return "Refused \(actionLabel) directly on user home directory root '\(p)'."
+                }
+                for sub in protectedHomeSubtrees {
+                    let blockedTree = h + "/" + sub
+                    if isInside(p, root: blockedTree) {
+                        return "Refused \(actionLabel) inside protected user path '\(blockedTree)'."
+                    }
+                }
+                if role == .mutateExistingItem {
+                    for topFolder in protectedHomeChildren {
+                        if p == h + "/" + topFolder {
+                            return "Refused \(actionLabel) directly on standard macOS user folder '\(p)'."
+                        }
+                    }
+                }
+            }
+        }
+
+        return nil
+    }
+}
+
+enum CanopyAgentSafetyTests {
+    static func runAll() -> [String: Any] {
+        let fm = FileManager.default
+        let core = CanopyAgentCore.shared
+        let db = IndexDB()
+        let sandbox = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("canopy_agent_safety_\(UUID().uuidString.prefix(8))", isDirectory: true)
+
+        var checks: [[String: Any]] = []
+        func check(_ name: String, _ passed: Bool, detail: String = "") {
+            checks.append(["name": name, "passed": passed, "detail": detail])
+        }
+
+        func call(_ tool: String, _ args: [String: Any]) -> [String: Any] {
+            return core.executeTool(name: tool, args: args, source: "safety-test", allowForwardToGUI: false, overrideIndexDB: db)
+        }
+
+        do {
+            try fm.createDirectory(at: sandbox, withIntermediateDirectories: true)
+        } catch {
+            return ["ok": false, "error": "Failed creating sandbox: \(error.localizedDescription)"]
+        }
+        defer { try? fm.removeItem(at: sandbox) }
+
+        let dirA = sandbox.appendingPathComponent("DirA", isDirectory: true)
+        let dirB = sandbox.appendingPathComponent("DirB", isDirectory: true)
+        let orgDir = sandbox.appendingPathComponent("OrganizeBox", isDirectory: true)
+        let syncA = sandbox.appendingPathComponent("SyncA", isDirectory: true)
+        let syncB = sandbox.appendingPathComponent("SyncB", isDirectory: true)
+        for d in [dirA, dirB, orgDir, syncA, syncB] {
+            try? fm.createDirectory(at: d, withIntermediateDirectories: true)
+        }
+
+        let fileMove = dirA.appendingPathComponent("alpha.txt")
+        let fileTrash = dirA.appendingPathComponent("ephemeral.txt")
+        let orgImg = orgDir.appendingPathComponent("poster.png")
+        let orgDoc = orgDir.appendingPathComponent("notes.pdf")
+        let syncNew = syncA.appendingPathComponent("only_in_a.txt")
+        let syncSharedA = syncA.appendingPathComponent("shared.txt")
+        let syncSharedB = syncB.appendingPathComponent("shared.txt")
+
+        try? "ALPHA_PAYLOAD".write(to: fileMove, atomically: true, encoding: .utf8)
+        try? "TRASH_ME_SAFELY".write(to: fileTrash, atomically: true, encoding: .utf8)
+        try? "PNG_STUB".write(to: orgImg, atomically: true, encoding: .utf8)
+        try? "PDF_STUB".write(to: orgDoc, atomically: true, encoding: .utf8)
+        try? "SYNC_NEW_V1".write(to: syncNew, atomically: true, encoding: .utf8)
+        try? "OLD_B_CONTENT".write(to: syncSharedB, atomically: true, encoding: .utf8)
+        try? fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -120)], ofItemAtPath: syncSharedB.path)
+        try? "NEWER_A_CONTENT".write(to: syncSharedA, atomically: true, encoding: .utf8)
+
+        // 1. ALL 5 DESTRUCTIVE ACTIONS REFUSE WHEN confirm IS MISSING / FALSE
+        let unconfirmedMove = call("canopy_transfer_files", ["sources": [fileMove.path], "destDir": dirB.path, "mode": "move"])
+        check("move_requires_confirm", (unconfirmedMove["ok"] as? Bool) == false && (unconfirmedMove["requiresConfirm"] as? Bool) == true && fm.fileExists(atPath: fileMove.path))
+
+        let unconfirmedRename = call("canopy_rename_items", ["items": [["path": fileMove.path, "newName": "beta.txt"]]])
+        check("rename_requires_confirm", (unconfirmedRename["ok"] as? Bool) == false && (unconfirmedRename["requiresConfirm"] as? Bool) == true && fm.fileExists(atPath: fileMove.path))
+
+        let unconfirmedTrash = call("canopy_trash_items", ["paths": [fileTrash.path], "confirm": false])
+        check("trash_requires_confirm", (unconfirmedTrash["ok"] as? Bool) == false && (unconfirmedTrash["requiresConfirm"] as? Bool) == true && fm.fileExists(atPath: fileTrash.path))
+
+        let unconfirmedOrganize = call("canopy_organize_folder", ["folderPath": orgDir.path, "preset": "preset_kind", "dryRun": false])
+        check("organize_requires_confirm", (unconfirmedOrganize["ok"] as? Bool) == false && (unconfirmedOrganize["requiresConfirm"] as? Bool) == true && fm.fileExists(atPath: orgImg.path))
+
+        let unconfirmedSync = call("canopy_sync_folders", ["pathA": syncA.path, "pathB": syncB.path, "direction": "twoWayNewer"])
+        check("sync_requires_confirm", (unconfirmedSync["ok"] as? Bool) == false && (unconfirmedSync["requiresConfirm"] as? Bool) == true && !fm.fileExists(atPath: syncB.appendingPathComponent("only_in_a.txt").path))
+
+        // 2. ALL 5 DESTRUCTIVE ACTIONS REFUSE SYSTEM & PROTECTED PATHS EVEN WHEN confirm=true
+        let home = fm.homeDirectoryForCurrentUser.path
+        let sysMove = call("canopy_transfer_files", ["sources": ["/etc/hosts"], "destDir": dirB.path, "mode": "move", "confirm": true])
+        let sysMoveDest = call("canopy_transfer_files", ["sources": [fileMove.path], "destDir": "/System/Library", "mode": "move", "confirm": true])
+        check("move_refuses_system_paths", (sysMove["refusedProtectedPath"] as? Bool) == true && (sysMoveDest["refusedProtectedPath"] as? Bool) == true)
+
+        let sysRename = call("canopy_rename_items", ["items": [["path": "/Applications/Safari.app", "newName": "NotSafari.app"]], "confirm": true])
+        let badNameRename = call("canopy_rename_items", ["items": [["path": fileMove.path, "newName": "../escape.txt"]], "confirm": true])
+        check("rename_refuses_system_and_traversal", (sysRename["refusedProtectedPath"] as? Bool) == true && (badNameRename["ok"] as? Bool) == false)
+
+        let sysTrashRoot = call("canopy_trash_items", ["paths": ["/System"], "confirm": true])
+        let sysTrashHome = call("canopy_trash_items", ["paths": [home, home + "/Library", home + "/Desktop"], "confirm": true])
+        check("trash_refuses_system_and_home_roots", (sysTrashRoot["refusedProtectedPath"] as? Bool) == true && (sysTrashHome["refusedProtectedPath"] as? Bool) == true)
+
+        let sysOrganize = call("canopy_organize_folder", ["folderPath": "/usr/bin", "dryRun": false, "confirm": true])
+        let homeRootOrganize = call("canopy_organize_folder", ["folderPath": home, "dryRun": false, "confirm": true])
+        check("organize_refuses_system_and_home_root", (sysOrganize["refusedProtectedPath"] as? Bool) == true && (homeRootOrganize["refusedProtectedPath"] as? Bool) == true)
+
+        let sysSync = call("canopy_sync_folders", ["pathA": syncA.path, "pathB": "/Library", "confirm": true])
+        let libSync = call("canopy_sync_folders", ["pathA": syncA.path, "pathB": home + "/Library/Preferences", "confirm": true])
+        check("sync_refuses_system_and_user_library", (sysSync["refusedProtectedPath"] as? Bool) == true && (libSync["refusedProtectedPath"] as? Bool) == true)
+
+        // 3. CONFIRMED EXECUTION + 1:1 UNDO RECOVERY ACROSS ALL 5 DESTRUCTIVE ACTIONS
+        // 3a. Move + Undo
+        let movedDst = dirB.appendingPathComponent("alpha.txt")
+        let moveOk = call("canopy_transfer_files", ["sources": [fileMove.path], "destDir": dirB.path, "mode": "move", "confirm": true])
+        let didMove = ((moveOk["ok"] as? Bool) == true) && !fm.fileExists(atPath: fileMove.path) && fm.fileExists(atPath: movedDst.path)
+        let undoMove = call("canopy_undo_redo", ["action": "undo"])
+        let restoredMove = ((undoMove["ok"] as? Bool) == true) && fm.fileExists(atPath: fileMove.path) && !fm.fileExists(atPath: movedDst.path)
+        check("move_executes_and_undoes", didMove && restoredMove)
+
+        // 3b. Rename + Undo
+        let renamedURL = dirA.appendingPathComponent("alpha_renamed.txt")
+        let renOk = call("canopy_rename_items", ["items": [["path": fileMove.path, "newName": "alpha_renamed.txt"]], "confirm": true])
+        let didRen = ((renOk["ok"] as? Bool) == true) && fm.fileExists(atPath: renamedURL.path) && !fm.fileExists(atPath: fileMove.path)
+        let undoRen = call("canopy_undo_redo", ["action": "undo"])
+        let restoredRen = ((undoRen["ok"] as? Bool) == true) && fm.fileExists(atPath: fileMove.path) && !fm.fileExists(atPath: renamedURL.path)
+        check("rename_executes_and_undoes", didRen && restoredRen)
+
+        // 3c. Trash + Undo (Put Back)
+        let trashOk = call("canopy_trash_items", ["paths": [fileTrash.path], "confirm": true])
+        let didTrash = ((trashOk["ok"] as? Bool) == true) && !fm.fileExists(atPath: fileTrash.path)
+        let undoTrash = call("canopy_undo_redo", ["action": "undo"])
+        let restoredTrash = ((undoTrash["ok"] as? Bool) == true) && fm.fileExists(atPath: fileTrash.path) && ((try? String(contentsOf: fileTrash, encoding: .utf8)) == "TRASH_ME_SAFELY")
+        check("trash_executes_and_puts_back_on_undo", didTrash && restoredTrash)
+
+        // 3d. Organize + Undo
+        let orgOk = call("canopy_organize_folder", ["folderPath": orgDir.path, "preset": "preset_kind", "dryRun": false, "confirm": true])
+        let didOrg = ((orgOk["ok"] as? Bool) == true) && fm.fileExists(atPath: orgDir.appendingPathComponent("Images/poster.png").path) && !fm.fileExists(atPath: orgImg.path)
+        let undoOrg = call("canopy_undo_redo", ["action": "undo"])
+        let restoredOrg = ((undoOrg["ok"] as? Bool) == true) && fm.fileExists(atPath: orgImg.path) && fm.fileExists(atPath: orgDoc.path)
+        check("organize_executes_and_undoes", didOrg && restoredOrg)
+
+        // 3e. Sync (twoWayNewer: copies new file + replaces older shared file via Trash) + Undo
+        let syncOk = call("canopy_sync_folders", ["pathA": syncA.path, "pathB": syncB.path, "direction": "twoWayNewer", "confirm": true])
+        let syncedNewPath = syncB.appendingPathComponent("only_in_a.txt")
+        let didSync = ((syncOk["ok"] as? Bool) == true) && fm.fileExists(atPath: syncedNewPath.path) && ((try? String(contentsOf: syncSharedB, encoding: .utf8)) == "NEWER_A_CONTENT")
+        let undoSync = call("canopy_undo_redo", ["action": "undo"])
+        let restoredSync = ((undoSync["ok"] as? Bool) == true) && !fm.fileExists(atPath: syncedNewPath.path) && ((try? String(contentsOf: syncSharedB, encoding: .utf8)) == "OLD_B_CONTENT")
+        check("sync_executes_and_undoes_including_replaced_files", didSync && restoredSync)
+
+        // 3f. Transfer with conflictPolicy='replace' requires confirm + Undoes both new copy and replaced file
+        let existingTarget = dirB.appendingPathComponent("alpha.txt")
+        try? "ORIGINAL_DIRB_ALPHA".write(to: existingTarget, atomically: true, encoding: .utf8)
+        let unconfirmedReplace = call("canopy_transfer_files", ["sources": [fileMove.path], "destDir": dirB.path, "mode": "copy", "conflictPolicy": "replace"])
+        let replaceOk = call("canopy_transfer_files", ["sources": [fileMove.path], "destDir": dirB.path, "mode": "copy", "conflictPolicy": "replace", "confirm": true])
+        let didReplace = ((unconfirmedReplace["requiresConfirm"] as? Bool) == true)
+            && ((replaceOk["ok"] as? Bool) == true)
+            && ((try? String(contentsOf: existingTarget, encoding: .utf8)) == "ALPHA_PAYLOAD")
+        let undoReplace = call("canopy_undo_redo", ["action": "undo"])
+        let restoredReplace = ((undoReplace["ok"] as? Bool) == true)
+            && ((try? String(contentsOf: existingTarget, encoding: .utf8)) == "ORIGINAL_DIRB_ALPHA")
+        check("copy_replace_requires_confirm_and_undoes", didReplace && restoredReplace)
+
+        let failed = checks.filter { ($0["passed"] as? Bool) != true }
+        return [
+            "ok": failed.isEmpty,
+            "passedCount": checks.count - failed.count,
+            "totalCount": checks.count,
+            "failed": failed,
+            "checks": checks
+        ]
     }
 }
 

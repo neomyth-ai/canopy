@@ -66,18 +66,18 @@ enum PulseSystemCare {
     /// TCC-Safe macOS Trash Recycler: routes through `NSWorkspace.shared.recycle` (Finder / DesktopServicesHelper)
     /// so files on external home volumes (`/Volumes/ExternalHome/...`) and Desktop/Downloads move cleanly into macOS Trash
     /// even when direct `.Trashes` directory access is blocked by macOS TCC, and verifies on disk that the item is gone.
-    static func recycleURLsToTrash(_ urls: [URL]) -> (recycled: [String], errors: [String]) {
+    static func recycleURLsToTrash(_ urls: [URL]) -> (recycled: [String], undoPairs: [(original: String, inTrash: String)], errors: [String]) {
         let fm = FileManager.default
         let valid = urls.filter { fm.fileExists(atPath: $0.path) }
-        guard !valid.isEmpty else { return ([], []) }
+        guard !valid.isEmpty else { return ([], [], []) }
 
-        var wsRecycled = Set<String>()
+        var wsRecycledMap: [String: String] = [:]
         var wsError: Error? = nil
 
         if Thread.isMainThread {
             var done = false
             NSWorkspace.shared.recycle(valid) { map, err in
-                for (orig, _) in map { wsRecycled.insert(orig.path) }
+                for (orig, trashed) in map { wsRecycledMap[orig.path] = trashed.path }
                 wsError = err
                 done = true
             }
@@ -88,7 +88,7 @@ enum PulseSystemCare {
         } else {
             let sem = DispatchSemaphore(value: 0)
             NSWorkspace.shared.recycle(valid) { map, err in
-                for (orig, _) in map { wsRecycled.insert(orig.path) }
+                for (orig, trashed) in map { wsRecycledMap[orig.path] = trashed.path }
                 wsError = err
                 sem.signal()
             }
@@ -96,16 +96,24 @@ enum PulseSystemCare {
         }
 
         var confirmed: [String] = []
+        var undoPairs: [(original: String, inTrash: String)] = []
         var errors: [String] = []
         for u in valid {
             if !fm.fileExists(atPath: u.path) {
                 confirmed.append(u.path)
+                if let trashPath = wsRecycledMap[u.path], !trashPath.isEmpty {
+                    undoPairs.append((original: u.path, inTrash: trashPath))
+                }
                 continue
             }
             do {
-                try fm.trashItem(at: u, resultingItemURL: nil)
+                var outTrash: NSURL?
+                try fm.trashItem(at: u, resultingItemURL: &outTrash)
                 if !fm.fileExists(atPath: u.path) {
                     confirmed.append(u.path)
+                    if let tURL = outTrash as URL? {
+                        undoPairs.append((original: u.path, inTrash: tURL.path))
+                    }
                 } else {
                     errors.append("\((u.path as NSString).lastPathComponent): still present after Trash request")
                 }
@@ -114,7 +122,7 @@ enum PulseSystemCare {
                 errors.append("\((u.path as NSString).lastPathComponent): \(reason)")
             }
         }
-        return (confirmed, errors)
+        return (confirmed, undoPairs, errors)
     }
 
     private static let chipBrandCached: String = {
