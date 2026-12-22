@@ -2137,10 +2137,17 @@ enum PowerOrganizer {
             guard fm.fileExists(atPath: step.srcPath) else { continue }
             if step.actionKind == "trash" {
                 var outTrash: NSURL?
-                if (try? fm.trashItem(at: URL(fileURLWithPath: step.srcPath), resultingItemURL: &outTrash)) != nil,
+                let srcURL = URL(fileURLWithPath: step.srcPath)
+                if (try? fm.trashItem(at: srcURL, resultingItemURL: &outTrash)) != nil,
                    let tURL = outTrash as URL? {
                     trashPairs.append((original: step.srcPath, inTrash: tURL.path))
                     indexDB.removePaths([step.srcPath])
+                } else {
+                    let rec = PulseSystemCare.recycleURLsToTrash([srcURL])
+                    if !rec.recycled.isEmpty {
+                        trashPairs.append(contentsOf: rec.undoPairs)
+                        indexDB.removePaths(rec.recycled)
+                    }
                 }
             } else {
                 let dstDirURL = URL(fileURLWithPath: step.destDirPath, isDirectory: true)
@@ -2371,6 +2378,7 @@ enum PowerSyncAndBench {
         verifyChecksum: Bool,
         indexDB: IndexDB
     ) throws -> [String: Any] {
+        let effectiveDirection = (direction == "twoWayNewer") ? "twoWayMerge" : direction
         let report = FileOps.compareFolders(pathA: pathA, pathB: pathB, deepByteCompare: false)
         let onlyInA = (report["onlyInA"] as? [[String: Any]]) ?? []
         let onlyInB = (report["onlyInB"] as? [[String: Any]]) ?? []
@@ -2378,6 +2386,8 @@ enum PowerSyncAndBench {
 
         let fm = FileManager.default
         var createdPaths: [String] = []
+        var allWrittenPaths: [String] = []
+        var replacedTrashPairs: [(original: String, inTrash: String)] = []
         var replacedCount = 0
         var verifiedCount = 0
         var affectedDirs: Set<String> = [pathA, pathB]
@@ -2398,7 +2408,18 @@ enum PowerSyncAndBench {
             var didReplace = false
             if fm.fileExists(atPath: dstURL.path) {
                 guard allowReplace else { return }
-                try fm.trashItem(at: dstURL, resultingItemURL: nil)
+                var outTrash: NSURL?
+                if (try? fm.trashItem(at: dstURL, resultingItemURL: &outTrash)) != nil {
+                    if let tURL = outTrash as URL? {
+                        replacedTrashPairs.append((original: dstURL.path, inTrash: tURL.path))
+                    }
+                } else {
+                    let rec = PulseSystemCare.recycleURLsToTrash([dstURL])
+                    if rec.recycled.isEmpty {
+                        throw NSError(domain: "CanopySync", code: 513, userInfo: [NSLocalizedDescriptionKey: rec.errors.first ?? "Could not recycle '\(dstURL.lastPathComponent)' before sync replace."])
+                    }
+                    replacedTrashPairs.append(contentsOf: rec.undoPairs)
+                }
                 didReplace = true
             }
             try FileOps.fastKernelCopyItem(from: srcURL, to: dstURL)
@@ -2409,6 +2430,7 @@ enum PowerSyncAndBench {
                 }
                 verifiedCount += 1
             }
+            allWrittenPaths.append(dstURL.path)
             if didReplace { replacedCount += 1 }
             else { createdPaths.append(dstURL.path) }
 
@@ -2417,34 +2439,45 @@ enum PowerSyncAndBench {
             }
         }
 
-        if ["aToBMissing", "aToBMissingAndNewer", "twoWayMerge"].contains(direction) {
+        if ["aToBMissing", "aToBMissingAndNewer", "twoWayMerge"].contains(effectiveDirection) {
             for item in onlyInA {
                 if let rel = item["rel"] as? String {
                     try copyRelItem(rel: rel, fromRoot: pathA, toRoot: pathB, allowReplace: false)
                 }
             }
         }
-        if ["bToAMissing", "twoWayMerge"].contains(direction) {
+        if ["bToAMissing", "twoWayMerge"].contains(effectiveDirection) {
             for item in onlyInB {
                 if let rel = item["rel"] as? String {
                     try copyRelItem(rel: rel, fromRoot: pathB, toRoot: pathA, allowReplace: false)
                 }
             }
         }
-        if ["aToBMissingAndNewer", "twoWayMerge"].contains(direction) {
+        if ["aToBMissingAndNewer", "twoWayMerge"].contains(effectiveDirection) {
             for item in modified {
                 guard let rel = item["rel"] as? String else { continue }
                 let newerSide = (item["newer"] as? String) ?? ""
                 if newerSide == "A" {
                     try copyRelItem(rel: rel, fromRoot: pathA, toRoot: pathB, allowReplace: true)
-                } else if newerSide == "B" && direction == "twoWayMerge" {
+                } else if newerSide == "B" && effectiveDirection == "twoWayMerge" {
                     try copyRelItem(rel: rel, fromRoot: pathB, toRoot: pathA, allowReplace: true)
                 }
             }
         }
 
-        if !createdPaths.isEmpty {
-            PowerUndoManager.shared.recordCreated(label: "Sync Folders (\(createdPaths.count) items)", paths: createdPaths)
+        if !allWrittenPaths.isEmpty || !replacedTrashPairs.isEmpty {
+            var txSteps: [PowerUndoManager.Step] = []
+            if !replacedTrashPairs.isEmpty {
+                txSteps.append(.trashedPairs(replacedTrashPairs))
+            }
+            if !allWrittenPaths.isEmpty {
+                txSteps.append(.createdPaths(allWrittenPaths, trashedHold: []))
+            }
+            PowerUndoManager.shared.push(PowerUndoManager.Transaction(
+                label: "Sync Folders (\(allWrittenPaths.count) items)",
+                steps: txSteps,
+                affectedDirs: affectedDirs
+            ))
         }
 
         return [

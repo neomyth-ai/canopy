@@ -349,6 +349,7 @@ enum FileOps {
         if !fallbackURLs.isEmpty {
             let res = PulseSystemCare.recycleURLsToTrash(fallbackURLs)
             trashedOrig.append(contentsOf: res.recycled)
+            undoPairs.append(contentsOf: res.undoPairs)
             if trashedOrig.isEmpty, let firstErr = res.errors.first {
                 throw NSError(domain: "CanopyTrash", code: 513, userInfo: [NSLocalizedDescriptionKey: firstErr])
             }
@@ -469,6 +470,7 @@ enum FileOps {
             var pendingMergeCleanups: [URL] = []
             var undoMoves: [(from: String, to: String)] = []
             var undoCopies: [String] = []
+            var undoReplacedTrashPairs: [(original: String, inTrash: String)] = []
             var removedIndexPaths: [String] = []
 
             let totalCount = sources.count
@@ -584,13 +586,28 @@ enum FileOps {
                                 units: &parallelUnits,
                                 pendingMoveRemovals: &pendingMoveSourceDeletions,
                                 pendingMergeDirCleanups: &pendingMergeCleanups,
+                                undoMoves: &undoMoves,
+                                undoCopies: &undoCopies,
                                 onImmediateDelta: { d in addCopiedDelta(d, itemName, itemIndex, false) }
                             )
                             finalizedTargets.append(target)
                             if mode == "move" { removedIndexPaths.append(src.path) }
                             continue
                         } else if conflictPolicy == "replace" {
-                            try fm.trashItem(at: target, resultingItemURL: nil)
+                            var outTrash: NSURL?
+                            if (try? fm.trashItem(at: target, resultingItemURL: &outTrash)) != nil {
+                                if let tURL = outTrash as URL? {
+                                    undoReplacedTrashPairs.append((original: target.path, inTrash: tURL.path))
+                                }
+                            } else {
+                                let rec = PulseSystemCare.recycleURLsToTrash([target])
+                                if rec.recycled.isEmpty {
+                                    throw NSError(domain: "CanopyTransfer", code: 513, userInfo: [
+                                        NSLocalizedDescriptionKey: rec.errors.first ?? "Could not move existing '\(target.lastPathComponent)' to Trash before replacing."
+                                    ])
+                                }
+                                undoReplacedTrashPairs.append(contentsOf: rec.undoPairs)
+                            }
                         } else {
                             target = uniqueDestinationURL(in: destDir, preferredName: itemName)
                         }
@@ -721,7 +738,33 @@ enum FileOps {
                     indexDB.upsertEntries(inspectedBatch, volumeUUID: destVolUUID, sync: results.count <= 20)
                 }
 
-                if !undoMoves.isEmpty {
+                if !undoReplacedTrashPairs.isEmpty || (!undoMoves.isEmpty && !undoCopies.isEmpty) {
+                    var txSteps: [PowerUndoManager.Step] = []
+                    var affectedDirs: Set<String> = [destDir.path]
+                    if !undoReplacedTrashPairs.isEmpty {
+                        txSteps.append(.trashedPairs(undoReplacedTrashPairs))
+                    }
+                    if !undoMoves.isEmpty {
+                        txSteps.append(.movePairs(undoMoves))
+                        for p in undoMoves {
+                            affectedDirs.insert((p.from as NSString).deletingLastPathComponent)
+                            affectedDirs.insert((p.to as NSString).deletingLastPathComponent)
+                        }
+                    }
+                    if !undoCopies.isEmpty {
+                        txSteps.append(.createdPaths(undoCopies, trashedHold: []))
+                        for p in undoCopies {
+                            affectedDirs.insert((p as NSString).deletingLastPathComponent)
+                        }
+                    }
+                    let count = max(undoMoves.count + undoCopies.count, undoReplacedTrashPairs.count)
+                    let verb = mode == "move" ? "Move" : "Copy"
+                    PowerUndoManager.shared.push(PowerUndoManager.Transaction(
+                        label: "\(verb) \(count) item\(count == 1 ? "" : "s") to '\(destName)'",
+                        steps: txSteps,
+                        affectedDirs: affectedDirs
+                    ))
+                } else if !undoMoves.isEmpty {
                     PowerUndoManager.shared.recordMove(label: "Move \(undoMoves.count) item\(undoMoves.count == 1 ? "" : "s") to '\(destName)'", pairs: undoMoves)
                 } else if !undoCopies.isEmpty {
                     PowerUndoManager.shared.recordCreated(label: "Copy \(undoCopies.count) item\(undoCopies.count == 1 ? "" : "s") to '\(destName)'", paths: undoCopies)
@@ -978,6 +1021,8 @@ enum FileOps {
         units: inout [ParallelFileCopyUnit],
         pendingMoveRemovals: inout [URL],
         pendingMergeDirCleanups: inout [URL],
+        undoMoves: inout [(from: String, to: String)],
+        undoCopies: inout [String],
         onImmediateDelta: (Int64) -> Void
     ) throws {
         let fm = FileManager.default
@@ -1000,6 +1045,8 @@ enum FileOps {
                     units: &units,
                     pendingMoveRemovals: &pendingMoveRemovals,
                     pendingMergeDirCleanups: &pendingMergeDirCleanups,
+                    undoMoves: &undoMoves,
+                    undoCopies: &undoCopies,
                     onImmediateDelta: onImmediateDelta
                 )
             } else {
@@ -1007,10 +1054,16 @@ enum FileOps {
                 let sz = Int64((try? item.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
                 if move && sameVolume && !verifyChecksum {
                     try fm.moveItem(at: item, to: finalTarget)
+                    undoMoves.append((from: item.path, to: finalTarget.path))
                     if sz > 0 { onImmediateDelta(sz) }
                 } else if canClone && Darwin.clonefile(item.path, finalTarget.path, UInt32(CLONE_NOFOLLOW)) == 0 {
                     if verifyChecksum { try verifyClonedOrCopiedTree(from: item, to: finalTarget) }
-                    if move { try fm.removeItem(at: item) }
+                    if move {
+                        try fm.removeItem(at: item)
+                        undoMoves.append((from: item.path, to: finalTarget.path))
+                    } else {
+                        undoCopies.append(finalTarget.path)
+                    }
                     if sz > 0 { onImmediateDelta(sz) }
                 } else {
                     try planCopyTree(
@@ -1021,7 +1074,12 @@ enum FileOps {
                         units: &units,
                         onImmediateDelta: onImmediateDelta
                     )
-                    if move { pendingMoveRemovals.append(item) }
+                    if move {
+                        pendingMoveRemovals.append(item)
+                        undoMoves.append((from: item.path, to: finalTarget.path))
+                    } else {
+                        undoCopies.append(finalTarget.path)
+                    }
                 }
             }
         }
