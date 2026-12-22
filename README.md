@@ -4,11 +4,11 @@
   <p><strong>The Native macOS Spatial File Workspace, System Command Center &amp; Offline Drive Vault — created by <a href="https://github.com/neomyth-ai">NeoMyth.ai</a></strong></p>
 
   <p>
-    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.8.0/Canopy-2.8.0.dmg">
-      <img src="https://img.shields.io/badge/Download%20v2.8.0-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.8.0 macOS Universal DMG" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/download/v2.8.1/Canopy-2.8.1.dmg">
+      <img src="https://img.shields.io/badge/Download%20v2.8.1-macOS%20Universal%20DMG-10B981?style=for-the-badge&logo=apple&logoColor=white" alt="Download Canopy v2.8.1 macOS Universal DMG" />
     </a>
-    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.8.0">
-      <img src="https://img.shields.io/badge/Release-v2.8.0%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.8.0" />
+    <a href="https://github.com/neomyth-ai/canopy/releases/tag/v2.8.1">
+      <img src="https://img.shields.io/badge/Release-v2.8.1%20Latest-6366F1?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v2.8.1" />
     </a>
     <a href="https://github.com/neomyth-ai/canopy/releases/latest/download/Canopy_Everyday_Ad_60s_1080p.mp4">
       <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%201--Min%20Overview%20Ad-1080p%20HD%20With%20Sound-0284C7?style=for-the-badge" alt="Watch 1-Minute Overview Ad with Sound" />
@@ -79,7 +79,7 @@ Traditional file managers trap you inside a single cramped column window — for
 
 - **Native Co-Pilot for Claude, ChatGPT & Gemini (Zero Node/Python Dependencies):** Every `Canopy.app` binary includes a built-in **Model Context Protocol (`--mcp`) stdio server**, a structured **`canopy` CLI** (`--json`), and a **`127.0.0.1` Loopback OpenAPI 3.1 Bridge** (`http://127.0.0.1:47831/openapi.json` with `0600` local Bearer token auth).
 - **15 Spatial, Vault & Safe Disk Tools:** Let **Claude Desktop**, **Claude Code**, **Gemini CLI / Antigravity**, **ChatGPT Desktop**, or **Codex** search online + unplugged external drives in `< 5 ms`, inspect virtual archives without extracting, run `10×` kernel-accelerated transfers and dry-run folder organization, and **stage color-coded Spatial Groups & Sticky Notes live on your open 2D Canvas**.
-- **Safety-First Guardrails:** Switch instantaneously between **Safe Read & Write (Trash + `⌘Z` Undo Protected — permanent delete structurally disabled)** and **Strict Read-Only Mode**, with `0 B` cloud auto-download protection and a live in-app AI Activity & 1-click Undo audit log.
+- **Safety-First Guardrails:** Switch instantaneously between **Safe Read & Write (explicit `confirm=true` / `--confirm` required on destructive ops, protected system/user path refusal, Trash + `⌘Z` Undo recovery — permanent delete structurally disabled)** and **Strict Read-Only Mode**, with `0 B` cloud auto-download protection and a live in-app AI Activity & 1-click Undo audit log.
 
 ---
 
@@ -106,7 +106,7 @@ Every theme transforms **Studio**, **Pulse**, the **macOS Menu Bar HUD**, and **
 
 ## Install on macOS (Apple Silicon & Intel)
 
-1. Download [**`Canopy-2.8.0.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.8.0/Canopy-2.8.0.dmg) from [**GitHub Release `v2.8.0`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.8.0).
+1. Download [**`Canopy-2.8.1.dmg`**](https://github.com/neomyth-ai/canopy/releases/download/v2.8.1/Canopy-2.8.1.dmg) from [**GitHub Release `v2.8.1`**](https://github.com/neomyth-ai/canopy/releases/tag/v2.8.1).
 2. Open the DMG and drag **`Canopy.app`** into **`Applications`**.
 3. Launch **Canopy** from `/Applications` or Spotlight (`⌘Space`).
    - *First launch (ad-hoc signed open-source binary):* Right-click **`Canopy.app` → Open** once (or click *Open Anyway* in *System Settings → Privacy & Security*).
@@ -156,7 +156,7 @@ Requires **macOS 13.0+** and **Xcode Command Line Tools** (`xcode-select --insta
 git clone https://github.com/neomyth-ai/canopy.git
 cd canopy
 
-# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.8.0.dmg, and OTA Canopy.app.zip
+# Compile universal (arm64 + x86_64) Canopy.app, Canopy-2.8.1.dmg, and OTA Canopy.app.zip
 ./build.sh
 
 # Launch locally
@@ -178,6 +178,7 @@ open build/Canopy.app
 | `⌘/` (`?`) | Open **`Finder → Canopy 10×` Mastery Playbook, Guided Tour & Permissions Checklist** |
 | `⌘L` | **Lock / Unlock Canvas Movement** (scroll hovered or selected folder without moving canvas) |
 | `Space` / `⌘Y` | Toggle native macOS **Quick Look** (`↑` / `↓` / `←` / `→` switches preview live) |
+| `⌘R` / `⇧⌘R` | **Refresh All Open Folders & Drives** / **Deep Re-Scan Volumes & Cloud Mounts** |
 | `⌘Z` / `⇧⌘Z` | **Multi-Step Undo & Redo** (including **Put Back** from macOS Trash) |
 | `⌘[` / `⌘]` / `⌘↑` | Finder **Back** / **Forward** / **Enclosing Parent Folder** |
 | `⌥⌘N` | Drop a **Spatial Sticky Note** onto the canvas |

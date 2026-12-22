@@ -7,10 +7,10 @@ set -euo pipefail
 #
 # Usage:
 #   ./release.sh                 # Build DMG + OTA Auto-Update ZIP locally
-#   ./release.sh v2.8.0 --push   # Build + publish GitHub Release via gh CLI (notifies all users in-app!)
+#   ./release.sh v2.8.1 --push   # Build + publish GitHub Release via gh CLI (notifies all users in-app!)
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-RAW_TAG="${1:-v2.8.0}"
+RAW_TAG="${1:-v2.8.1}"
 VER="${RAW_TAG#v}"
 DO_PUSH="${2:-}"
 
@@ -32,10 +32,19 @@ if [ "$DO_PUSH" = "--push" ]; then
     ASSETS+=("$ROOT/promo/Canopy_Launch_Film_1080p.mp4")
   fi
   echo "==> 2. Publishing GitHub Release ${RAW_TAG} to neomyth-ai/canopy..."
-  gh release create "$RAW_TAG" \
-    "${ASSETS[@]}" \
-    --repo "neomyth-ai/canopy" \
-    --title "Canopy ${RAW_TAG}" \
-    --generate-notes
+  TITLE="${RELEASE_TITLE:-Canopy ${RAW_TAG}}"
+  if [ -n "${RELEASE_NOTES_FILE:-}" ] && [ -f "${RELEASE_NOTES_FILE}" ]; then
+    gh release create "$RAW_TAG" \
+      "${ASSETS[@]}" \
+      --repo "neomyth-ai/canopy" \
+      --title "$TITLE" \
+      --notes-file "$RELEASE_NOTES_FILE"
+  else
+    gh release create "$RAW_TAG" \
+      "${ASSETS[@]}" \
+      --repo "neomyth-ai/canopy" \
+      --title "$TITLE" \
+      --generate-notes
+  fi
   echo "==> Release ${RAW_TAG} is live! Running Canopy apps will auto-notify users to 1-click Update & Restart."
 fi

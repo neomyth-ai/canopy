@@ -4,6 +4,24 @@ All notable changes to **Canopy** (`github.com/neomyth-ai/canopy`) are documente
 
 ---
 
+## [v2.8.1] — 2026-12-22
+
+### Added
+- **1-Click Live Refresh Everywhere (`⌘R` / `⇧⌘R`):**
+  - Added tactile `↻` Refresh buttons with spin feedback across the **Top Toolbar**, **Spatial Dock**, **Every Folder Card Header**, **Sidebar `Drives & Cloud` Header**, **Folder & Canvas Right-Click Context Menus**, and the **macOS `View` Menu** (`⌘R` refreshes all open folders & drives; `⇧⌘R` runs a deep volume & cloud mount re-scan).
+- **Hardened `AgentBridge` Destructive File Safety & Automated Verification (`--cli test-safety`):**
+  - Required explicit `confirm: true` (CLI `--confirm`) across all destructive agent operations (`move`, `copy` with `replace`/`merge`, `rename`, `trash`, `organize` with `dryRun: false`, and `sync` with `dryRun: false`).
+  - Added `CanopyAgentSafety` protected path validation refusing `/`, `/Volumes`, `/Volumes/<Drive>`, `/System`, `/Library`, `/Applications`, `/usr`, `/bin`, `/sbin`, `/etc`, `/var` (outside user temp sandboxes), `~` root, `~/Library`, `~/.Trash`, `~/.ssh`/`~/.gnupg`/`~/.aws`, direct top-level `~/Desktop`..`~/Music` mutations/overwrites, and `..` path traversal across raw, symlink-resolved, and `/System/Volumes/Data` paths.
+  - Extended `PowerUndoManager` multi-step Undo recovery to track external-volume `NSWorkspace.recycle` Trash URLs and restore replaced target files on `replace`/`merge` transfers and 2-way folder syncs (`16/16` automated checks in `Canopy --cli test-safety`).
+
+### Fixed
+- **Instant Zero-Lag Live Filesystem Sync (7 Watcher Fixes):**
+  - Reduced `FSEvents` coalescing latency (`0.10s`) with recursive subdirectory event propagation, automatic `DispatchSource` `vnode` fallback for external volumes and `CloudStorage` / network FUSE mounts, automatic watcher re-arm on `DELETE`/`RENAME`, symlink-canonical path matching, and automatic catch-up refresh whenever Canopy regains window focus.
+- **WebKit HUD Drawer Sync & Cloud Index Query Speed:**
+  - Replaced WebKit-flaky `:has(#inspector-drawer:not(.hidden))` invalidation with deterministic `.inspector-open` / `.shelf-open` HUD class sync (`0` HUD/card overlaps from desktop down to `840×580` compact mode) and optimized SQLite cloud-stub queries to an indexed B-tree range scan.
+
+---
+
 ## [v2.8.0] — 2026-12-15
 
 ### Added
