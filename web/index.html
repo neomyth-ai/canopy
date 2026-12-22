@@ -59,7 +59,10 @@
         <section class="sb-section" data-section="locations">
           <div class="sb-header">
             <span>Drives &amp; Cloud</span>
-            <span class="sb-chev">▾</span>
+            <span class="sb-hdr-right">
+              <button id="btn-refresh-drives" type="button" class="sb-hdr-refresh-btn" title="Refresh Mounted Drives, External Volumes &amp; Cloud Storage (⌘R)" aria-label="Refresh Drives"></button>
+              <span class="sb-chev">▾</span>
+            </span>
           </div>
           <div class="sb-body" id="sb-locations"></div>
         </section>
@@ -99,10 +102,11 @@
               <span class="lx-top-tag">0 B Cloud Pull</span>
             </span>
           </div>
-          <div class="pill-group nav-history-group" role="group" aria-label="Finder History and Enclosing Folder">
+          <div class="pill-group nav-history-group" role="group" aria-label="Finder History, Enclosing Folder and Refresh">
             <button id="btn-nav-back" class="pill-btn" title="Back (⌘[)" aria-label="Back" disabled></button>
             <button id="btn-nav-fwd" class="pill-btn" title="Forward (⌘])" aria-label="Forward" disabled></button>
             <button id="btn-nav-enclosing" class="pill-btn" title="Open Enclosing Parent Folder (⌘↑)" aria-label="Enclosing Folder"></button>
+            <button id="btn-refresh-all" class="pill-btn refresh-tb-btn" title="Refresh All Open Folders &amp; Drives (⌘R)" aria-label="Refresh Open Folders"></button>
           </div>
           <nav id="breadcrumb-bar" class="breadcrumb-bar" aria-label="Active Folder Trail">
             <span id="active-root-title" class="tb-title">Canopy</span>
@@ -350,10 +354,11 @@
 
           <!-- FLOATING BOTTOM-CENTER SPATIAL HUD DOCK -->
           <div id="spatial-dock" class="spatial-dock" role="toolbar" aria-label="Spatial Canvas Controls">
-            <!-- Instant Spatial & File Undo / Redo (⌘Z · ⇧⌘Z) -->
+            <!-- Instant Spatial & File Undo / Redo (⌘Z · ⇧⌘Z) + 1-Click Refresh (⌘R) -->
             <div class="dock-cluster">
               <button id="btn-dock-undo" class="pill-btn dock-undo-btn" title="Nothing to Undo (⌘Z)" aria-label="Undo" disabled></button>
               <button id="btn-dock-redo" class="pill-btn dock-undo-btn" title="Nothing to Redo (⇧⌘Z)" aria-label="Redo" disabled></button>
+              <button id="btn-dock-refresh" class="pill-btn dock-refresh-btn" title="Refresh All Open Folders &amp; Drives (⌘R)" aria-label="Refresh Open Folders"></button>
             </div>
 
             <span class="dock-sep"></span>

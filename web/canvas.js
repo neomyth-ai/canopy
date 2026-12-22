@@ -490,15 +490,30 @@ window.uid = function(prefix = "c") {
 
 window.toast = function(msg, isError = false) {
   const box = document.getElementById("toast-container");
+  if (!box) return;
+  // Deduplicate identical active toast & cap visible stack to max 2 clean pills so rapid ⌘Z / ⌘R never towers over canvas!
+  const existing = [...box.querySelectorAll(".toast:not(.evicting)")];
+  const dup = existing.find(t => t.textContent === msg);
+  if (dup) {
+    dup.remove();
+  } else {
+    while (box.querySelectorAll(".toast:not(.evicting)").length >= 2) {
+      const oldest = box.querySelector(".toast:not(.evicting)");
+      if (!oldest) break;
+      oldest.classList.add("evicting");
+      oldest.remove();
+    }
+  }
   const el = document.createElement("div");
   el.className = "toast" + (isError ? " error" : "");
   el.textContent = msg;
   box.appendChild(el);
   setTimeout(() => {
+    el.classList.add("evicting");
     el.style.opacity = "0";
-    el.style.transition = "opacity 220ms ease";
-    setTimeout(() => el.remove(), 240);
-  }, 2800);
+    el.style.transition = "opacity 200ms ease";
+    setTimeout(() => el.remove(), 210);
+  }, 2400);
 };
 
 /* ==================== PERSISTENCE & WORKSPACES ==================== */
@@ -841,8 +856,8 @@ window.restoreCanvasSnapshot = async function(snap) {
     drawMinimap();
     scheduleSaveState();
 
-    if (cardsNeedingFetch.length > 0) {
-      Promise.all(cardsNeedingFetch.map(c => loadCardDirectory(c, workspaceSwitchGen))).then(() => scheduleWiresRedraw());
+    if (AppState.cards.length > 0) {
+      Promise.all(AppState.cards.map(c => loadCardDirectory(c, workspaceSwitchGen))).then(() => scheduleWiresRedraw());
     }
   } finally {
     window.__canvasUndoSuppressDepth--;
@@ -1741,37 +1756,171 @@ window.isBrowsableArchivePath = function(p) {
   return BROWSABLE_ARCHIVE_EXTS.has(lower.slice(dot + 1));
 };
 
-window.loadCardDirectory = async function(card, expectedGen) {
+window.__thumbManualBustSeq = 0;
+
+function pulseSpinButton(btn, durationMs = 520) {
+  if (!btn) return;
+  btn.classList.remove("is-spinning");
+  void btn.offsetWidth;
+  btn.classList.add("is-spinning");
+  clearTimeout(btn._spinClearTimer);
+  btn._spinClearTimer = setTimeout(() => {
+    btn.classList.remove("is-spinning");
+  }, durationMs);
+}
+
+window.loadCardDirectory = async function(card, expectedGen, opts = {}) {
+  if (!card) return;
+  const force = !!(opts && opts.force);
   const existingEl = cardDOMMap.get(card.id);
   const activeRenameInput = existingEl ? existingEl.querySelector(".inline-rename-input") : null;
-  if (activeRenameInput && document.activeElement === activeRenameInput) return;
-
-  const res = await CanopyBridge.call("listDir", {
-    path: card.path,
-    showHidden: AppState.showHidden,
-    calculateSizes: !!AppState.calculateSizes
-  });
-  if (expectedGen !== undefined && expectedGen !== workspaceSwitchGen) return;
-  if (!AppState.cards.some(x => x.id === card.id)) return;
-
-  if (res.isMissing && card.parentId && typeof window.closeCardBranch === "function") {
-    window.closeCardBranch(card.id);
+  if (!force && activeRenameInput && document.activeElement === activeRenameInput) {
+    card._pendingRefreshAfterRename = true;
     return;
   }
 
-  card.isLoading = false;
-  card.name = res.name || card.name || card.path.split("/").pop() || "/";
-  card.isOffline = !!res.isOffline;
-  card.isVirtual = !!res.isVirtual;
-  card.isArchiveView = !!res.isArchiveView;
-  card.archivePath = res.archivePath || "";
-  card.archiveInner = res.archiveInner || "";
-  card.gitStatus = (res.gitStatus && res.gitStatus.isRepo) ? res.gitStatus : null;
-  card.volumeName = res.volumeName || "";
-  card.error = res.error || null;
-  card.entries = sortEntries(res.entries || [], card.sortBy, card.sortAsc);
-  renderCardDOM(card);
+  card._loadSeq = (card._loadSeq || 0) + 1;
+  const mySeq = card._loadSeq;
+
+  // Serialize overlapping fetches per card so a slower earlier CloudStorage read can NEVER clobber a newer state,
+  // while coalescing burst watcher ticks into a single trailing fetch!
+  if (card._inFlightPromise && !force) {
+    card._coalescedTargetSeq = mySeq;
+    await card._inFlightPromise;
+    if (mySeq < (card._coalescedTargetSeq || 0)) {
+      if (card._inFlightPromise) await card._inFlightPromise;
+      return;
+    }
+  }
+
+  const runFetch = (async () => {
+    const res = await CanopyBridge.call("listDir", {
+      path: card.path,
+      showHidden: AppState.showHidden,
+      calculateSizes: !!AppState.calculateSizes,
+      force
+    });
+    if (expectedGen !== undefined && expectedGen !== workspaceSwitchGen) return;
+    if (mySeq < (card._appliedSeq || 0)) return;
+    if (!AppState.cards.some(x => x.id === card.id)) return;
+
+    if (res.isMissing && card.parentId && typeof window.closeCardBranch === "function") {
+      window.closeCardBranch(card.id);
+      return;
+    }
+
+    card._appliedSeq = mySeq;
+    card.isLoading = false;
+    card.name = res.name || card.name || card.path.split("/").pop() || "/";
+    card.isOffline = !!res.isOffline;
+    card.isVirtual = !!res.isVirtual;
+    card.isArchiveView = !!res.isArchiveView;
+    card.archivePath = res.archivePath || "";
+    card.archiveInner = res.archiveInner || "";
+    card.gitStatus = (res.gitStatus && res.gitStatus.isRepo) ? res.gitStatus : null;
+    card.volumeName = res.volumeName || "";
+    card.error = res.error || null;
+    card.entries = sortEntries(res.entries || [], card.sortBy, card.sortAsc);
+    __cardEntriesMemory.set(card.path, { entries: card.entries, gitStatus: card.gitStatus });
+    renderCardDOM(card);
+    syncWatchedFolders();
+  })();
+
+  card._inFlightPromise = runFetch;
+  try {
+    await runFetch;
+  } finally {
+    if (card._inFlightPromise === runFetch) {
+      card._inFlightPromise = null;
+    }
+  }
+};
+
+window.refreshSingleCard = async function(cardOrId, opts = {}) {
+  const card = typeof cardOrId === "string"
+    ? AppState.cards.find(c => c.id === cardOrId)
+    : cardOrId;
+  if (!card) return false;
+  const manual = opts.manual !== false;
+  if (manual) {
+    window.__thumbManualBustSeq = (window.__thumbManualBustSeq || 0) + 1;
+  }
+  card._spinUntil = Date.now() + 500;
+  pulseSpinButton(cardDOMMap.get(card.id)?.querySelector(".card-refresh-btn"), 520);
+
+  await window.loadCardDirectory(card, workspaceSwitchGen, { force: true });
+
+  const rem = (card._spinUntil || 0) - Date.now();
+  if (rem > 60) {
+    pulseSpinButton(cardDOMMap.get(card.id)?.querySelector(".card-refresh-btn"), rem);
+  }
+  if (AppState.showInspector && AppState.selectedPaths.size === 1) {
+    const selPath = [...AppState.selectedPaths][0];
+    if (selPath === card.path || selPath.startsWith((card.path === "/" ? "" : card.path) + "/")) {
+      window.loadInspectorForPath && window.loadInspectorForPath(selPath);
+    }
+  }
+  if (manual) {
+    toast(`↻ Refreshed “${card.name}”`);
+  }
+  return true;
+};
+
+window.refreshAllOpenFolders = async function(opts = {}) {
+  const manual = opts.manual !== false;
+  if (manual) {
+    window.__thumbManualBustSeq = (window.__thumbManualBustSeq || 0) + 1;
+  }
+  pulseSpinButton(document.getElementById("btn-refresh-all"), 560);
+  pulseSpinButton(document.getElementById("btn-dock-refresh"), 560);
+  pulseSpinButton(document.getElementById("btn-refresh-drives"), 560);
+  document.querySelectorAll(".folder-card .card-refresh-btn").forEach(b => pulseSpinButton(b, 540));
+
+  const spinUntil = Date.now() + 500;
+  AppState.cards.forEach(c => { c._spinUntil = spinUntil; });
+
+  if (AppState.activePage === "studio" && typeof window.rescanCurrentPulsePage === "function") {
+    await window.rescanCurrentPulsePage();
+  }
+
+  const watchedPaths = AppState.cards.map(c => c.path);
+  const forceRes = await CanopyBridge.call("forceRefreshAll", { paths: watchedPaths });
+  if (forceRes && forceRes.sidebar) {
+    AppState.sidebar = forceRes.sidebar;
+    window.renderSidebar && window.renderSidebar();
+  }
+  if (forceRes && forceRes.indexStatus && window.updateIndexStatusBar) {
+    window.updateIndexStatusBar(forceRes.indexStatus);
+  }
+  if (forceRes && forceRes.undoStatus && window.ingestUndoStatus) {
+    window.ingestUndoStatus(forceRes.undoStatus);
+  }
+
+  const cardsSnapshot = [...AppState.cards];
+  await Promise.all(cardsSnapshot.map(c => window.loadCardDirectory(c, workspaceSwitchGen, { force: true })));
   syncWatchedFolders();
+
+  const remSpin = spinUntil - Date.now();
+  if (remSpin > 60) {
+    document.querySelectorAll(".folder-card .card-refresh-btn").forEach(b => pulseSpinButton(b, remSpin));
+  }
+
+  if (AppState.showInspector) {
+    const inspTarget = AppState.selectedPaths.size === 1
+      ? [...AppState.selectedPaths][0]
+      : (AppState.activeCardId ? AppState.cards.find(c => c.id === AppState.activeCardId)?.path : null);
+    if (inspTarget && window.loadInspectorForPath) {
+      window.loadInspectorForPath(inspTarget);
+    }
+  }
+
+  if (manual) {
+    const cnt = AppState.cards.length;
+    toast(cnt > 0
+      ? `↻ Refreshed ${cnt} open folder${cnt === 1 ? "" : "s"} & drives`
+      : "↻ Refreshed mounted drives & workspace");
+  }
+  return true;
 };
 
 function syncWatchedFolders() {
@@ -1945,7 +2094,8 @@ window.renderCardDOM = function(card) {
       const isExp = openChildrenByPath.has(e.path);
       const isSel = AppState.selectedPaths.has(e.path);
       const canThumb = !e.isDir && e.cloudState !== "cloud_stub" && ["image", "video", "pdf", "doc"].includes(e.kind);
-      const thumbVer = `${Math.floor(e.mtime || 0)}_${e.size || 0}`;
+      const thumbBust = window.__thumbManualBustSeq ? `&r=${window.__thumbManualBustSeq}` : "";
+      const thumbVer = `${Math.floor(e.mtime || 0)}_${e.size || 0}${thumbBust}`;
       const thumbHTML = canThumb
         ? `<img class="grid-thumb" loading="lazy" decoding="async" src="canopy-thumb://icon?path=${encodeURIComponent(e.path)}&size=144&v=${thumbVer}" alt="" />`
         : `<div class="grid-thumb">${iconForEntry(e, accent)}</div>`;
@@ -2018,6 +2168,7 @@ window.renderCardDOM = function(card) {
         <div class="card-subtitle" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px">${archivePillHTML}${gitPillHTML}<span>${escapeHTML(subParts.join(" · "))}</span></div>
       </div>
       <div class="card-hdr-actions">
+        <button class="card-hdr-btn card-refresh-btn${(card._spinUntil && Date.now() < card._spinUntil) ? " is-spinning" : ""}" title="Refresh Folder (⌘R)">${CanopyIcons.refresh}</button>
         <button class="card-hdr-btn card-pin-toggle${(card.pinned || lockedByGroup) ? " sorted is-locked-pin" : ""}" title="${lockedByGroup ? `Locked in spot by group “${escapeHTML(cardGrp.title || "Group")}” (Click 🔒 on group header to unlock)` : (card.pinned ? "Pinned in Spot — Click to Unlock Movement (⇧⌘L)" : "Pin Folder in Spot on Canvas (⇧⌘L)")}">${lockedByGroup ? CanopyIcons.lockClosed : CanopyIcons.pinSpot}</button>
         ${(!card.isVirtual && !card.isOffline && !card.isArchiveView) ? `<button class="card-hdr-btn card-cmd-toggle${card.showCmdBar ? " sorted" : ""}" title="Path Jump or Run Command Here (code ., git status, zsh · ⌘G)">&gt;_</button>` : ""}
         <button class="card-hdr-btn card-filter-toggle${(card.showFilterBar || qf !== "all") ? " sorted" : ""}" title="Toggle Quick Media Filters">${CanopyIcons.filter}</button>
@@ -2053,6 +2204,14 @@ window.renderCardDOM = function(card) {
     <div class="card-list${AppState.viewMode === "grid" ? " grid-mode" : ""}">${rowsHTML}</div>
     <div class="card-resizer" title="Drag to resize card"></div>
   `;
+
+  const refreshCardBtn = el.querySelector(".card-refresh-btn");
+  if (refreshCardBtn) {
+    refreshCardBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      window.refreshSingleCard(card, { manual: true });
+    });
+  }
 
   const pinToggleBtn = el.querySelector(".card-pin-toggle");
   if (pinToggleBtn) {
@@ -3331,8 +3490,26 @@ window.refreshSelectionHighlights = function() {
   }
 };
 
+window.syncHudDrawerClasses = function() {
+  const hud = document.getElementById("canvas-hud");
+  if (!hud) return;
+  const insp = document.getElementById("inspector-drawer");
+  const shelf = document.getElementById("shelf-drawer");
+  hud.classList.toggle("inspector-open", !!(insp && !insp.classList.contains("hidden")));
+  hud.classList.toggle("shelf-open", !!(shelf && !shelf.classList.contains("hidden")));
+};
+
 window.bootstrapCanopy = async function() {
   try {
+  window.syncHudDrawerClasses();
+  if (!window.__hudDrawerObserverAttached && typeof MutationObserver !== "undefined") {
+    const drawerObs = new MutationObserver(() => window.syncHudDrawerClasses());
+    const inspEl = document.getElementById("inspector-drawer");
+    const shelfEl = document.getElementById("shelf-drawer");
+    if (inspEl) drawerObs.observe(inspEl, { attributes: true, attributeFilter: ["class"] });
+    if (shelfEl) drawerObs.observe(shelfEl, { attributes: true, attributeFilter: ["class"] });
+    window.__hudDrawerObserverAttached = true;
+  }
   const logoSlot = document.getElementById("brand-logo-slot");
   if (logoSlot) logoSlot.innerHTML = CanopyIcons.canopyLogo;
   const updLogoSlot = document.getElementById("update-popup-logo-slot");
@@ -3343,9 +3520,12 @@ window.bootstrapCanopy = async function() {
     "btn-expand-sidebar": "sidebar",
     "btn-dock-undo": "undo",
     "btn-dock-redo": "redo",
+    "btn-dock-refresh": "refresh",
     "btn-nav-back": "chevLeft",
     "btn-nav-fwd": "chevRight",
     "btn-nav-enclosing": "folderUp",
+    "btn-refresh-all": "refresh",
+    "btn-refresh-drives": "refresh",
     "icon-canvas-lock-slot": "lockOpen",
     "icon-top-studio": "commandCenter",
     "icon-ai-agent-slot": "aiAgent",

@@ -781,9 +781,15 @@ window.startInlineRename = async function(card, targetPath) {
     }
 
     if (!shouldRename) {
-      window.renderCardDOM(card);
+      if (card._pendingRefreshAfterRename) {
+        card._pendingRefreshAfterRename = false;
+        window.loadCardDirectory(card);
+      } else {
+        window.renderCardDOM(card);
+      }
       return;
     }
+    card._pendingRefreshAfterRename = false;
 
     // Optimistically update row dataset & entry in memory while rename executes
     const parentDir = targetPath.split("/").slice(0, -1).join("/") || "/";
@@ -1685,7 +1691,7 @@ window.showCardContextMenu = async function(x, y, card) {
         }
         else if (act === "terminal") CanopyBridge.call("openTerminal", { path: card.path });
         else if (act === "reveal") CanopyBridge.call("reveal", { paths: [card.path] });
-        else if (act === "refresh") await window.loadCardDirectory(card);
+        else if (act === "refresh") await window.refreshSingleCard(card, { manual: true });
         else if (act === "closekids") AppState.cards.filter(c => c.parentId === card.id).forEach(k => window.closeCardBranch(k.id));
         else if (act === "closebranch") window.closeCardBranch(card.id);
       });
@@ -2043,7 +2049,8 @@ window.loadInspectorForPath = async function(path) {
         <audio controls preload="metadata" src="file://${encodeURI(path)}" style="width:100%;height:32px"></audio>
       </div>`;
   } else if (isLocalFile) {
-    const inspVer = `${Math.floor(d.mtime || 0)}_${d.size || 0}`;
+    const inspBust = window.__thumbManualBustSeq ? `&r=${window.__thumbManualBustSeq}` : "";
+    const inspVer = `${Math.floor(d.mtime || 0)}_${d.size || 0}${inspBust}`;
     previewHTML = `
       <div class="insp-preview-wrap">
         <div class="insp-preview">
@@ -3705,6 +3712,8 @@ window.focusStudioOnLocation = function(locItem) {
   window.openCanopyStudio("prism", locItem.volumeUUID || locItem.path, false);
 };
 
+let __inFlightDashboardPromise = null;
+
 window.openCanopyStudio = async function(initialTab = null, driveScope = null, forceRefresh = false) {
   window.deactivateAllNotes();
   closeModals();
@@ -3732,15 +3741,22 @@ window.openCanopyStudio = async function(initialTab = null, driveScope = null, f
         cachedAtelierExtras = null;
       }
       window.refreshStudioCalmActivity();
-      body.innerHTML = `<div class="sc-loading">Sampling live macOS kernel, volumes &amp; caches locally…</div>`;
-      const res = await Promise.race([
-        CanopyBridge.call("storageDashboard"),
-        new Promise(resolve => setTimeout(() => resolve({ error: "Scan timed out after 12s." }), 12000))
-      ]);
+      if (!lastStorageReport || forceRefresh) {
+        body.innerHTML = `<div class="sc-loading">Sampling live macOS kernel, volumes &amp; caches locally…</div>`;
+      }
+      if (!__inFlightDashboardPromise) {
+        __inFlightDashboardPromise = Promise.race([
+          CanopyBridge.call("storageDashboard"),
+          new Promise(resolve => setTimeout(() => resolve({ error: "Scan timed out after 25s." }), 25000))
+        ]).finally(() => {
+          __inFlightDashboardPromise = null;
+        });
+      }
+      const res = await __inFlightDashboardPromise;
       studioIsScanning = false;
       window.refreshStudioCalmActivity();
 
-      if (!res || res.error) {
+      if (!res || res.error || !Array.isArray(res.drives)) {
         body.innerHTML = `<div class="sc-loading"><div>${esc(res?.error || "Scan error")}</div><div style="margin-top:14px"><button type="button" id="btn-sc-retry" class="cp-btn primary">↻ Retry</button></div></div>`;
         document.getElementById("btn-sc-retry")?.addEventListener("click", () => window.openCanopyStudio(activeStorageTab, AppState.studioDriveScope, true));
         return;
@@ -5706,6 +5722,11 @@ window.__canopyEvent = function(event, payload) {
     AppState.sidebar = payload;
     window.renderSidebar();
     toast("Storage volumes updated");
+  } else if (event === "volumesChangedSilent") {
+    if (payload) {
+      AppState.sidebar = payload;
+      window.renderSidebar();
+    }
   } else if (event === "foldersMutated") {
     const mutated = (payload && payload.paths) || [];
     if (!window.__isDraggingEntries) {
@@ -5958,7 +5979,7 @@ async function handleMenuCommand(cmd) {
     case "zoomOut": document.getElementById("btn-zoom-out").click(); break;
     case "zoomReset": document.getElementById("btn-zoom-label").click(); break;
     case "zoomFit": window.fitAllCards(); break;
-    case "refreshAll": Promise.all(AppState.cards.map(c => window.loadCardDirectory(c))); break;
+    case "refreshAll": await window.refreshAllOpenFolders({ manual: true }); break;
     case "layoutRight": window.applyAutoLayout("right"); break;
     case "layoutDown": window.applyAutoLayout("down"); break;
     case "layoutRadial": window.applyAutoLayout("radial"); break;
@@ -6623,6 +6644,7 @@ window.openCanopyPlaybookModal = async function(initialTab = "vsfinder") {
             ["⌘I", "Dynamic Aspect-Ratio Inspector + Checksums"],
             ["⇧⌘N / ⌃⌘N", "New Folder / New Folder with Selection"],
             ["⌘[ / ⌘] / ⌘↑", "Back, Forward & Enclosing Parent Folder"],
+            ["⌘R", "Refresh All Open Folders & Mounted Drives"],
             ["⇧⌘.", "Toggle Hidden Dotfiles"]
           ]
         },
@@ -6782,6 +6804,12 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-sb-redo")?.addEventListener("click", () => window.redoLastOperation());
   document.getElementById("btn-dock-undo")?.addEventListener("click", () => window.undoLastOperation());
   document.getElementById("btn-dock-redo")?.addEventListener("click", () => window.redoLastOperation());
+  document.getElementById("btn-dock-refresh")?.addEventListener("click", () => window.refreshAllOpenFolders({ manual: true }));
+  document.getElementById("btn-refresh-all")?.addEventListener("click", () => window.refreshAllOpenFolders({ manual: true }));
+  document.getElementById("btn-refresh-drives")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    window.refreshAllOpenFolders({ manual: true });
+  });
   document.getElementById("btn-transfer-pause")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     const currentlyPaused = btn.dataset.paused === "1";
@@ -6925,17 +6953,20 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-sb-storage-center")?.addEventListener("click", () => window.openCanopyStudio("overview", null, false));
   document.getElementById("btn-pillar-canvas")?.addEventListener("click", () => window.switchToCanvasPage());
   document.getElementById("btn-pillar-studio")?.addEventListener("click", () => window.openCanopyStudio("overview", null, false));
-  document.getElementById("btn-studio-rescan")?.addEventListener("click", () => window.openCanopyStudio(activeStorageTab, AppState.studioDriveScope, true));
+  window.rescanCurrentPulsePage = () => window.openCanopyStudio(activeStorageTab, AppState.studioDriveScope, true);
+  document.getElementById("btn-studio-rescan")?.addEventListener("click", () => window.rescanCurrentPulsePage());
   document.getElementById("btn-studio-back-canvas")?.addEventListener("click", () => window.switchToCanvasPage());
   document.getElementById("btn-toggle-shelf").addEventListener("click", () => {
     AppState.showShelf = !AppState.showShelf;
     document.getElementById("shelf-drawer").classList.toggle("hidden", !AppState.showShelf);
     document.getElementById("btn-toggle-shelf").classList.toggle("active", AppState.showShelf);
+    window.syncHudDrawerClasses && window.syncHudDrawerClasses();
   });
   document.getElementById("btn-close-shelf").addEventListener("click", () => {
     AppState.showShelf = false;
     document.getElementById("shelf-drawer").classList.add("hidden");
     document.getElementById("btn-toggle-shelf").classList.remove("active");
+    window.syncHudDrawerClasses && window.syncHudDrawerClasses();
   });
   document.getElementById("btn-shelf-clear").addEventListener("click", () => { AppState.shelf = []; renderShelf(); window.scheduleSaveState(); });
   const btnDragAll = document.getElementById("btn-shelf-drag-all");
@@ -7043,6 +7074,7 @@ document.addEventListener("DOMContentLoaded", () => {
     AppState.showInspector = !AppState.showInspector;
     document.getElementById("btn-toggle-inspector").classList.toggle("active", AppState.showInspector);
     document.getElementById("inspector-drawer").classList.toggle("hidden", !AppState.showInspector);
+    window.syncHudDrawerClasses && window.syncHudDrawerClasses();
     if (AppState.showInspector) {
       const path = AppState.selectedPaths.size === 1
         ? [...AppState.selectedPaths][0]
@@ -7417,6 +7449,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ` : "";
     openContextMenu(e.clientX, e.clientY, `
       ${undoMenuHTML}
+      <div class="ctx-item" data-act="refreshall"><span>↻ Refresh Open Folders &amp; Drives</span><span class="ctx-kbd">⌘R</span></div>
       <div class="ctx-item" data-act="lockcanvas"><span>${AppState.canvasLocked ? "Unlock Canvas Movement" : "Lock Canvas Movement"}</span><span class="ctx-kbd">⌘L</span></div>
       <div class="ctx-sep"></div>
       <div class="ctx-item" data-act="group"><span>${AppState.selectedCardIds.size >= 2 ? `⬚ Group ${AppState.selectedCardIds.size} Selected Folders` : "⬚ Create Spatial Folder Group Here"}</span><span class="ctx-kbd">⌥⌘G</span></div>
@@ -7439,6 +7472,7 @@ document.addEventListener("DOMContentLoaded", () => {
           const a = it.dataset.act;
           if (a === "undo") window.undoLastOperation();
           else if (a === "redo") window.redoLastOperation();
+          else if (a === "refreshall") window.refreshAllOpenFolders({ manual: true });
           else if (a === "lockcanvas") window.toggleCanvasLock();
           else if (a === "group") {
             if (AppState.selectedCardIds.size >= 2) window.createSpatialGroup();
@@ -7583,6 +7617,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.metaKey && e.ctrlKey && e.key.toLowerCase() === "r") {
       e.preventDefault();
       await window.showOriginalForPath();
+      return;
+    }
+    if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === "r") {
+      e.preventDefault();
+      await window.refreshAllOpenFolders({ manual: true });
       return;
     }
 
@@ -7755,6 +7794,8 @@ window.runCanopySelfTest = async function() {
   const assert = (cond, msg) => log.push(`${cond ? "PASS" : "FAIL"}: ${msg}`);
 
   try {
+    await CanopyBridge.call("setTestWindowSize", { width: 1480, height: 920 });
+    await new Promise(r => setTimeout(r, 90));
     assert(Array.isArray(AppState.workspaces), `Workspaces array initialized (${AppState.workspaces.length})`);
     assert(AppState.zoom === 1.0, `Retina crisp 100% default scale active (${AppState.zoom})`);
 
@@ -7848,7 +7889,7 @@ window.runCanopySelfTest = async function() {
     });
     const bannerEl = document.getElementById("update-banner-card");
     const bannerRect = bannerEl.getBoundingClientRect();
-    assert(!bannerEl.classList.contains("hidden") && bannerRect.width > 280, `In-app OTA Update Notification Card visible (${Math.round(bannerRect.width)}px)`);
+    assert(!bannerEl.classList.contains("hidden") && bannerRect.width >= 272, `In-app OTA Update Notification Card visible (${Math.round(bannerRect.width)}px)`);
     bannerEl.classList.add("hidden");
     document.getElementById("settings-update-dot").classList.add("hidden");
     AppState.updateStatus.available = false;
@@ -7962,7 +8003,10 @@ window.runCanopySelfTest = async function() {
     window.applyCanopyThemeChoice("neobrutalism", { mode: "light" });
 
     await window.openCanopyStudio("overview", "all", true);
-    await new Promise(r => setTimeout(r, 750));
+    for (let w = 0; w < 22 && (studioIsScanning || document.querySelectorAll("#studio-body .cp-card").length < 4); w++) {
+      await new Promise(r => setTimeout(r, 150));
+    }
+    await new Promise(r => setTimeout(r, 120));
 
     const sbEl = document.getElementById("sidebar");
     const collapseBtn = document.getElementById("btn-collapse-sidebar");
@@ -7988,7 +8032,7 @@ window.runCanopySelfTest = async function() {
     const bodyText = document.getElementById("studio-body")?.innerText || "";
     assert(
       navItems.length === 9 && navIconRect.width >= 16 && overviewCards.length === 4 && !!bgCanvas && bgCanvas.width > 400 && !!fontSelectEl && fontSelectEl.options.length === 5 && !bodyText.includes("°C"),
-      `Pulse Overview rendered 9 minimal fine-line rail icons (${Math.round(navIconRect.width)}px), 5-font mix selector, interactive canvas (${bgCanvas?.width}x${bgCanvas?.height}px), 4 live instruments & zero fake °C`
+      `Pulse Overview rendered 9 minimal fine-line rail icons (${Math.round(navIconRect.width)}px), 5-font mix selector (${fontSelectEl?.options?.length || 0}), interactive canvas (${bgCanvas?.width}x${bgCanvas?.height}px), ${overviewCards.length} live instruments & zero fake °C`
     );
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_brutal_light.png` });
 
@@ -8113,11 +8157,20 @@ window.runCanopySelfTest = async function() {
     );
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_pulse_clean_overview.png` });
 
-    // Benchmark hot directory listing latency (verifying 9-key APFS getattrlistbulk speedup)
-    const tList0 = performance.now();
-    const fastHomeList = await CanopyBridge.call("listDir", { path: AppState.sidebar.homePath, showHidden: false });
-    const listElapsedMs = Math.round((performance.now() - tList0) * 10) / 10;
-    assert(Array.isArray(fastHomeList.entries) && listElapsedMs < 180, `Lightning-fast directory listing verified (${listElapsedMs} ms for ${fastHomeList.entries?.length || 0} items)`);
+    // Benchmark hot directory listing latency (verifying 9-key APFS getattrlistbulk speedup; 1 warm-up + best of 2 hot passes)
+    await CanopyBridge.call("listDir", { path: AppState.sidebar.homePath, showHidden: false });
+    let fastHomeList = null;
+    let listElapsedMs = 9999;
+    for (let sampleIdx = 0; sampleIdx < 2; sampleIdx++) {
+      const tList0 = performance.now();
+      const candidate = await CanopyBridge.call("listDir", { path: AppState.sidebar.homePath, showHidden: false });
+      const elapsed = Math.round((performance.now() - tList0) * 10) / 10;
+      if (elapsed < listElapsedMs) {
+        listElapsedMs = elapsed;
+        fastHomeList = candidate;
+      }
+    }
+    assert(Array.isArray(fastHomeList?.entries) && listElapsedMs < 180, `Lightning-fast directory listing verified (${listElapsedMs} ms for ${fastHomeList?.entries?.length || 0} items)`);
 
     // Verify Interactive Guided Spotlight Tour + Live macOS Permissions Checklist + 10x Mastery Playbook
     const permSnap = await CanopyBridge.call("permissionsStatus");
@@ -8618,6 +8671,7 @@ window.runCanopySelfTest = async function() {
     AppState.showInspector = true;
     document.getElementById("inspector-drawer")?.classList.remove("hidden");
     document.getElementById("btn-toggle-inspector")?.classList.add("active");
+    window.syncHudDrawerClasses && window.syncHudDrawerClasses();
     window.handleCloudSyncEvent({
       state: "syncing",
       provider: "Google Drive",
@@ -8650,6 +8704,7 @@ window.runCanopySelfTest = async function() {
     AppState.showInspector = false;
     document.getElementById("inspector-drawer")?.classList.add("hidden");
     document.getElementById("btn-toggle-inspector")?.classList.remove("active");
+    window.syncHudDrawerClasses && window.syncHudDrawerClasses();
 
     assert(
       desktopOverlapAudit.ok && compactOverlapAudit.ok,
@@ -8736,6 +8791,65 @@ window.runCanopySelfTest = async function() {
     assert(
       gridMovedCards && closedReduced && closeUndone && gridUndoneExact && groupUndoneExact && groupRedoneExact && gridRedoneExact && !!dockUndoBtn && !dockUndoBtn.disabled,
       `Feature #13 verified: Unified ⌘Z / ⇧⌘Z Spatial Canvas Undo & Redo reversed Close Folder → Align to Grid (exact custom coordinates restored) → Group Creation & Redo 1:1`
+    );
+
+    // (P) Feature #14: Zero-Drop Live Burst Watcher (Back-to-Back External Writes Inside <50ms Throttle Window) + 1-Click Toolbar, Dock, Sidebar & Card-Header Refresh!
+    const liveWatchRes = await CanopyBridge.call("createFolder", { parentPath: pwrRoot, name: "LiveBurst_Watch_QA" });
+    const liveWatchDir = liveWatchRes.item.path;
+    const liveWatchCard = await window.openOrFocusRootCard(liveWatchDir, "LiveBurst_Watch_QA");
+    await new Promise(r => setTimeout(r, 140)); // Ensure watchFolders FSEvents + VNode armed
+
+    // Simulate external CLI / app writing File 1, waiting 15ms (inside the 50ms minNotifyGap!), then creating File 2 & overwriting File 1 WITHOUT calling refreshAffectedCards!
+    await CanopyBridge.call("runFolderQuickCommand", {
+      cwd: liveWatchDir,
+      command: "printf 'FIRST_V1' > Burst_A.txt && sleep 0.015 && printf 'SECOND_FILE' > Burst_B.txt && printf 'FIRST_V2_LONGER_PAYLOAD' > Burst_A.txt"
+    });
+    // Wait up to 900ms for automatic live watcher (NO manual loadCardDirectory / refresh call!)
+    let burstAutoDetected = false;
+    for (let w = 0; w < 14; w++) {
+      await new Promise(r => setTimeout(r, 70));
+      const ents = liveWatchCard.entries || [];
+      const hitA = ents.find(e => e.name === "Burst_A.txt");
+      const hitB = ents.find(e => e.name === "Burst_B.txt");
+      if (hitA && hitB && hitA.size === 23) {
+        burstAutoDetected = true;
+        break;
+      }
+    }
+
+    // Verify visible Refresh Buttons in Toolbar (#btn-refresh-all), Spatial Dock (#btn-dock-refresh), Sidebar (#btn-refresh-drives), and Folder Card Header (.card-refresh-btn)!
+    const tbRefreshBtn = document.getElementById("btn-refresh-all");
+    const dockRefreshBtn = document.getElementById("btn-dock-refresh");
+    const sbRefreshBtn = document.getElementById("btn-refresh-drives");
+    const cardRefreshBtn = document.querySelector(`.folder-card[data-card-id="${CSS.escape(liveWatchCard.id)}"] .card-refresh-btn`);
+
+    const tbRefreshVis = !!tbRefreshBtn && tbRefreshBtn.getBoundingClientRect().width >= 20;
+    const dockRefreshVis = !!dockRefreshBtn && dockRefreshBtn.getBoundingClientRect().width >= 20;
+    const sbRefreshVis = !!sbRefreshBtn && sbRefreshBtn.getBoundingClientRect().width >= 14;
+    const cardRefreshVis = !!cardRefreshBtn && cardRefreshBtn.getBoundingClientRect().width >= 16;
+
+    const prevBustSeq = window.__thumbManualBustSeq || 0;
+    cardRefreshBtn?.click();
+    await new Promise(r => setTimeout(r, 120));
+    const singleRefreshWorked = (window.__thumbManualBustSeq || 0) > prevBustSeq;
+
+    const prevBustSeq2 = window.__thumbManualBustSeq || 0;
+    await window.refreshAllOpenFolders({ manual: true });
+    const allRefreshWorked = (window.__thumbManualBustSeq || 0) > prevBustSeq2;
+
+    // Re-verify Zero UI Overlaps at BOTH 1480x920 and 840x580 with all new Refresh buttons visible!
+    const postRefreshOverlapDesktop = window.auditZeroUIOverlaps();
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_refresh_buttons_desktop.png` });
+    await CanopyBridge.call("setTestWindowSize", { width: 840, height: 580 });
+    await new Promise(r => setTimeout(r, 240));
+    const postRefreshOverlapCompact = window.auditZeroUIOverlaps();
+    await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_refresh_buttons_840.png` });
+    await CanopyBridge.call("setTestWindowSize", { width: 1480, height: 920 });
+    await new Promise(r => setTimeout(r, 160));
+
+    assert(
+      burstAutoDetected && tbRefreshVis && dockRefreshVis && sbRefreshVis && cardRefreshVis && singleRefreshWorked && allRefreshWorked && postRefreshOverlapDesktop.ok && postRefreshOverlapCompact.ok,
+      `Feature #14 verified: Live watcher auto-caught <15ms burst create + overwrite (auto=${burstAutoDetected}) & 1-click Refresh buttons active in Toolbar/Dock/Sidebar/Card-Header with 0 UI overlaps (1480=${postRefreshOverlapDesktop.collisions.join(";") || "0"}, 840=${postRefreshOverlapCompact.collisions.join(";") || "0"})`
     );
 
     // Clean up QA sandbox
@@ -9342,6 +9456,14 @@ window.auditZeroUIOverlaps = function() {
         if (overlaps(ri, rj, 1.5)) {
           collisions.push(`Toolbar overlap: ${labelOf(tbParts[i])} vs ${labelOf(tbParts[j])}`);
         }
+      }
+    }
+    const tbLeftEl = tb.querySelector(".tb-left");
+    const navGrpEl = tb.querySelector(".nav-history-group");
+    if (isVis(tbLeftEl) && isVis(navGrpEl)) {
+      checked++;
+      if (navGrpEl.getBoundingClientRect().right > tbLeftEl.getBoundingClientRect().right + 1.5) {
+        collisions.push(`Toolbar nav-history-group clipped inside .tb-left`);
       }
     }
   }

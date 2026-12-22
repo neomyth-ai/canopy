@@ -102,7 +102,8 @@ window.CanopyIcons = {
   fitBounds: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.6V2.8h2.8M13.5 5.6V2.8h-2.8M2.5 10.4v2.8h2.8M13.5 10.4v2.8h-2.8"/><rect x="5.4" y="5.4" width="5.2" height="5.2" rx="1"/></svg>`,
   aiAgent: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.9l1.35 3.15L12.5 6.4 9.35 7.75 8 10.9 6.65 7.75 3.5 6.4l3.15-1.35L8 1.9z"/><circle cx="12.6" cy="12.2" r="1.45"/><path d="M3.2 12.6h5.2"/></svg>`,
   undo: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 4.1L2.8 7.4l3.4 3.3"/><path d="M3.2 7.4h6.3a3.6 3.6 0 1 1 0 7.2H7.4"/></svg>`,
-  redo: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 4.1l3.4 3.3-3.4 3.3"/><path d="M12.8 7.4H6.5a3.6 3.6 0 1 0 0 7.2h2.1"/></svg>`
+  redo: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 4.1l3.4 3.3-3.4 3.3"/><path d="M12.8 7.4H6.5a3.6 3.6 0 1 0 0 7.2h2.1"/></svg>`,
+  refresh: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.1 6.2A5.3 5.3 0 0 0 3.7 4.7L2.6 5.9"/><polyline points="2.5 2.9 2.5 6.0 5.6 6.0"/><path d="M2.9 9.8a5.3 5.3 0 0 0 9.4 1.5l1.1-1.2"/><polyline points="13.5 13.1 13.5 10.0 10.4 10.0"/></svg>`
 };
 
 window.iconForEntry = function(entry, accentColor) {

@@ -43,8 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var fsEventStream: FSEventStreamRef?
     private var fsEventStreamPaths: [String] = []
     private var pendingImmediatePaths: Set<String> = []
+    private var pendingTrailingPaths: Set<String> = []
+    private var throttledRetryPaths: Set<String> = []
     private var isImmediateCheckScheduled: Bool = false
     private var trailingFollowUpWork: DispatchWorkItem?
+    private var throttledRetryWork: DispatchWorkItem?
     private var watchTimer: Timer?
     private var isWindowVisibleOnScreen: Bool = true
     private var cloudSyncPeakItems: Int = 0
@@ -255,14 +258,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         watchTimer = nil
         isWindowVisibleOnScreen = window?.occlusionState.contains(.visible) ?? true
         let isActive = NSApp.isActive
-        // Zero background timer wakeups when Canopy is unfocused, minimized, hidden (Cmd+H), or occluded!
-        // Local folders still update in <45ms via kernel kqueue vnodes + FSEventStream, and on activation
-        // appDidBecomeActive immediately reconciles any external/cloud changes.
-        guard isActive && isWindowVisibleOnScreen else { return }
-        let t = Timer.scheduledTimer(withTimeInterval: 3.5, repeats: true) { [weak self] _ in
+        // Zero background timer wakeups ONLY when Canopy is minimized, hidden (Cmd+H), or 100% occluded!
+        // Keep watching whenever Canopy is visible on screen (including side-by-side or on a second monitor
+        // while working in Finder, Chrome, Premiere, DaVinci, or Terminal) so CloudStorage & external drives update live!
+        guard isWindowVisibleOnScreen else { return }
+        let interval: TimeInterval = isActive ? 1.5 : 2.4
+        let t = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.checkWatchedFolders(isImmediate: false)
         }
-        t.tolerance = 0.75
+        t.tolerance = isActive ? 0.35 : 0.55
         RunLoop.main.add(t, forMode: .common)
         watchTimer = t
     }
@@ -273,6 +277,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         refreshWatchTimerSchedule()
         if !wasVisible && isWindowVisibleOnScreen {
             checkWatchedFolders(isImmediate: true)
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                guard let self = self else { return }
+                let sidebar = FSInspector.discoverSidebar(indexDB: self.indexDB)
+                self.emitToJS("volumesChangedSilent", payload: sidebar)
+            }
         }
     }
 
@@ -282,8 +291,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         emitToJS("appActivityChanged", payload: ["active": true])
         let hkActive = (spotlightController?.hotKeyEnabled ?? true)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
             let permSnap = PulseSystemCare.inspectPermissionsStatus(globalHotKeyActive: hkActive)
-            self?.emitToJS("permissionsUpdated", payload: permSnap)
+            self.emitToJS("permissionsUpdated", payload: permSnap)
+            let sidebar = FSInspector.discoverSidebar(indexDB: self.indexDB)
+            self.emitToJS("volumesChangedSilent", payload: sidebar)
         }
         checkWatchedFolders(isImmediate: true)
         refreshWatchTimerSchedule()
@@ -327,6 +339,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         hasher.combine(dirStat.st_ino)
         hasher.combine(dirStat.st_mtimespec.tv_sec)
         hasher.combine(dirStat.st_mtimespec.tv_nsec)
+        hasher.combine(dirStat.st_ctimespec.tv_sec)
+        hasher.combine(dirStat.st_ctimespec.tv_nsec)
 
         var names: [String] = []
         while let ep = readdir(dp) {
@@ -344,31 +358,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         for n in names {
             hasher.combine(n)
         }
-        // Inspect individual child sizes & mtimes for typical folders so hydrating CloudStorage files & overwrites trigger live refresh
-        if names.count <= 600 {
+        // Inspect individual child inodes, sizes, mtimes & ctimes up to 4,000 items so hydrating CloudStorage files,
+        // atomic saves (temp -> target), Finder tag edits, and in-place renders/downloads ALWAYS trigger live refresh!
+        if names.count <= 4000 {
             let prefix = path == "/" ? "/" : (path + "/")
             for n in names {
                 var cst = stat()
                 if lstat(prefix + n, &cst) == 0 {
+                    hasher.combine(cst.st_ino)
                     hasher.combine(cst.st_mode)
                     hasher.combine(cst.st_size)
                     hasher.combine(cst.st_mtimespec.tv_sec)
                     hasher.combine(cst.st_mtimespec.tv_nsec)
+                    hasher.combine(cst.st_ctimespec.tv_sec)
+                    hasher.combine(cst.st_ctimespec.tv_nsec)
                 }
             }
         }
         return hasher.finalize()
     }
 
-    private func recordDeliveredSignature(for path: String) {
+    private static func canonicalPathVariants(for rawPath: String) -> Set<String> {
+        let trimmed = (rawPath.count > 1 && rawPath.hasSuffix("/")) ? String(rawPath.dropLast()) : rawPath
+        var variants: Set<String> = []
+        let addForms = { (p: String) in
+            guard !p.isEmpty else { return }
+            let clean = (p.count > 1 && p.hasSuffix("/")) ? String(p.dropLast()) : p
+            variants.insert(clean)
+            variants.insert(clean.precomposedStringWithCanonicalMapping)
+            variants.insert(clean.decomposedStringWithCanonicalMapping)
+            let dataPrefix = "/System/Volumes/Data/"
+            if clean.hasPrefix(dataPrefix) {
+                let stripped = "/" + String(clean.dropFirst(dataPrefix.count))
+                variants.insert(stripped)
+                variants.insert(stripped.precomposedStringWithCanonicalMapping)
+                variants.insert(stripped.decomposedStringWithCanonicalMapping)
+            } else if clean != "/" {
+                let prefixed = "/System/Volumes/Data" + clean
+                variants.insert(prefixed)
+                variants.insert(prefixed.precomposedStringWithCanonicalMapping)
+            }
+        }
+        addForms(trimmed)
+        addForms((trimmed as NSString).resolvingSymlinksInPath)
+        var realBuf = [CChar](repeating: 0, count: Int(PATH_MAX))
+        if Darwin.realpath(trimmed, &realBuf) != nil {
+            addForms(String(cString: realBuf))
+        }
+        return variants
+    }
+
+    private func recordDeliveredSignature(for path: String, precomputedSig: Int? = nil, postCheckSig: Int? = nil) {
         if path.hasPrefix("__") { return }
-        let sig = Self.computeDirectorySignature(atPath: path)
+        let sig = precomputedSig ?? Self.computeDirectorySignature(atPath: path)
         watchQueue.async { [weak self] in
-            self?.lastDeliveredSignatures[path] = sig
+            guard let self = self else { return }
+            self.lastDeliveredSignatures[path] = sig
+            if let post = postCheckSig, post != sig {
+                // Disk mutated while listDirectory was mid-flight — schedule an immediate follow-up refresh!
+                self.scheduleImmediateCheckLocked(for: [path])
+            }
         }
     }
 
-    private func updateWatchedFolders(_ paths: [String]) {
+    private func updateWatchedFolders(_ paths: [String], forceReset: Bool = false) {
         let mappedPaths = paths.compactMap { raw -> String? in
             if raw.isEmpty || raw.hasPrefix("__") { return nil }
             if let arc = PowerArchiveEngine.locate(raw) {
@@ -379,6 +432,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let cleanSet = Set(mappedPaths)
         watchQueue.async { [weak self] in
             guard let self = self else { return }
+            if forceReset {
+                for (_, src) in self.vnodeSources {
+                    src.cancel()
+                }
+                self.vnodeSources.removeAll()
+                self.lastDeliveredSignatures.removeAll()
+                self.lastNotifiedAt.removeAll()
+                self.throttledRetryPaths.removeAll()
+                self.watchedFolderSet.removeAll()
+                self.stopFSEventStreamLocked()
+            }
+
             let removed = self.watchedFolderSet.subtracting(cleanSet)
             for p in removed {
                 if let src = self.vnodeSources.removeValue(forKey: p) {
@@ -386,17 +451,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 }
                 self.lastDeliveredSignatures.removeValue(forKey: p)
                 self.lastNotifiedAt.removeValue(forKey: p)
+                self.throttledRetryPaths.remove(p)
             }
 
             let added = cleanSet.subtracting(self.watchedFolderSet)
             self.watchedFolderSet = cleanSet
 
             var realMap: [String: Set<String>] = [:]
+            var streamRoots: Set<String> = []
             for p in cleanSet {
                 let trimmed = p.count > 1 && p.hasSuffix("/") ? String(p.dropLast()) : p
-                realMap[trimmed, default: []].insert(p)
+                streamRoots.insert(trimmed)
                 let resolved = (trimmed as NSString).resolvingSymlinksInPath
-                realMap[resolved, default: []].insert(p)
+                streamRoots.insert(resolved)
+                for variant in Self.canonicalPathVariants(for: trimmed) {
+                    realMap[variant, default: []].insert(p)
+                }
             }
             self.realPathToCardPaths = realMap
 
@@ -404,12 +474,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 self.armVNodeWatcherLocked(for: p)
             }
 
-            let sortedWatchRoots = Array(realMap.keys).sorted()
+            let sortedWatchRoots = Array(streamRoots).sorted()
             if sortedWatchRoots != self.fsEventStreamPaths {
                 self.rebuildFSEventStreamLocked(paths: sortedWatchRoots)
             }
 
-            self.evaluateWatchedFoldersLocked(candidates: nil, isImmediateEvent: true)
+            if !forceReset {
+                self.evaluateWatchedFoldersLocked(candidates: nil, isImmediateEvent: true)
+            } else {
+                self.evaluateCloudSyncLocked()
+            }
         }
     }
 
@@ -498,12 +572,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         var matched: Set<String> = []
         for raw in eventPaths {
             let clean = raw.count > 1 && raw.hasSuffix("/") ? String(raw.dropLast()) : raw
-            if let hits = realPathToCardPaths[clean] {
-                matched.formUnion(hits)
+            for key in [clean, clean.precomposedStringWithCanonicalMapping, clean.decomposedStringWithCanonicalMapping] {
+                if let hits = realPathToCardPaths[key] {
+                    matched.formUnion(hits)
+                }
             }
             let parent = (clean as NSString).deletingLastPathComponent
-            if let parentHits = realPathToCardPaths[parent] {
-                matched.formUnion(parentHits)
+            for key in [parent, parent.precomposedStringWithCanonicalMapping, parent.decomposedStringWithCanonicalMapping] {
+                if let parentHits = realPathToCardPaths[key] {
+                    matched.formUnion(parentHits)
+                }
             }
         }
         if !matched.isEmpty {
@@ -523,14 +601,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 self.evaluateWatchedFoldersLocked(candidates: batch, isImmediateEvent: true)
             }
         }
-        // Trailing follow-up pass 340ms later catches completed file writes & CloudStorage hydration
+        // Accumulate trailing follow-up paths (never canceling another folder's pending 320ms follow-up!)
+        pendingTrailingPaths.formUnion(paths)
         trailingFollowUpWork?.cancel()
-        let trailingTargets = paths
         let follow = DispatchWorkItem { [weak self] in
-            self?.evaluateWatchedFoldersLocked(candidates: trailingTargets, isImmediateEvent: true)
+            guard let self = self else { return }
+            let batch = self.pendingTrailingPaths
+            self.pendingTrailingPaths.removeAll()
+            if !batch.isEmpty {
+                self.evaluateWatchedFoldersLocked(candidates: batch, isImmediateEvent: true)
+            }
         }
         trailingFollowUpWork = follow
-        watchQueue.asyncAfter(deadline: .now() + 0.34, execute: follow)
+        watchQueue.asyncAfter(deadline: .now() + 0.32, execute: follow)
+    }
+
+    private func scheduleThrottledRetryLocked(after delay: TimeInterval) {
+        throttledRetryWork?.cancel()
+        let retryDelay = max(0.055, min(1.0, delay))
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            let batch = self.throttledRetryPaths
+            self.throttledRetryPaths.removeAll()
+            self.throttledRetryWork = nil
+            if !batch.isEmpty {
+                self.evaluateWatchedFoldersLocked(candidates: batch, isImmediateEvent: true)
+            }
+        }
+        throttledRetryWork = work
+        watchQueue.asyncAfter(deadline: .now() + retryDelay, execute: work)
     }
 
     private func checkWatchedFolders(isImmediate: Bool = false) {
@@ -545,22 +644,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         guard !targets.isEmpty else { return }
 
         let now = Date().timeIntervalSince1970
-        let minNotifyGap: TimeInterval = isImmediateEvent ? 0.05 : 0.75
+        let minNotifyGap: TimeInterval = isImmediateEvent ? 0.05 : 0.45
         var changed: [String] = []
+        var earliestRetryDelay: TimeInterval?
 
         var sawActiveTransferTarget = false
         for path in targets {
             if path.hasPrefix("__") { continue }
-            // Coalesce watcher storm during active multi-file transfers so FSEvents/VNode don't hammer disk & SQLite every 45ms
+            // Coalesce watcher storm during active multi-file transfers while guaranteeing a trailing refresh when the gap elapses
             if FileOps.isActivelyTransferring(in: path) {
                 sawActiveTransferTarget = true
-                if now - (lastNotifiedAt[path] ?? 0) < 0.85 {
+                let elapsed = now - (lastNotifiedAt[path] ?? 0)
+                if elapsed < 0.85 {
+                    throttledRetryPaths.insert(path)
+                    let rem = (0.85 - elapsed) + 0.03
+                    earliestRetryDelay = earliestRetryDelay.map { min($0, rem) } ?? rem
                     continue
                 }
-            }
-            // Skip redundant polling on local SSD folders that already have active kernel vnode + FSEvents watchers
-            if !isImmediateEvent && vnodeSources[path] != nil && !FSInspector.isCloudPath(path) {
-                continue
             }
             let curSig = Self.computeDirectorySignature(atPath: path)
             // Re-arm VNode watcher if a previously missing folder just appeared on disk
@@ -570,14 +670,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let deliveredSig = lastDeliveredSignatures[path] {
                 if curSig != deliveredSig {
                     let effectiveGap: TimeInterval = FileOps.isActivelyTransferring(in: path) ? 0.85 : minNotifyGap
-                    if now - (lastNotifiedAt[path] ?? 0) >= effectiveGap {
+                    let elapsed = now - (lastNotifiedAt[path] ?? 0)
+                    if elapsed >= effectiveGap {
                         lastNotifiedAt[path] = now
+                        throttledRetryPaths.remove(path)
                         changed.append(path)
+                    } else {
+                        // NEVER drop a rapid burst change inside effectiveGap — guarantee trailing re-check!
+                        throttledRetryPaths.insert(path)
+                        let rem = (effectiveGap - elapsed) + 0.02
+                        earliestRetryDelay = earliestRetryDelay.map { min($0, rem) } ?? rem
                     }
                 }
             } else {
                 lastDeliveredSignatures[path] = curSig
             }
+        }
+
+        if let delay = earliestRetryDelay {
+            scheduleThrottledRetryLocked(after: delay)
         }
 
         if !changed.isEmpty {
@@ -781,15 +892,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
         case "watchFolders":
             let paths = args["paths"] as? [String] ?? []
-            updateWatchedFolders(paths)
+            let forceReset = args["forceReset"] as? Bool ?? false
+            updateWatchedFolders(paths, forceReset: forceReset)
             reply(["ok": true])
+
+        case "forceRefreshAll":
+            let paths = args["paths"] as? [String] ?? []
+            PowerGitEngine.invalidateCache()
+            updateWatchedFolders(paths, forceReset: true)
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                guard let self = self else { return }
+                let sidebar = FSInspector.discoverSidebar(indexDB: self.indexDB)
+                reply([
+                    "ok": true,
+                    "sidebar": sidebar,
+                    "indexStatus": self.indexDB.statusDict(),
+                    "undoStatus": PowerUndoManager.shared.statusDict()
+                ])
+            }
 
         case "listDir", "list":
             let path = args["path"] as? String ?? "/"
             let showHidden = args["showHidden"] as? Bool ?? false
             let calcSizes = args["calculateSizes"] as? Bool ?? false
+            let force = args["force"] as? Bool ?? false
             DispatchQueue.global(qos: .userInteractive).async { [weak self] in
                 guard let self = self else { return }
+                if force {
+                    PowerGitEngine.invalidateCache()
+                }
+                let preSig = path.hasPrefix("__") ? 0 : Self.computeDirectorySignature(atPath: path)
                 let res = FileOps.listDirectory(
                     path: path,
                     showHidden: showHidden,
@@ -802,7 +934,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                         self?.emitToJS("folderSizesUpdated", payload: ["parentPath": parentPath, "updates": updates])
                     }
                 )
-                self.recordDeliveredSignature(for: path)
+                let postSig = path.hasPrefix("__") ? 0 : Self.computeDirectorySignature(atPath: path)
+                self.recordDeliveredSignature(for: path, precomputedSig: preSig, postCheckSig: postSig)
                 reply(res)
             }
 

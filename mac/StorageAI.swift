@@ -124,16 +124,28 @@ enum StorageAI {
         let mtime: Double
     }
 
+    private static let appsCacheLock = NSLock()
+    private static var cachedAppsScan: (ts: CFAbsoluteTime, apps: [InstalledAppInfo], tokens: Set<String>)? = nil
+
     private static func scanInstalledApplications() -> (apps: [InstalledAppInfo], tokens: Set<String>) {
+        let nowTs = CFAbsoluteTimeGetCurrent()
+        appsCacheLock.lock()
+        if let hit = cachedAppsScan, (nowTs - hit.ts) < 45.0 {
+            appsCacheLock.unlock()
+            return (hit.apps, hit.tokens)
+        }
+        appsCacheLock.unlock()
+
         let fm = FileManager.default
         let roots = [
             URL(fileURLWithPath: "/Applications"),
             fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
         ]
+        let mdDeadline = CFAbsoluteTimeGetCurrent() + 0.24
         var apps: [InstalledAppInfo] = []
         var tokens: Set<String> = []
         for d in roots {
-            guard let items = try? fm.contentsOfDirectory(at: d, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { continue }
+            guard let items = try? fm.contentsOfDirectory(at: d, includingPropertiesForKeys: [.contentModificationDateKey, .totalFileAllocatedSizeKey, .fileSizeKey], options: [.skipsHiddenFiles]) else { continue }
             for u in items where u.pathExtension.lowercased() == "app" {
                 let stem = u.deletingPathExtension().lastPathComponent
                 let low = stem.lowercased()
@@ -142,21 +154,32 @@ enum StorageAI {
                 for word in low.split(whereSeparator: { !$0.isLetter && !$0.isNumber }) where word.count >= 4 {
                     tokens.insert(String(word))
                 }
-                let md = NSMetadataItem(url: u)
-                let sz = (md?.value(forAttribute: kMDItemFSSize as String) as? NSNumber)?.int64Value ?? 0
-                let lastUsedDate = md?.value(forAttribute: kMDItemLastUsedDate as String) as? Date
-                let mtime = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0
+                let rv = try? u.resourceValues(forKeys: [.contentModificationDateKey, .totalFileAllocatedSizeKey, .fileSizeKey])
+                let mtime = rv?.contentModificationDate?.timeIntervalSince1970 ?? 0
+                var sz = Int64(rv?.totalFileAllocatedSize ?? rv?.fileSize ?? 0)
+                var lastUsed: Double = 0
+                if CFAbsoluteTimeGetCurrent() < mdDeadline, let md = NSMetadataItem(url: u) {
+                    if let mdSz = (md.value(forAttribute: kMDItemFSSize as String) as? NSNumber)?.int64Value, mdSz > 0 {
+                        sz = mdSz
+                    }
+                    if let lu = md.value(forAttribute: kMDItemLastUsedDate as String) as? Date {
+                        lastUsed = lu.timeIntervalSince1970
+                    }
+                }
                 apps.append(InstalledAppInfo(
                     name: stem,
                     bundleName: u.lastPathComponent,
                     path: u.path,
                     size: sz,
-                    lastUsed: lastUsedDate?.timeIntervalSince1970 ?? 0,
+                    lastUsed: lastUsed,
                     mtime: mtime
                 ))
             }
         }
         apps.sort { $0.size > $1.size }
+        appsCacheLock.lock()
+        cachedAppsScan = (CFAbsoluteTimeGetCurrent(), apps, tokens)
+        appsCacheLock.unlock()
         return (apps, tokens)
     }
 
@@ -538,7 +561,7 @@ enum StorageAI {
             let cloudSQL = """
             SELECT volume_uuid, cloud_state, COUNT(*), COALESCE(SUM(size), 0)
             FROM entries
-            WHERE volume_uuid LIKE 'cloud:%' AND is_dir = 0
+            WHERE volume_uuid >= 'cloud:' AND volume_uuid < 'cloud;' AND is_dir = 0
             GROUP BY volume_uuid, cloud_state;
             """
             if sqlite3_prepare_v2(db, cloudSQL, -1, &cloudStmt, nil) == SQLITE_OK {
