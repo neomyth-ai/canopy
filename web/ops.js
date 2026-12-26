@@ -9428,6 +9428,15 @@ window.runCanopyShowcaseCapture = async function(outDir) {
 
 /* ==================== APP-WIDE ZERO-OVERLAP DOM BOUNDING-BOX VERIFIER ==================== */
 window.auditZeroUIOverlaps = function() {
+  // Settle any pending 180ms HUD CSS transitions on headless/unfocused CI compositors before measuring resting layout
+  for (const id of ["canvas-top-hud-rail", "minimap-container", "spatial-dock", "inspector-drawer", "shelf-drawer"]) {
+    const el = document.getElementById(id);
+    if (el && typeof el.getAnimations === "function") {
+      el.getAnimations().forEach(anim => {
+        try { if (anim && typeof anim.finish === "function") anim.finish(); } catch (_) {}
+      });
+    }
+  }
   const collisions = [];
   let checked = 0;
 

@@ -1501,7 +1501,12 @@ pub fn probe_git_status_fast(dir_norm: &str) -> Value {
     let mut untracked = 0usize;
     for (idx, line) in text.lines().enumerate() {
         if idx == 0 && line.starts_with("## ") {
-            let b = line[3..].split("...").next().unwrap_or("HEAD").trim();
+            let raw_hdr = line[3..].trim();
+            let cleaned = raw_hdr
+                .strip_prefix("No commits yet on ")
+                .or_else(|| raw_hdr.strip_prefix("Initial commit on "))
+                .unwrap_or(raw_hdr);
+            let b = cleaned.split("...").next().unwrap_or("HEAD").trim();
             branch = b.split_whitespace().next().unwrap_or("HEAD").to_string();
         } else if line.starts_with("??") {
             untracked += 1;

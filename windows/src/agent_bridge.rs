@@ -2004,13 +2004,15 @@ pub fn run_windows_environment_and_power_tests() -> Value {
     );
 
     // Env 11: Low RAM Working-Set Budget (< 65 MB native process footprint)
+    let active_ram_bytes = crate::power::current_process_working_set_bytes();
+    let active_ram_mb = (active_ram_bytes as f64) / (1024.0 * 1024.0);
     crate::power::trim_working_set_gentle();
-    let ram_bytes = crate::power::current_process_working_set_bytes();
-    let ram_mb = (ram_bytes as f64) / (1024.0 * 1024.0);
+    let trimmed_ram_bytes = crate::power::current_process_working_set_bytes();
+    let trimmed_ram_mb = (trimmed_ram_bytes as f64) / (1024.0 * 1024.0);
     check(
         "env11_low_ram_footprint_under_65mb",
-        ram_mb < 65.0,
-        format!("working_set={:.2} MB", ram_mb),
+        active_ram_mb < 65.0 && trimmed_ram_mb < 65.0,
+        format!("active={:.2} MB, minimized_trimmed={:.2} MB", active_ram_mb, trimmed_ram_mb),
     );
 
     // Env 12: Zero-Drain Quiescent Idle CPU Budget (< 0.5% CPU over 1.6s idle window!)
@@ -2035,7 +2037,8 @@ pub fn run_windows_environment_and_power_tests() -> Value {
         "ok": failed.is_empty(),
         "platform": "windows",
         "arch": std::env::consts::ARCH,
-        "workingSetMB": (ram_mb * 100.0).round() / 100.0,
+        "workingSetMB": (active_ram_mb * 100.0).round() / 100.0,
+        "trimmedIdleMB": (trimmed_ram_mb * 100.0).round() / 100.0,
         "idleCpuPercent": idle_cpu,
         "passedCount": checks.len() - failed.len(),
         "totalCount": checks.len(),

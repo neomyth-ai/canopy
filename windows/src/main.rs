@@ -2577,6 +2577,9 @@ fn main() {
                     let ok = capture_window_png(win_for(target), &out_path);
                     if hide_after {
                         win_for(target).set_visible(false);
+                        if main_win.is_visible() {
+                            main_win.set_focus();
+                        }
                     }
                     let reply_json = json!({ "ok": ok, "path": out_path });
                     let _ = main_wv.evaluate_script(&format!(
