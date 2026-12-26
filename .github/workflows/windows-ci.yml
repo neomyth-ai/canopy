@@ -173,7 +173,7 @@ jobs:
             Copy-Item "windows\target\$($pair.Triple)\release\Canopy.exe" -Destination $stage
             Copy-Item "windows\target\$($pair.Triple)\release\canopy-cli.exe" -Destination $stage
             Copy-Item "README.md", "LICENSE", "CHANGELOG.md" -Destination $stage -ErrorAction SilentlyContinue
-            $zipOut = Join-Path (Resolve-Path "build").Path "Canopy-$ver-Windows-$($pair.Arch)-Portable.zip"
+            $zipOut = Join-Path (Resolve-Path "build").Path "Windows-Canopy-$ver-$($pair.Arch)-Portable.zip"
             if (Test-Path $zipOut) { Remove-Item -Force $zipOut }
             Compress-Archive -Path "$stage\*" -DestinationPath $zipOut
           }
@@ -207,8 +207,8 @@ jobs:
           name: canopy-windows-packages
           path: |
             build/Canopy-Setup-*-Windows-x64.exe
-            build/Canopy-*-Windows-x64-Portable.zip
-            build/Canopy-*-Windows-arm64-Portable.zip
+            build/Windows-Canopy-*-x64-Portable.zip
+            build/Windows-Canopy-*-arm64-Portable.zip
           if-no-files-found: error
 
       - name: Upload Windows QA Logs & Screenshots

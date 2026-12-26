@@ -28,8 +28,8 @@ if [ "$DO_PUSH" = "--push" ]; then
   ASSETS=("$ROOT/build/Canopy.app.zip" "$ROOT/build/Canopy-${VER}.dmg")
   for win_pkg in \
     "$ROOT/build/win_release/Canopy-Setup-${VER}-Windows-x64.exe" \
-    "$ROOT/build/win_release/Canopy-${VER}-Windows-x64-Portable.zip" \
-    "$ROOT/build/win_release/Canopy-${VER}-Windows-arm64-Portable.zip"; do
+    "$ROOT/build/win_release/Windows-Canopy-${VER}-x64-Portable.zip" \
+    "$ROOT/build/win_release/Windows-Canopy-${VER}-arm64-Portable.zip"; do
     if [ -f "$win_pkg" ]; then
       ASSETS+=("$win_pkg")
     fi
