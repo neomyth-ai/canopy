@@ -76,7 +76,7 @@ const FONT_PRESETS = {
     sub: "Spatial Geometric",
     defaultForTheme: "aurora",
     defaultForLabel: "Aurora Default",
-    stack: '"Avenir Next", "Avenir", -apple-system, BlinkMacSystemFont, sans-serif'
+    stack: '"Avenir Next", "Avenir", "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif'
   },
   "rounded": {
     id: "rounded",
@@ -85,7 +85,7 @@ const FONT_PRESETS = {
     sub: "Apple Optical Rounded",
     defaultForTheme: "glassmorphism",
     defaultForLabel: "Glass Default",
-    stack: 'ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif'
+    stack: 'ui-rounded, "SF Pro Rounded", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif'
   },
   "swiss": {
     id: "swiss",
@@ -94,7 +94,7 @@ const FONT_PRESETS = {
     sub: "Swiss Neo-Grotesque",
     defaultForTheme: "bento",
     defaultForLabel: "Bento Default",
-    stack: '"Helvetica Neue", Helvetica, -apple-system, Arial, sans-serif'
+    stack: '"Helvetica Neue", Helvetica, "Segoe UI", -apple-system, Arial, sans-serif'
   },
   "mono": {
     id: "mono",
@@ -103,7 +103,7 @@ const FONT_PRESETS = {
     sub: "Technical Brutalist",
     defaultForTheme: "neobrutalism",
     defaultForLabel: "Brutal Default",
-    stack: 'ui-monospace, "SF Mono", Menlo, Monaco, monospace'
+    stack: 'ui-monospace, "SF Mono", "Cascadia Code", "Consolas", Menlo, Monaco, monospace'
   },
   "editorial": {
     id: "editorial",
@@ -112,7 +112,7 @@ const FONT_PRESETS = {
     sub: "Editorial Cinema Serif",
     defaultForTheme: "cinema",
     defaultForLabel: "Cinema Default",
-    stack: 'ui-serif, "New York", Charter, "Iowan Old Style", Georgia, serif'
+    stack: 'ui-serif, "New York", Charter, "Iowan Old Style", "Constantia", Georgia, serif'
   }
 };
 window.THEME_LABELS = THEME_LABELS;
@@ -127,8 +127,48 @@ const SCENIC_WALLPAPERS = {
   "pastel-prism": `radial-gradient(at 16% 18%, #fde68a 0px, transparent 52%), radial-gradient(at 82% 20%, #ddd6fe 0px, transparent 52%), radial-gradient(at 74% 82%, #bae6fd 0px, transparent 54%), radial-gradient(at 22% 80%, #fbcfe8 0px, transparent 52%), linear-gradient(135deg, #f8fafc, #e2e8f0)`
 };
 
+window.IS_WINDOWS = Boolean(
+  window.__CANOPY_PLATFORM__ === "windows" ||
+  /Win(32|64|dows)/i.test((navigator && (navigator.platform || navigator.userAgent)) || "")
+);
+if (window.IS_WINDOWS) {
+  document.documentElement.setAttribute("data-platform", "windows");
+}
+
+window.isFsRootPath = function(p) {
+  if (!p) return true;
+  const s = String(p).replace(/\\/g, "/");
+  return s === "/" || /^[A-Za-z]:\/?$/.test(s) || /^\/\/[^/]+\/[^/]+\/?$/.test(s);
+};
+
+window.parentFsPath = function(p) {
+  if (!p) return window.IS_WINDOWS ? "C:/" : "/";
+  const s = String(p).replace(/\\/g, "/").replace(/\/+$/, "");
+  if (s === "" || s === "/") return "/";
+  if (/^[A-Za-z]:$/.test(s)) return s + "/";
+  if (/^\/\/[^/]+\/[^/]+$/.test(s)) return s;
+  const idx = s.lastIndexOf("/");
+  if (idx <= 0) return "/";
+  const head = s.slice(0, idx);
+  return /^[A-Za-z]:$/.test(head) ? head + "/" : head;
+};
+
+window.canopyThumbUrl = function(kind, query) {
+  return window.IS_WINDOWS
+    ? `http://canopy-thumb.localhost/${kind}?${query}`
+    : `canopy-thumb://${kind}?${query}`;
+};
+
 window.CanopyBridge = {
   async call(cmd, args = {}) {
+    if (typeof window.__canopyInvoke === "function") {
+      try {
+        const raw = await window.__canopyInvoke("canopy", { cmd, args });
+        return typeof raw === "string" ? JSON.parse(raw) : (raw || {});
+      } catch (e) {
+        return { error: String(e) };
+      }
+    }
     if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.canopy) {
       return { error: "No native bridge" };
     }
@@ -314,7 +354,7 @@ window.updateNavButtons = function() {
   if (bBack) bBack.disabled = !AppState.navBackStack || AppState.navBackStack.length === 0;
   if (bFwd) bFwd.disabled = !AppState.navForwardStack || AppState.navForwardStack.length === 0;
   const active = AppState.cards.find(c => c.id === AppState.activeCardId);
-  if (bUp) bUp.disabled = !active || active.isVirtual || active.path === "/";
+  if (bUp) bUp.disabled = !active || active.isVirtual || window.isFsRootPath(active.path);
 };
 
 window.navigateBack = async function() {
@@ -351,7 +391,7 @@ window.navigateForward = async function() {
 
 window.navigateEnclosingFolder = async function() {
   const active = AppState.cards.find(c => c.id === AppState.activeCardId);
-  if (!active || active.isVirtual || active.path === "/") return;
+  if (!active || active.isVirtual || window.isFsRootPath(active.path)) return;
   if (active.parentId) {
     const pCard = AppState.cards.find(c => c.id === active.parentId);
     if (pCard) {
@@ -360,7 +400,7 @@ window.navigateEnclosingFolder = async function() {
       return;
     }
   }
-  const parentPath = active.path.split("/").slice(0, -1).join("/") || "/";
+  const parentPath = window.parentFsPath(active.path);
   let parentCard = AppState.cards.find(c => c.path === parentPath);
   if (!parentCard) {
     parentCard = await window.openOrFocusRootCard(parentPath);
@@ -1711,7 +1751,7 @@ window.setActiveCard = function(cardId) {
     let parentLabel = "";
     if (card.parentId && byId.has(card.parentId)) {
       parentLabel = byId.get(card.parentId).name || "";
-    } else if (!card.isVirtual && card.path && card.path !== "/") {
+    } else if (!card.isVirtual && card.path && !window.isFsRootPath(card.path)) {
       const segs = card.path.split("/").filter(Boolean);
       if (segs.length >= 2) parentLabel = segs[segs.length - 2];
     }
@@ -1856,7 +1896,8 @@ window.refreshSingleCard = async function(cardOrId, opts = {}) {
   }
   if (AppState.showInspector && AppState.selectedPaths.size === 1) {
     const selPath = [...AppState.selectedPaths][0];
-    if (selPath === card.path || selPath.startsWith((card.path === "/" ? "" : card.path) + "/")) {
+    const basePrefix = card.path.endsWith("/") ? card.path : (card.path + "/");
+    if (selPath === card.path || selPath.startsWith(basePrefix)) {
       window.loadInspectorForPath && window.loadInspectorForPath(selPath);
     }
   }
@@ -2097,7 +2138,7 @@ window.renderCardDOM = function(card) {
       const thumbBust = window.__thumbManualBustSeq ? `&r=${window.__thumbManualBustSeq}` : "";
       const thumbVer = `${Math.floor(e.mtime || 0)}_${e.size || 0}${thumbBust}`;
       const thumbHTML = canThumb
-        ? `<img class="grid-thumb" loading="lazy" decoding="async" src="canopy-thumb://icon?path=${encodeURIComponent(e.path)}&size=144&v=${thumbVer}" alt="" />`
+        ? `<img class="grid-thumb" loading="lazy" decoding="async" src="${window.canopyThumbUrl("icon", `path=${encodeURIComponent(e.path)}&size=144&v=${thumbVer}`)}" alt="" />`
         : `<div class="grid-thumb">${iconForEntry(e, accent)}</div>`;
       return `
         <div class="grid-tile${isExp ? " expanded-branch" : ""}${isSel ? " selected" : ""}"
@@ -2332,8 +2373,8 @@ function attachCardInteractions(el, card) {
     const hdr = e.target.closest(".card-header");
     if (hdr && !e.target.closest("button") && e.button === 0) {
       e.stopPropagation();
-      // ⌘+Click on card header toggles multi-folder selection for instant grouping / alignment!
-      if (e.metaKey) {
+      // ⌘+Click (or Ctrl+Click on Windows) on card header toggles multi-folder selection for instant grouping / alignment!
+      if (window.IS_WINDOWS ? (e.ctrlKey || e.metaKey) : e.metaKey) {
         if (AppState.selectedCardIds.size === 0 && AppState.activeCardId && AppState.activeCardId !== card.id) {
           AppState.selectedCardIds.add(AppState.activeCardId);
         }
@@ -3460,6 +3501,10 @@ window.formatCompactPath = function(rawPath) {
     return `~ ▸ … ▸ ${segs.slice(-3).join(" ▸ ")}`;
   }
   const segs = p.split("/").filter(Boolean);
+  if (/^[A-Za-z]:$/.test(segs[0] || "")) {
+    if (segs.length <= 4) return segs.join(" ▸ ");
+    return `${segs[0]} ▸ … ▸ ${segs.slice(-3).join(" ▸ ")}`;
+  }
   if (segs.length <= 4) return "/" + segs.join(" / ");
   return `/${segs[0]} ▸ … ▸ ${segs.slice(-3).join(" ▸ ")}`;
 };
@@ -3472,7 +3517,9 @@ window.refreshSelectionHighlights = function() {
   const summary = document.getElementById("selection-summary");
   if (!summary) return;
   if (count === 0) {
-    summary.textContent = "Space: Quick Look · ⌘L: Lock Canvas · Drag: Move to Finder & Apps · ⌥Drag: Copy";
+    summary.textContent = window.IS_WINDOWS
+      ? "Space: Quick Preview · Ctrl+L: Lock Canvas · Drag: Move to Explorer & Apps · Alt+Drag: Copy"
+      : "Space: Quick Look · ⌘L: Lock Canvas · Drag: Move to Finder & Apps · ⌥Drag: Copy";
     summary.title = "Canopy Quick Shortcuts";
     delete summary.dataset.copyPath;
   } else if (count === 1) {
@@ -3571,6 +3618,12 @@ window.bootstrapCanopy = async function() {
   }
 
   const boot = await CanopyBridge.call("bootstrap");
+  if (boot.platform === "windows") {
+    window.IS_WINDOWS = true;
+    document.documentElement.setAttribute("data-platform", "windows");
+  }
+  AppState.tempDir = boot.tempDir || (window.IS_WINDOWS ? "C:/Windows/Temp" : "/tmp");
+  AppState.appsRootPath = boot.appsRootPath || (window.IS_WINDOWS ? "C:/Program Files" : "/Applications");
   AppState.isTestBuild = !!boot.isTestBuild;
   AppState.sidebar = boot.sidebar || AppState.sidebar;
   if (boot.indexStatus) window.updateIndexStatusBar(boot.indexStatus);

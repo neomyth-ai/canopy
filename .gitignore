@@ -1,9 +1,13 @@
 # Build outputs (published via GitHub Releases, not tracked in Git)
 build/
+windows/target/
 *.dmg
 *.app/
 *.app.zip
 *.iconset/
+*.exe
+*.msi
+*.pdb
 
 # HyperFrames render & audio scratch caches
 promo/.hyperframes/

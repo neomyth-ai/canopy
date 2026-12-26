@@ -42,7 +42,7 @@ window.refreshAffectedCards = async function(dirPaths) {
   await Promise.all(targets.map(c => window.loadCardDirectory(c)));
   if (AppState.showInspector && AppState.selectedPaths.size === 1) {
     const selPath = [...AppState.selectedPaths][0];
-    const selParent = norm(selPath.split("/").slice(0, -1).join("/") || "/");
+    const selParent = norm(window.parentFsPath ? window.parentFsPath(selPath) : (selPath.split("/").slice(0, -1).join("/") || "/"));
     if (set.has(selParent) || set.has(norm(selPath))) {
       window.loadInspectorForPath(selPath);
     }
@@ -51,7 +51,7 @@ window.refreshAffectedCards = async function(dirPaths) {
 
 /* ==================== ENTRY SELECTION & SUBFOLDER BRANCHING ==================== */
 window.handleEntryClick = function(e, card, path, isDir) {
-  if (e.metaKey) {
+  if (window.IS_WINDOWS ? (e.ctrlKey || e.metaKey) : e.metaKey) {
     if (AppState.selectedPaths.has(path)) AppState.selectedPaths.delete(path);
     else AppState.selectedPaths.add(path);
     AppState.lastClickedPath = path;
@@ -792,8 +792,8 @@ window.startInlineRename = async function(card, targetPath) {
     card._pendingRefreshAfterRename = false;
 
     // Optimistically update row dataset & entry in memory while rename executes
-    const parentDir = targetPath.split("/").slice(0, -1).join("/") || "/";
-    const optimisticPath = (parentDir === "/" ? "" : parentDir) + "/" + nextName;
+    const parentDir = window.parentFsPath ? window.parentFsPath(targetPath) : (targetPath.split("/").slice(0, -1).join("/") || "/");
+    const optimisticPath = (parentDir.endsWith("/") ? parentDir : (parentDir + "/")) + nextName;
     rowEl.dataset.entryPath = optimisticPath;
 
     const res = await CanopyBridge.call("rename", { path: targetPath, newName: nextName });
@@ -2054,7 +2054,7 @@ window.loadInspectorForPath = async function(path) {
     previewHTML = `
       <div class="insp-preview-wrap">
         <div class="insp-preview">
-          <img src="canopy-thumb://icon?path=${encodeURIComponent(path)}&size=560&v=${inspVer}" alt="${esc(d.name)}" />
+          <img src="${window.canopyThumbUrl("icon", `path=${encodeURIComponent(path)}&size=560&v=${inspVer}`)}" alt="${esc(d.name)}" />
         </div>
       </div>`;
   } else {
@@ -4043,7 +4043,7 @@ function renderCanopyStudio() {
             <div class="cp-list">
               ${(vitals.topProcesses || []).slice(0, 3).map(pr => `
                 <div class="cp-row" style="padding:7px 11px">
-                  ${pr.appPath ? `<img class="cp-row-icon" style="width:24px;height:24px" loading="lazy" src="canopy-thumb://icon?path=${encodeURIComponent(pr.appPath)}&size=48" alt="" />` : `<span class="cp-row-icon" style="width:24px;height:24px">⚙️</span>`}
+                  ${pr.appPath ? `<img class="cp-row-icon" style="width:24px;height:24px" loading="lazy" src="${window.canopyThumbUrl("icon", `path=${encodeURIComponent(pr.appPath)}&size=48`)}" alt="" />` : `<span class="cp-row-icon" style="width:24px;height:24px">⚙️</span>`}
                   <div class="cp-row-main"><div class="cp-row-title">${esc(pr.name)}</div></div>
                   <span class="cp-stamp">CPU ${Number(pr.cpuPercent || 0).toFixed(1)}%</span>
                   <div class="cp-row-metric">${window.formatBytes(pr.memBytes || 0, false)}</div>
@@ -4306,7 +4306,7 @@ function renderCanopyStudio() {
         const masterIdx = (suite.apps || []).indexOf(ap);
         return `
           <div class="cp-row">
-            <img class="cp-row-icon" loading="lazy" src="canopy-thumb://icon?path=${encodeURIComponent(ap.path)}&size=72" alt="" />
+            <img class="cp-row-icon" loading="lazy" src="${window.canopyThumbUrl("icon", `path=${encodeURIComponent(ap.path)}&size=72`)}" alt="" />
             <div class="cp-row-main">
               <div class="cp-row-title">${esc(ap.name)} <span style="font-weight:500;opacity:0.6;font-size:11.5px">v${esc(ap.version || "1.0")}</span></div>
               <div class="cp-row-sub">Bundle ${window.formatBytes(ap.appBytes || 0, false)} + ~/Library ${window.formatBytes(ap.supportBytes || 0, false)} (${ap.associatedCount || 0} linked folders)</div>
@@ -4458,7 +4458,7 @@ function renderCanopyStudio() {
               <div class="cp-list scrollable">
                 ${procs.map(pr => `
                   <div class="cp-row">
-                    ${pr.appPath ? `<img class="cp-row-icon" loading="lazy" src="canopy-thumb://icon?path=${encodeURIComponent(pr.appPath)}&size=64" alt="" />` : `<div class="cp-row-icon">⚙️</div>`}
+                    ${pr.appPath ? `<img class="cp-row-icon" loading="lazy" src="${window.canopyThumbUrl("icon", `path=${encodeURIComponent(pr.appPath)}&size=64`)}" alt="" />` : `<div class="cp-row-icon">⚙️</div>`}
                     <div class="cp-row-main">
                       <div class="cp-row-title">${esc(pr.name)}</div>
                       <div class="cp-row-sub">PID ${pr.pid} · CPU ${Number(pr.cpuPercent || 0).toFixed(1)}%</div>
@@ -5365,7 +5365,7 @@ window.openActivePathHierarchyMenu = function(x, y, card) {
   const guard = new Set();
   while (cur && !guard.has(cur)) {
     guard.add(cur);
-    let label = cur === "/" ? "Macintosh HD" : (cur.split("/").pop() || cur);
+    let label = cur === "/" ? "Macintosh HD" : (/^[A-Za-z]:\/?$/.test(cur) ? `Local Disk (${cur.slice(0, 2).toUpperCase()})` : (cur.split("/").pop() || cur));
     const low = label.toLowerCase();
     if (cur.includes("/Library/CloudStorage/") && cur.split("/Library/CloudStorage/")[1]?.indexOf("/") === -1) {
       if (low.startsWith("googledrive")) label = "Google Drive";
@@ -5378,10 +5378,10 @@ window.openActivePathHierarchyMenu = function(x, y, card) {
     const openMatch = AppState.cards.find(c => c.path === cur);
     ancestors.push({ path: cur, label, openCardId: openMatch ? openMatch.id : null, isCurrent: cur === card.path });
     // Stop cleanly at volume mount root or CloudStorage provider root or Home directory root
-    if (cur === "/" || /^\/Volumes\/[^/]+$/.test(cur)) break;
+    if (window.isFsRootPath(cur) || /^\/Volumes\/[^/]+$/.test(cur)) break;
     if (cur.includes("/Library/CloudStorage/") && cur.split("/Library/CloudStorage/")[1]?.indexOf("/") === -1) break;
     if (cur.endsWith("/Library/Mobile Documents/com~apple~CloudDocs")) break;
-    const next = cur.split("/").slice(0, -1).join("/") || "/";
+    const next = window.parentFsPath(cur);
     if (next === cur) break;
     cur = next;
   }
@@ -6005,7 +6005,7 @@ async function handleMenuCommand(cmd) {
     case "goDesktop": window.openOrFocusRootCard(`${AppState.sidebar.homePath}/Desktop`, "Desktop", "#10b981"); break;
     case "goDocuments": window.openOrFocusRootCard(`${AppState.sidebar.homePath}/Documents`, "Documents", "#3b82f6"); break;
     case "goDownloads": window.openOrFocusRootCard(`${AppState.sidebar.homePath}/Downloads`, "Downloads", "#a855f7"); break;
-    case "goApplications": window.openOrFocusRootCard("/Applications", "Applications"); break;
+    case "goApplications": window.openOrFocusRootCard(AppState.appsRootPath || (window.IS_WINDOWS ? "C:/Program Files" : "/Applications"), window.IS_WINDOWS ? "Program Files" : "Applications"); break;
     case "goToPath": {
       const p = prompt("Enter POSIX folder path to open on canvas:", AppState.sidebar.homePath || "/");
       if (p && p.trim()) window.openOrFocusRootCard(p.trim());
@@ -7529,51 +7529,52 @@ document.addEventListener("DOMContentLoaded", () => {
   let typeAheadBuffer = "";
   let typeAheadTimer = null;
 
-  // Keyboard Shortcuts (Complete macOS Finder Parity!)
+  // Keyboard Shortcuts (Complete macOS Finder & Windows File Explorer Parity!)
   window.addEventListener("keydown", async (e) => {
-    if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+    const pMod = window.IS_WINDOWS ? (e.ctrlKey || e.metaKey) : e.metaKey;
+    if (pMod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       window.openOmniPalette();
       return;
     }
-    if (e.metaKey && !e.altKey && (e.key === "/" || e.key === "?")) {
+    if (pMod && !e.altKey && (e.key === "/" || e.key === "?")) {
       e.preventDefault();
       window.openCanopyPlaybookModal("vsfinder");
       return;
     }
-    if (e.metaKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
+    if (pMod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
       e.preventDefault();
       window.toggleCanopyStudio();
       return;
     }
-    if (e.metaKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "m") {
+    if (pMod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "m") {
       e.preventDefault();
       window.openAIAgentHubModal();
       return;
     }
-    if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+    if (pMod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
       e.preventDefault();
       window.toggleCanvasLock();
       return;
     }
-    if (e.metaKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+    if (pMod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
       e.preventDefault();
       window.toggleActiveGroupOrCardSpotLock();
       return;
     }
-    if (e.metaKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === "g") {
+    if (pMod && e.altKey && !e.shiftKey && e.key.toLowerCase() === "g") {
       e.preventDefault();
       window.createSpatialGroup();
       return;
     }
-    if (e.metaKey && e.altKey && e.shiftKey && e.key.toLowerCase() === "g") {
+    if (pMod && e.altKey && e.shiftKey && e.key.toLowerCase() === "g") {
       e.preventDefault();
       const activeC = getActiveCard();
       const gid = AppState.activeGroupId || (activeC && activeC.groupId);
       if (gid) window.ungroupSpatialGroup(gid, false);
       return;
     }
-    if (e.metaKey && e.altKey && e.key.toLowerCase() === "n") {
+    if (pMod && e.altKey && e.key.toLowerCase() === "n") {
       e.preventDefault();
       window.addSpatialNote({ style: "note" });
       return;
@@ -7587,28 +7588,28 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    if (e.metaKey && !e.shiftKey && !e.altKey && e.key === "[") {
+    if ((pMod && !e.shiftKey && !e.altKey && e.key === "[") || (window.IS_WINDOWS && e.altKey && !e.shiftKey && !e.ctrlKey && e.key === "ArrowLeft")) {
       e.preventDefault();
       await window.navigateBack();
       return;
     }
-    if (e.metaKey && !e.shiftKey && !e.altKey && e.key === "]") {
+    if ((pMod && !e.shiftKey && !e.altKey && e.key === "]") || (window.IS_WINDOWS && e.altKey && !e.shiftKey && !e.ctrlKey && e.key === "ArrowRight")) {
       e.preventDefault();
       await window.navigateForward();
       return;
     }
-    if (e.metaKey && e.key === "ArrowUp") {
+    if ((pMod && e.key === "ArrowUp") || (window.IS_WINDOWS && e.altKey && e.key === "ArrowUp")) {
       e.preventDefault();
       await window.navigateEnclosingFolder();
       return;
     }
 
-    if (e.metaKey && e.altKey && e.key === "Backspace") {
+    if ((e.metaKey && e.altKey && e.key === "Backspace") || (window.IS_WINDOWS && e.shiftKey && e.key === "Delete")) {
       e.preventDefault();
       await window.deleteSelectedImmediately();
       return;
     }
-    if (e.metaKey && !e.shiftKey && !e.altKey && e.key === "Backspace") {
+    if ((e.metaKey && !e.shiftKey && !e.altKey && e.key === "Backspace") || (window.IS_WINDOWS && !e.shiftKey && !e.ctrlKey && !e.altKey && e.key === "Delete")) {
       e.preventDefault();
       await window.trashSelectedItems();
       return;
@@ -7619,24 +7620,24 @@ document.addEventListener("DOMContentLoaded", () => {
       await window.showOriginalForPath();
       return;
     }
-    if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === "r") {
+    if ((pMod && !e.shiftKey && !e.altKey && (!window.IS_WINDOWS ? !e.ctrlKey : true) && e.key.toLowerCase() === "r") || (window.IS_WINDOWS && e.key === "F5")) {
       e.preventDefault();
       await window.refreshAllOpenFolders({ manual: true });
       return;
     }
 
-    if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+    if (pMod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
       e.preventDefault();
       await undoLastOperation();
       return;
     }
-    if (e.metaKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+    if ((pMod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") || (window.IS_WINDOWS && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "y")) {
       e.preventDefault();
       await window.redoLastOperation();
       return;
     }
 
-    if (e.metaKey && e.altKey && e.key.toLowerCase() === "c") {
+    if (pMod && e.altKey && e.key.toLowerCase() === "c") {
       e.preventDefault();
       const activeC = getActiveCard();
       const targetText = AppState.selectedPaths.size > 0
@@ -7644,22 +7645,22 @@ document.addEventListener("DOMContentLoaded", () => {
         : (activeC ? activeC.path : "");
       if (targetText) {
         CanopyBridge.call("copyToClipboard", { text: targetText });
-        toast("Copied POSIX path(s)");
+        toast(window.IS_WINDOWS ? "Copied file path(s)" : "Copied POSIX path(s)");
       }
       return;
     }
 
-    if (e.metaKey && !e.altKey && e.key.toLowerCase() === "x") {
+    if (pMod && !e.altKey && e.key.toLowerCase() === "x") {
       e.preventDefault();
       window.cutSelectedFiles();
       return;
     }
-    if (e.metaKey && !e.altKey && e.key.toLowerCase() === "c") {
+    if (pMod && !e.altKey && e.key.toLowerCase() === "c") {
       e.preventDefault();
       window.copySelectedFiles();
       return;
     }
-    if (e.metaKey && e.key.toLowerCase() === "v") {
+    if (pMod && e.key.toLowerCase() === "v") {
       e.preventDefault();
       await window.pasteFromClipboard(null, e.altKey);
       return;
@@ -7730,7 +7731,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    if (e.metaKey && e.key.toLowerCase() === "a" && !e.ctrlKey && active) {
+    if (pMod && e.key.toLowerCase() === "a" && (!window.IS_WINDOWS ? !e.ctrlKey : true) && active) {
       e.preventDefault();
       AppState.selectedPaths.clear();
       (active.entries || []).forEach(x => AppState.selectedPaths.add(x.path));
@@ -7812,8 +7813,10 @@ window.runCanopySelfTest = async function() {
     assert(sbRect.width >= 14 && sbRect.height >= 14, `Sidebar drive SVG icons visible (${Math.round(sbRect.width)}x${Math.round(sbRect.height)}px)`);
 
     // Verify Finder Operations (Create, New File, Batch Rename, Compress ZIP, Extract ZIP, Compare, Trash)
-    const qaRoot = `/tmp/canopy_v2_qa_${Date.now()}`;
-    const mkRoot = await CanopyBridge.call("createFolder", { parentPath: "/tmp", name: qaRoot.split("/").pop() });
+    const tempParent = (AppState.tempDir || (window.IS_WINDOWS ? "C:/Windows/Temp" : "/tmp")).replace(/\/+$/, "");
+    const qaFolderName = `canopy_v2_qa_${Date.now()}`;
+    const mkRoot = await CanopyBridge.call("createFolder", { parentPath: tempParent, name: qaFolderName });
+    const qaRoot = (mkRoot && mkRoot.item && mkRoot.item.path) || `${tempParent}/${qaFolderName}`;
     assert(!!mkRoot.ok, "Created v2 QA sandbox");
 
     const f1 = await CanopyBridge.call("createNewFile", { parentPath: qaRoot, name: "take_a.txt", content: "hello canopy v2" });
@@ -7929,7 +7932,7 @@ window.runCanopySelfTest = async function() {
     assert(document.documentElement.getAttribute("data-font") === "avenir", "Match Theme Default restored Avenir Next on Canopy Aurora");
     closeModals();
 
-    const snapDir = "/tmp";
+    const snapDir = tempParent;
 
     // 1. Frosted Glassmorphism (Dark + Misty Highlands Wallpaper · SF Rounded)
     window.applyCanopyThemeChoice("glassmorphism", { mode: "dark" });
@@ -8260,15 +8263,23 @@ window.runCanopySelfTest = async function() {
       "Omni Instant Math, Storage Unit, 24fps SMPTE Timecode & Color Evaluator verified"
     );
 
-    const shRes = await CanopyBridge.call("omniSystemCommand", { commandId: "run_shell", argument: "sw_vers -productName" });
-    assert(!!shRes.ok && String(shRes.output || "").includes("macOS"), `Omni quick zsh shell runner verified (${String(shRes.output || "").trim()})`);
+    const shRes = await CanopyBridge.call("omniSystemCommand", {
+      commandId: "run_shell",
+      argument: window.IS_WINDOWS ? "cmd /c ver" : "sw_vers -productName"
+    });
+    assert(
+      !!shRes.ok && (window.IS_WINDOWS ? /windows/i.test(String(shRes.output || "")) : String(shRes.output || "").includes("macOS")),
+      `Omni quick shell runner verified (${String(shRes.output || "").trim()})`
+    );
 
     // Open ⌘K Omni Launcher WHILE INSIDE PULSE (Aurora Dark) & snapshot App Launcher + Right Inspector
-    await window.openOmniPalette("safari", "all");
+    const expectedAppQuery = window.IS_WINDOWS ? "notepad" : "safari";
+    const expectedAppMatch = window.IS_WINDOWS ? /notepad/i : /Safari/;
+    await window.openOmniPalette(expectedAppQuery, "all");
     await new Promise(r => setTimeout(r, 320));
     const omniRect = document.getElementById("search-results-panel").getBoundingClientRect();
     const pvText = document.getElementById("omni-preview-pane")?.innerText || "";
-    assert(omniRect.width >= 680 && pvText.includes("Safari"), `Omni 2-Column Split-Pane Deck visible inside Pulse (${Math.round(omniRect.width)}x${Math.round(omniRect.height)}px)`);
+    assert(omniRect.width >= 680 && expectedAppMatch.test(pvText), `Omni 2-Column Split-Pane Deck visible inside Pulse (${Math.round(omniRect.width)}x${Math.round(omniRect.height)}px)`);
     await CanopyBridge.call("takeSnapshot", { path: `${snapDir}/canopy_omni_apps_aurora.png` });
     document.getElementById("search-results-panel").classList.add("hidden");
 
@@ -8472,7 +8483,9 @@ window.runCanopySelfTest = async function() {
 
     await CanopyBridge.call("runFolderQuickCommand", {
       cwd: cbSrc,
-      command: "dd if=/dev/zero of=Master_Rush_64MB.mov bs=1048576 count=64 2>/dev/null && mkdir -p Plates && for i in $(seq 1 120); do printf 'CANOPY_PLATE_%03d_PAYLOAD' $i > Plates/Plate_$i.dpx; done"
+      command: window.IS_WINDOWS
+        ? "fsutil file createnew Master_Rush_64MB.mov 67108864 | Out-Null; New-Item -ItemType Directory -Force Plates | Out-Null; 1..120 | ForEach-Object { [IO.File]::WriteAllText(\"Plates/Plate_$_.dpx\", ('CANOPY_PLATE_{0:D3}_PAYLOAD' -f $_)) }"
+        : "dd if=/dev/zero of=Master_Rush_64MB.mov bs=1048576 count=64 2>/dev/null && mkdir -p Plates && for i in $(seq 1 120); do printf 'CANOPY_PLATE_%03d_PAYLOAD' $i > Plates/Plate_$i.dpx; done"
     });
 
     const tCopy0 = performance.now();
@@ -8499,7 +8512,7 @@ window.runCanopySelfTest = async function() {
       !!fastCopyRes.ok &&
       (fastCopyRes.items || []).length === 2 &&
       (dstPlatesList.entries || []).length === 120 &&
-      kernelElapsedMs < 250 &&
+      kernelElapsedMs < (window.IS_WINDOWS ? 3500 : 250) &&
       !!verifiedCopyRes.ok,
       `Feature #10a verified: 10× Kernel Copy cloned 64 MB Rush + 120-file directory in ${kernelElapsedMs} ms (roundtrip=${jsRoundtripMs} ms · engine='${fastCopyRes.engineLabel}' · cloned=${fastCopyRes.clonedCount} · ${fastCopyRes.speedMBps} MB/s) + SHA-256 verified batch`
     );
@@ -8802,7 +8815,9 @@ window.runCanopySelfTest = async function() {
     // Simulate external CLI / app writing File 1, waiting 15ms (inside the 50ms minNotifyGap!), then creating File 2 & overwriting File 1 WITHOUT calling refreshAffectedCards!
     await CanopyBridge.call("runFolderQuickCommand", {
       cwd: liveWatchDir,
-      command: "printf 'FIRST_V1' > Burst_A.txt && sleep 0.015 && printf 'SECOND_FILE' > Burst_B.txt && printf 'FIRST_V2_LONGER_PAYLOAD' > Burst_A.txt"
+      command: window.IS_WINDOWS
+        ? "[IO.File]::WriteAllText('Burst_A.txt','FIRST_V1'); Start-Sleep -Milliseconds 15; [IO.File]::WriteAllText('Burst_B.txt','SECOND_FILE'); [IO.File]::WriteAllText('Burst_A.txt','FIRST_V2_LONGER_PAYLOAD')"
+        : "printf 'FIRST_V1' > Burst_A.txt && sleep 0.015 && printf 'SECOND_FILE' > Burst_B.txt && printf 'FIRST_V2_LONGER_PAYLOAD' > Burst_A.txt"
     });
     // Wait up to 900ms for automatic live watcher (NO manual loadCardDirectory / refresh call!)
     let burstAutoDetected = false;

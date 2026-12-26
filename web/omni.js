@@ -6,6 +6,14 @@
   "use strict";
 
   const IS_STANDALONE = !!window.CANOPY_SPOTLIGHT_STANDALONE;
+  const IS_WIN = Boolean(
+    window.IS_WINDOWS ||
+    window.__CANOPY_PLATFORM__ === "windows" ||
+    /Win(32|64|dows)/i.test((navigator && (navigator.platform || navigator.userAgent)) || "")
+  );
+  const thumbUrl = (kind, query) => window.canopyThumbUrl
+    ? window.canopyThumbUrl(kind, query)
+    : (IS_WIN ? `http://canopy-thumb.localhost/${kind}?${query}` : `canopy-thumb://${kind}?${query}`);
 
   const esc = (s) => String(s ?? "")
     .replace(/&/g, "&amp;")
@@ -26,6 +34,11 @@
   function bridgeCall(action, args = {}) {
     if (window.CanopyBridge && typeof window.CanopyBridge.call === "function") {
       return window.CanopyBridge.call(action, args);
+    }
+    if (typeof window.__canopyInvoke === "function") {
+      return window.__canopyInvoke("canopy", { cmd: action, action, args }).then(raw => {
+        try { return typeof raw === "string" ? JSON.parse(raw) : (raw || {}); } catch (_) { return {}; }
+      });
     }
     if (window.webkit?.messageHandlers?.canopy) {
       return window.webkit.messageHandlers.canopy.postMessage({ action, args });
@@ -956,7 +969,13 @@
     /* --- A. SHELL COMMAND RUNNER ("> uptime", or Shell tab) --- */
     if (effectiveCat === "shell" || isShellPrefix) {
       const shellCmd = isShellPrefix ? q.slice(1).trim() : q;
-      const presets = [
+      const presets = IS_WIN ? [
+        { cmd: "Get-PSDrive -PSProvider FileSystem", desc: "Mounted Windows drives & capacity table" },
+        { cmd: "cmd /c ver", desc: "Windows build version & NT kernel" },
+        { cmd: "ipconfig", desc: "Network adapters, IPv4/IPv6 & DNS gateways" },
+        { cmd: "Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores", desc: "Processor model & core topology" },
+        { cmd: "Get-CimInstance Win32_Battery | Select-Object EstimatedChargeRemaining,BatteryStatus", desc: "Power source & battery state" }
+      ] : [
         { cmd: "df -h", desc: "Mounted disk & volume capacity table" },
         { cmd: "uptime", desc: "System uptime & kernel 1/5/15m load averages" },
         { cmd: "sw_vers && uname -m", desc: "macOS build version & Apple Silicon architecture" },
@@ -966,9 +985,11 @@
       if (shellCmd) {
         builtItems.push({
           type: "shell",
-          section: "Quick Zsh Runner",
+          section: IS_WIN ? "Quick PowerShell Runner" : "Quick Zsh Runner",
           title: `Run: ${shellCmd}`,
-          sub: "Executes locally via /bin/zsh (4.5s guard) · Output streams into preview pane",
+          sub: IS_WIN
+            ? "Executes locally via PowerShell (4.5s guard) · Output streams into preview pane"
+            : "Executes locally via /bin/zsh (4.5s guard) · Output streams into preview pane",
           badge: "↵ Run Shell",
           shellCmd,
           primaryVerb: "Run Command",
@@ -1384,12 +1405,15 @@
     if (it.type === "app" && it.app?.path) {
       return `
         <span class="omni-app-ico-wrap">
-          <img class="omni-app-ico" src="canopy-thumb://icon?path=${encodeURIComponent(it.app.path)}&size=64" alt="" loading="lazy" />
+          <img class="omni-app-ico" src="${thumbUrl("icon", `path=${encodeURIComponent(it.app.path)}&size=64`)}" alt="" loading="lazy" />
           ${it.app.isRunning ? `<span class="omni-running-dot" title="Running"></span>` : ""}
         </span>`;
     }
     if (it.type === "pane") {
-      return `<span class="omni-app-ico-wrap"><img class="omni-app-ico" src="canopy-thumb://icon?path=${encodeURIComponent("/System/Applications/System Settings.app")}&size=64" alt="" /></span>`;
+      if (IS_WIN) {
+        return `<span class="omni-vec-ico">${omniGlyph("toolbox")}</span>`;
+      }
+      return `<span class="omni-app-ico-wrap"><img class="omni-app-ico" src="${thumbUrl("icon", `path=${encodeURIComponent("/System/Applications/System Settings.app")}&size=64`)}" alt="" /></span>`;
     }
     if (it.type === "calc") {
       if (it.smart?.kind === "color") {
@@ -1545,7 +1569,7 @@
       pane.innerHTML = `
         <div class="omni-pv-card">
           <div class="omni-pv-app-hero">
-            <img class="omni-pv-app-icon" src="canopy-thumb://icon?path=${encodeURIComponent(a.path)}&size=128" alt="" />
+            <img class="omni-pv-app-icon" src="${thumbUrl("icon", `path=${encodeURIComponent(a.path)}&size=128`)}" alt="" />
             <div>
               <div class="omni-pv-kicker">${a.isRunning ? `● RUNNING · PID ${a.pid}` : esc(a.category || "APPLICATION")}</div>
               <div class="omni-pv-title">${esc(a.name)}</div>
@@ -1593,7 +1617,7 @@
         <div class="omni-pv-card">
           <div class="omni-pv-kicker">${f.isOnline ? esc(f.volumeName || "MOUNTED VOLUME") : `OFFLINE VAULT · ${esc(f.volumeName || "UNPLUGGED")}`}</div>
           ${canThumb
-            ? `<div class="omni-pv-media"><img src="canopy-thumb://ql?path=${encodeURIComponent(f.path)}&size=320" alt="" /></div>`
+            ? `<div class="omni-pv-media"><img src="${thumbUrl("ql", `path=${encodeURIComponent(f.path)}&size=320`)}" alt="" /></div>`
             : ""}
           <div class="omni-pv-title">${esc(f.name)}</div>
           <div class="omni-pv-table">
@@ -1840,14 +1864,15 @@
       bridgeCall("omniToggleSpotlight", { query: curVal });
     });
 
-    // Global ⌘K & ⇧⌥⌘V shortcut listener inside main window (works seamlessly in BOTH Studio & Pulse!)
+    // Global ⌘K / Ctrl+K & ⇧⌥⌘V / Ctrl+Alt+Shift+V shortcut listener inside main window
     if (!IS_STANDALONE) {
       window.addEventListener("keydown", (e) => {
-        if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === "k") {
+        const pMod = IS_WIN ? (e.ctrlKey || e.metaKey) : (e.metaKey && !e.ctrlKey);
+        if (pMod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
           e.preventDefault();
           e.stopPropagation();
           window.openOmniPalette();
-        } else if (e.metaKey && e.altKey && e.shiftKey && e.key.toLowerCase() === "v") {
+        } else if ((IS_WIN ? (e.ctrlKey || e.metaKey) : e.metaKey) && e.altKey && e.shiftKey && e.key.toLowerCase() === "v") {
           e.preventDefault();
           e.stopPropagation();
           window.openOmniPalette("", "clipboard");

@@ -1659,7 +1659,20 @@
       up: 620 + Math.cos(i * 0.24) * 260
     }));
 
+    const IS_WIN_MB = Boolean(window.__CANOPY_PLATFORM__ === "windows" || /Win(32|64|dows)/i.test((navigator && (navigator.platform || navigator.userAgent)) || ""));
+    const mbThumbUrl = (p) => IS_WIN_MB
+      ? `http://canopy-thumb.localhost/icon?path=${encodeURIComponent(p)}`
+      : `canopy-thumb://icon?path=${encodeURIComponent(p)}`;
+
     function callMenu(cmd, args = {}) {
+      if (typeof window.__canopyInvoke === "function") {
+        return window.__canopyInvoke("pulseMenu", { cmd, args }).then(raw => {
+          if (typeof raw === "string") {
+            try { return JSON.parse(raw); } catch (_) { return {}; }
+          }
+          return raw || {};
+        }).catch(() => ({}));
+      }
       if (!window.webkit?.messageHandlers?.pulseMenu) return Promise.resolve({});
       return window.webkit.messageHandlers.pulseMenu.postMessage({ cmd, args }).then(raw => {
         if (typeof raw === "string") {
@@ -2288,7 +2301,7 @@
           ${procs.map((p, idx) => {
             const pBytes = Number(p.memBytes ?? p.rssBytes) || 0;
             const pct = Math.max(8, Math.round((pBytes / maxRam) * 100));
-            const icoSrc = p.iconUrl || (p.appPath ? `canopy-thumb://icon?path=${encodeURIComponent(p.appPath)}` : "");
+            const icoSrc = p.iconUrl || (p.appPath ? mbThumbUrl(p.appPath) : "");
             return `
               <div class="proc-row" style="--fi:${idx + 3}">
                 ${icoSrc ? `<img class="proc-ico" src="${esc(icoSrc)}" alt="" />` : `<span class="proc-ico">⚙</span>`}
@@ -2339,7 +2352,7 @@
           <div class="sec-title" style="--fi:2"><span>Top Silicon Consumers</span></div>
           ${procs.map((p, idx) => {
             const pct = Math.max(6, Math.round(((Number(p.cpuPercent) || 0) / maxCpu) * 100));
-            const icoSrc = p.iconUrl || (p.appPath ? `canopy-thumb://icon?path=${encodeURIComponent(p.appPath)}` : "");
+            const icoSrc = p.iconUrl || (p.appPath ? mbThumbUrl(p.appPath) : "");
             return `
               <div class="proc-row" style="--fi:${idx + 3}">
                 ${icoSrc ? `<img class="proc-ico" src="${esc(icoSrc)}" alt="" />` : `<span class="proc-ico">⚙</span>`}

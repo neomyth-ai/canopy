@@ -505,6 +505,10 @@ html[data-theme="neobrutalism"] .sidebar-traffic-spacer {
   border-bottom: 2.5px solid var(--border-strong);
 }
 
+html[data-platform="windows"] .sidebar-traffic-spacer {
+  padding-left: 14px;
+}
+
 .brand-lockup {
   display: inline-flex;
   align-items: center;
@@ -852,6 +856,7 @@ html[data-theme="neobrutalism"] #toolbar {
 }
 
 body.sidebar-hidden #toolbar { padding-left: 78px; }
+html[data-platform="windows"] body.sidebar-hidden #toolbar { padding-left: 12px; }
 
 .tb-left {
   display: flex;
