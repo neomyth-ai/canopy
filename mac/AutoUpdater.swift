@@ -28,7 +28,7 @@ final class AutoUpdater: NSObject, URLSessionDownloadDelegate {
     var onEvent: (([String: Any]) -> Void)?
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.8.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.9.0"
     }
 
     func statusDict() -> [String: Any] {
@@ -126,8 +126,11 @@ final class AutoUpdater: NSObject, URLSessionDownloadDelegate {
             let body = ((json["body"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let assets = (json["assets"] as? [[String: Any]]) ?? []
 
-            // Prefer Canopy.app.zip for fastest atomic bundle swap; also support direct .dmg auto-extraction!
-            let zipAsset = assets.first { (($0["name"] as? String) ?? "").lowercased().hasSuffix(".zip") }
+            // Prefer Canopy.app.zip for fastest atomic macOS bundle swap (strictly excluding Windows portable .zip assets); also support direct .dmg auto-extraction!
+            let zipAsset = assets.first {
+                let n = (($0["name"] as? String) ?? "").lowercased()
+                return n.hasSuffix(".app.zip") || (n.hasSuffix(".zip") && !n.contains("windows") && !n.contains("win-"))
+            }
             let dmgAsset = assets.first { (($0["name"] as? String) ?? "").lowercased().hasSuffix(".dmg") }
             let chosen = zipAsset ?? dmgAsset
             let dlURL = chosen?["browser_download_url"] as? String

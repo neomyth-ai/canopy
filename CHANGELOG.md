@@ -4,6 +4,29 @@ All notable changes to **Canopy** (`github.com/neomyth-ai/canopy`) are documente
 
 ---
 
+## [v2.9.0] — 2026-12-26
+
+### Added
+- **Native Canopy for Windows 10 & Windows 11 (`x64` + `ARM64`):**
+  - Engineered a feather-light native **Rust + Win32 + Microsoft Edge WebView2** Windows application (`windows/`, `Canopy.exe` `~10.2 MB` on `x64` / `~8.9 MB` on `ARM64`, plus `~5.0 MB` modern Inno Setup installer `Canopy-Setup-2.9.0-Windows-x64.exe` and zero-install `x64` / `ARM64` Portable bundles).
+  - Shares a single `%LOCALAPPDATA%\Canopy\WebView2Data` runtime context across the **Spatial Studio & Canopy Pulse Main Window**, **Windows System Tray Companion HUD**, and **Global `Alt+Space` Omni Launcher** with zero Electron or Node.js dependencies.
+  - Added synchronous `CONSOLE`-subsystem companion binary **`canopy-cli.exe`** (`bin\canopy.exe` on `PATH`) for blocking PowerShell, `cmd.exe`, and `--mcp` stdio piping without flashing a console window when launching `Canopy.exe`.
+- **Hardware EcoQoS Battery, Low-RAM & `0.0%` Idle CPU Engine on Windows:**
+  - Permanently pins background SQLite FTS5 indexing, `ReadDirectoryChangesW` watcher, and storage-telemetry threads to Win32 **EcoQoS Efficiency Mode** (`SetProcessInformation` `ProcessPowerThrottling` `PROCESS_POWER_THROTTLING_EXECUTION_SPEED`), routing background I/O onto efficiency cores.
+  - Dynamically engages EcoQoS and trims WebView2 / Win32 working-set pages (`K32EmptyWorkingSet`) whenever Canopy loses focus or minimizes to the system tray, throttles background indexing on DC battery / Windows Energy Saver (`GetSystemPowerStatus`), and blocks `0` ms at idle via `ControlFlow::Wait` (`0.0%` verified quiescent idle CPU, `~32 MB` headless working set).
+- **Full Windows Feature Parity (`Studio` · `Pulse` · `Omni` · `AI Agent Hub`):**
+  - **Spatial Studio & Power Engine:** Dynamic SVG Orthogonal-Contour Spatial Groups (`Alt+Ctrl+G`), Lock-in-Spot (`Shift+Ctrl+L`), Unified 60-step Spatial + Disk `Ctrl+Z` / `Ctrl+Y` Undo/Redo with native **Windows `$Recycle.Bin` (`$I` / `$R` metadata parsing + `TrashHold` hardlink staging) Put-Back restoration**, 6-lane parallel verified SSD copy engine (`600+ MB/s`) with rotational HDD serial fallback (`STORAGE_SEEK_PENALTY_DESCRIPTOR`), inline `.zip` / `.tar` virtual archive browsing, Windows Restart Manager (`RmStartSession`) file-lock inspector, and `\\?\` extended long-path (`> 260` chars) support.
+  - **Zero-Hydration Windows Cloud Files Shield:** Inspects `FILE_ATTRIBUTE_OFFLINE`, `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`, and `FILE_ATTRIBUTE_RECALL_ON_OPEN` across OneDrive, Google Drive, iCloud Drive, and Dropbox without hydrating `0 B` cloud-only stubs.
+  - **Canopy Pulse, Global `Alt+Space` Omni & AI Agent Hub:** Live CPU/RAM/Volume/Space-Map telemetry, Registry `Uninstall` App Inspector, Start Menu `.lnk` + Windows Settings (`ms-settings:`) launcher, 15-tool `--mcp` / `--cli` / `127.0.0.1:47831` OpenAPI 3.1 bridge, and 1-click silent in-app Windows OTA auto-updates (`/VERYSILENT`).
+- **Multi-Environment & Live WebView2 Automated CI Pipeline (`.github/workflows/windows-ci.yml`):**
+  - Automated GitHub Actions verification building `x64` + `ARM64` binaries and executing `16/16` destructive safety & Recycle Bin Put-Back checks, `12/12` multi-environment & EcoQoS/RAM/CPU efficiency checks (NTFS, `subst` multi-drive unplug Offline Vault FTS5 search, `0 B` cloud stubs, Unicode/Telugu/emoji filenames, `> 260`-char paths, `.zip` VFS, `C:\Windows\System32` guard), `80/80` live Edge WebView2 GUI `--selftest` assertions (`0` UI overlaps at `1480×920` and `840×580`), and silent installer verification.
+
+### Fixed
+- **Cross-Platform OTA Asset Filtering (`mac/AutoUpdater.swift` & `windows/src/updater.rs`):**
+  - Isolated macOS OTA `.app.zip` / `.dmg` asset selection from Windows `.exe` / `Windows-*-Portable.zip` release assets so 1-click in-app updates pick the exact platform and architecture binary on both OSes.
+
+---
+
 ## [v2.8.1] — 2026-12-22
 
 ### Added

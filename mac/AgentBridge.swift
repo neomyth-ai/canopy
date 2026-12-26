@@ -26,7 +26,7 @@ final class CanopyAgentCore {
     }
 
     var appVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.8.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.9.0"
     }
 
     var executablePath: String {

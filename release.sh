@@ -7,10 +7,10 @@ set -euo pipefail
 #
 # Usage:
 #   ./release.sh                 # Build DMG + OTA Auto-Update ZIP locally
-#   ./release.sh v2.8.1 --push   # Build + publish GitHub Release via gh CLI (notifies all users in-app!)
+#   ./release.sh v2.9.0 --push   # Build + publish GitHub Release via gh CLI (macOS + staged Windows packages)
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-RAW_TAG="${1:-v2.8.1}"
+RAW_TAG="${1:-v2.9.0}"
 VER="${RAW_TAG#v}"
 DO_PUSH="${2:-}"
 
@@ -24,7 +24,16 @@ if [ "$DO_PUSH" = "--push" ]; then
     echo "Error: gh CLI not found."
     exit 1
   fi
-  ASSETS=("$ROOT/build/Canopy-${VER}.dmg" "$ROOT/build/Canopy.app.zip")
+  # Keep Canopy.app.zip first so older v2.8.x macOS OTA updaters always match the macOS bundle first
+  ASSETS=("$ROOT/build/Canopy.app.zip" "$ROOT/build/Canopy-${VER}.dmg")
+  for win_pkg in \
+    "$ROOT/build/win_release/Canopy-Setup-${VER}-Windows-x64.exe" \
+    "$ROOT/build/win_release/Canopy-${VER}-Windows-x64-Portable.zip" \
+    "$ROOT/build/win_release/Canopy-${VER}-Windows-arm64-Portable.zip"; do
+    if [ -f "$win_pkg" ]; then
+      ASSETS+=("$win_pkg")
+    fi
+  done
   if [ -f "$ROOT/promo_ad/Canopy_Everyday_Ad_60s_1080p.mp4" ]; then
     ASSETS+=("$ROOT/promo_ad/Canopy_Everyday_Ad_60s_1080p.mp4")
   fi
