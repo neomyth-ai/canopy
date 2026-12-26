@@ -488,25 +488,43 @@ pub fn move_single_to_recycle_or_hold(raw_path: &str) -> Result<String, String> 
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0);
 
-    // Check if `<Drive>:\$Recycle.Bin` exists on this drive (not present on `subst` virtual drives or SMB shares)
-    let drive_rb = to_os_path_buf(&format!("{}$Recycle.Bin", drive_root_of(&orig_norm)));
-    if drive_rb.exists() {
-        let win_str = to_win_backslash(&orig_norm);
-        if sh_recycle_single(&win_str) {
-            if let Some(r_path) = locate_recycled_r_path(&orig_norm, before_ts) {
-                return Ok(r_path);
-            }
-            return Ok(String::new());
-        }
-    }
-
-    // Reversible fallback hold (`subst` drives, network mounts, or locked Recycle Bin SID)
     let hold_dir = canopy_trash_hold_dir();
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let hold_target = hold_dir.join(format!("{}_{}", stamp, file_name_of(&orig_norm)));
+
+    // Check if `<Drive>:\$Recycle.Bin` exists on this drive (not present on `subst` virtual drives or SMB shares).
+    // Stage a reversible safety snapshot first so even if Windows Server policy (`NukeOnDelete=1`) bypasses `$Recycle.Bin`,
+    // zero data is ever lost and `Ctrl+Z` / `canopy_undo_redo` still puts the item back 1:1!
+    let drive_rb = to_os_path_buf(&format!("{}$Recycle.Bin", drive_root_of(&orig_norm)));
+    if drive_rb.exists() {
+        let staged = if orig_pb.is_file() {
+            fs::hard_link(&orig_pb, &hold_target)
+                .or_else(|_| fs::copy(&orig_pb, &hold_target).map(|_| ()))
+                .is_ok()
+        } else {
+            copy_tree_recursive(&orig_pb, &hold_target).is_ok()
+        };
+        let win_str = to_win_backslash(&orig_norm);
+        if sh_recycle_single(&win_str) {
+            if let Some(r_path) = locate_recycled_r_path(&orig_norm, before_ts) {
+                if staged {
+                    let _ = remove_path_any(&hold_target);
+                }
+                return Ok(r_path);
+            }
+            if staged && hold_target.exists() {
+                return Ok(norm_path_buf(&hold_target));
+            }
+            return Ok(String::new());
+        } else if staged {
+            let _ = remove_path_any(&hold_target);
+        }
+    }
+
+    // Reversible fallback hold (`subst` drives, network mounts, or locked Recycle Bin SID)
     move_or_copy_delete(&orig_pb, &hold_target)
         .map_err(|e| format!("Could not move '{}' to Recycle Bin: {}", file_name_of(&orig_norm), e))?;
     Ok(norm_path_buf(&hold_target))

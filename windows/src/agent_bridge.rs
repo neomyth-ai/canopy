@@ -93,6 +93,19 @@ pub static AGENT_CORE: Lazy<AgentCore> = Lazy::new(|| {
 });
 
 impl AgentCore {
+    pub fn cli_or_gui_executable_path(&self) -> String {
+        if let Ok(cur) = std::env::current_exe() {
+            if let Some(dir) = cur.parent() {
+                let cli_cand = dir.join("canopy-cli.exe");
+                if cli_cand.is_file() {
+                    return norm_path_buf(&cli_cand);
+                }
+            }
+            return norm_path_buf(&cur);
+        }
+        "Canopy.exe".to_string()
+    }
+
     pub fn executable_path(&self) -> String {
         std::env::current_exe()
             .map(|pb| norm_path_buf(&pb))
@@ -933,7 +946,7 @@ impl AgentCore {
     }
 
     pub fn hub_status_payload(&self) -> Value {
-        let exe_win = to_win_backslash(&self.executable_path());
+        let exe_win = to_win_backslash(&self.cli_or_gui_executable_path());
         let port = self.http_port.lock().map(|g| *g).unwrap_or(0);
         let key = if self.is_test_build { "canopy-test" } else { "canopy" };
 
@@ -1023,7 +1036,7 @@ pub fn install_cli_wrapper() -> Value {
     if let Some(p) = cmd_pb.parent() {
         let _ = fs::create_dir_all(p);
     }
-    let exe_win = to_win_backslash(&AGENT_CORE.executable_path());
+    let exe_win = to_win_backslash(&AGENT_CORE.cli_or_gui_executable_path());
     let script = format!("@echo off\r\n\"{}\" --cli %*\r\n", exe_win);
     match fs::write(&cmd_pb, script) {
         Ok(_) => {
@@ -1066,7 +1079,7 @@ pub fn connect_mcp_json_config(target: &str) -> Value {
         root = json!({});
     }
     let key = if AGENT_CORE.is_test_build { "canopy-test" } else { "canopy" };
-    let exe_win = to_win_backslash(&AGENT_CORE.executable_path());
+    let exe_win = to_win_backslash(&AGENT_CORE.cli_or_gui_executable_path());
     if let Some(obj) = root.as_object_mut() {
         let servers = obj.entry("mcpServers").or_insert_with(|| json!({}));
         if let Some(s_obj) = servers.as_object_mut() {
@@ -1437,74 +1450,109 @@ pub fn run_cli_or_mcp_and_exit(raw_args: &[String]) -> ! {
     }
 }
 
+fn dispatch_mcp_json_msg(msg: &Value, stdout: &mut std::io::Stdout, framed: bool) {
+    let method = msg.get("method").and_then(|x| x.as_str()).unwrap_or("");
+    let id_opt = msg.get("id").cloned();
+
+    let resp_opt = match method {
+        "initialize" => id_opt.map(|id| {
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": { "tools": {} },
+                    "serverInfo": { "name": "canopy-windows", "version": APP_VERSION }
+                }
+            })
+        }),
+        "tools/list" => id_opt.map(|id| {
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": { "tools": AgentCore::tool_definitions() }
+            })
+        }),
+        "tools/call" => id_opt.map(|id| {
+            let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
+            let tname = params.get("name").and_then(|x| x.as_str()).unwrap_or("");
+            let targs = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let res = AGENT_CORE.execute_tool(tname, &targs, "mcp", true, None);
+            let is_err = res.get("ok").and_then(|x| x.as_bool()) == Some(false);
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "isError": is_err,
+                    "content": [{
+                        "type": "text",
+                        "text": serde_json::to_string_pretty(&res).unwrap_or_else(|_| "{}".into())
+                    }]
+                }
+            })
+        }),
+        "ping" => id_opt.map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": {} })),
+        _ => id_opt.map(|id| {
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": { "code": -32601, "message": format!("Method not found: {}", method) }
+            })
+        }),
+    };
+
+    if let Some(resp) = resp_opt {
+        if let Ok(line_out) = serde_json::to_string(&resp) {
+            if framed {
+                let _ = write!(stdout, "Content-Length: {}\r\n\r\n{}", line_out.len(), line_out);
+            } else {
+                let _ = writeln!(stdout, "{}", line_out);
+            }
+            let _ = stdout.flush();
+        }
+    }
+}
+
 fn run_mcp_stdio_loop() {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
-    let reader = BufReader::new(stdin.lock());
+    let mut reader = BufReader::new(stdin.lock());
+    let mut line = String::new();
 
-    for line in reader.lines().flatten() {
-        let trimmed = line.trim();
+    loop {
+        line.clear();
+        let Ok(n) = reader.read_line(&mut line) else {
+            break;
+        };
+        if n == 0 {
+            break;
+        }
+        // Strip optional UTF-8 BOM (`\u{feff}`) emitted by Windows PowerShell pipelines
+        let trimmed = line.trim().trim_start_matches('\u{feff}').trim();
         if trimmed.is_empty() {
             continue;
         }
-        let Ok(msg) = serde_json::from_str::<Value>(trimmed) else {
-            continue;
-        };
-        let method = msg.get("method").and_then(|x| x.as_str()).unwrap_or("");
-        let id_opt = msg.get("id").cloned();
-
-        let resp_opt = match method {
-            "initialize" => id_opt.map(|id| {
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": {
-                        "protocolVersion": "2024-11-05",
-                        "capabilities": { "tools": {} },
-                        "serverInfo": { "name": "canopy-windows", "version": APP_VERSION }
-                    }
-                })
-            }),
-            "tools/list" => id_opt.map(|id| {
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": { "tools": AgentCore::tool_definitions() }
-                })
-            }),
-            "tools/call" => id_opt.map(|id| {
-                let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
-                let tname = params.get("name").and_then(|x| x.as_str()).unwrap_or("");
-                let targs = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-                let res = AGENT_CORE.execute_tool(tname, &targs, "mcp", true, None);
-                let is_err = res.get("ok").and_then(|x| x.as_bool()) == Some(false);
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": {
-                        "isError": is_err,
-                        "content": [{
-                            "type": "text",
-                            "text": serde_json::to_string_pretty(&res).unwrap_or_else(|_| "{}".into())
-                        }]
-                    }
-                })
-            }),
-            "ping" => id_opt.map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": {} })),
-            _ => id_opt.map(|id| {
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "error": { "code": -32601, "message": format!("Method not found: {}", method) }
-                })
-            }),
-        };
-
-        if let Some(resp) = resp_opt {
-            if let Ok(line_out) = serde_json::to_string(&resp) {
-                let _ = writeln!(stdout, "{}", line_out);
-                let _ = stdout.flush();
+        if let Some(rest) = trimmed.to_ascii_lowercase().strip_prefix("content-length:") {
+            let len = rest.trim().parse::<usize>().unwrap_or(0);
+            // Consume remaining header lines up to blank `\r\n`
+            loop {
+                let mut hdr = String::new();
+                if reader.read_line(&mut hdr).unwrap_or(0) == 0 || hdr.trim().is_empty() {
+                    break;
+                }
             }
+            if len > 0 && len <= 16 * 1024 * 1024 {
+                let mut body = vec![0u8; len];
+                if reader.read_exact(&mut body).is_ok() {
+                    if let Ok(msg) = serde_json::from_slice::<Value>(&body) {
+                        dispatch_mcp_json_msg(&msg, &mut stdout, true);
+                    }
+                }
+            }
+            continue;
+        }
+        if let Ok(msg) = serde_json::from_str::<Value>(trimmed) {
+            dispatch_mcp_json_msg(&msg, &mut stdout, false);
         }
     }
 }

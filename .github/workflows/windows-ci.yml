@@ -31,6 +31,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "windows -> target"
+          cache-on-failure: true
 
       - name: Build Native Canopy.exe (x86_64-pc-windows-msvc Release)
         working-directory: windows
@@ -53,8 +54,8 @@ jobs:
       - name: Verify Headless CLI & Model Context Protocol (--mcp) Server
         shell: pwsh
         run: |
-          $exe = "windows\target\x86_64-pc-windows-msvc\release\Canopy.exe"
-          $verJson = & $exe --cli version | Out-String
+          $cli = "windows\target\x86_64-pc-windows-msvc\release\canopy-cli.exe"
+          $verJson = & $cli version | Out-String
           Write-Host $verJson
           $verObj = $verJson | ConvertFrom-Json
           if (-not $verObj.ok -or $verObj.platform -ne "windows") {
@@ -65,10 +66,11 @@ jobs:
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
             '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
           ) -join "`n"
-          $mcpOut = $mcpInput | & $exe --mcp
-          $lines = @($mcpOut -split "`r?`n" | Where-Object { $_.Trim() -ne "" })
+          $mcpRaw = $mcpInput | & $cli --mcp | Out-String
+          Write-Host "MCP output:`n$mcpRaw"
+          $lines = @($mcpRaw -split "`r?`n" | Where-Object { $_.Trim() -ne "" })
           if ($lines.Count -lt 2) {
-            throw "MCP stdio server did not return 2 responses"
+            throw "MCP stdio server did not return 2 responses (got $($lines.Count))"
           }
           $toolsResp = $lines[1] | ConvertFrom-Json
           $toolCount = $toolsResp.result.tools.Count
@@ -80,8 +82,8 @@ jobs:
       - name: "Suite 1: 16/16 Destructive Safety & Recycle Bin Put-Back Undo"
         shell: pwsh
         run: |
-          $exe = "windows\target\x86_64-pc-windows-msvc\release\Canopy.exe"
-          $raw = & $exe --cli test-safety | Out-String
+          $cli = "windows\target\x86_64-pc-windows-msvc\release\canopy-cli.exe"
+          $raw = & $cli test-safety | Out-String
           Write-Host $raw
           $res = $raw | ConvertFrom-Json
           if (-not $res.ok -or $res.passedCount -lt 16) {
@@ -92,8 +94,8 @@ jobs:
       - name: "Suite 2: 12/12 Multi-Environment Matrix, EcoQoS, Low RAM & Zero-Drain Idle CPU"
         shell: pwsh
         run: |
-          $exe = "windows\target\x86_64-pc-windows-msvc\release\Canopy.exe"
-          $raw = & $exe --cli test-environments | Out-String
+          $cli = "windows\target\x86_64-pc-windows-msvc\release\canopy-cli.exe"
+          $raw = & $cli test-environments | Out-String
           Write-Host $raw
           $res = $raw | ConvertFrom-Json
           if (-not $res.ok -or $res.passedCount -lt 12) {
@@ -157,7 +159,7 @@ jobs:
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
           }
-          & $iscc "/DMyAppVersion=$ver" "/DMyAppArch=x64" "/DMyBinaryDir=target\x86_64-pc-windows-msvc\release" "windows\installer\canopy.iss"
+          & $iscc "/DAppVersion=$ver" "/DAppArch=x64" "/DBinaryDir=target\x86_64-pc-windows-msvc\release" "windows\installer\canopy.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
 
           # Package Portable x64 & ARM64 ZIPs
@@ -169,6 +171,7 @@ jobs:
             if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
             New-Item -ItemType Directory -Force -Path $stage | Out-Null
             Copy-Item "windows\target\$($pair.Triple)\release\Canopy.exe" -Destination $stage
+            Copy-Item "windows\target\$($pair.Triple)\release\canopy-cli.exe" -Destination $stage
             Copy-Item "README.md", "LICENSE", "CHANGELOG.md" -Destination $stage -ErrorAction SilentlyContinue
             $zipOut = Join-Path (Resolve-Path "build").Path "Canopy-$ver-Windows-$($pair.Arch)-Portable.zip"
             if (Test-Path $zipOut) { Remove-Item -Force $zipOut }
@@ -188,10 +191,11 @@ jobs:
             throw "Silent installer exited with code $($p.ExitCode)"
           }
           $installedExe = Join-Path $installDir "Canopy.exe"
-          if (-not (Test-Path $installedExe)) {
-            throw "Installed Canopy.exe not found at $installedExe"
+          $installedCli = Join-Path $installDir "canopy-cli.exe"
+          if (-not (Test-Path $installedExe) -or -not (Test-Path $installedCli)) {
+            throw "Installed Canopy.exe / canopy-cli.exe not found at $installDir"
           }
-          $stRaw = & $installedExe --cli status | Out-String
+          $stRaw = & $installedCli status | Out-String
           Write-Host $stRaw
           $st = $stRaw | ConvertFrom-Json
           if (-not $st.ok) { throw "Installed Canopy.exe --cli status failed" }

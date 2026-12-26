@@ -10,6 +10,10 @@ license = "MIT"
 name = "Canopy"
 path = "src/main.rs"
 
+[[bin]]
+name = "canopy-cli"
+path = "src/bin/canopy_cli.rs"
+
 [features]
 default = ["bundled-sqlite"]
 bundled-sqlite = ["rusqlite/bundled"]

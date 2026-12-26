@@ -7,6 +7,9 @@
 #ifndef AppArch
   #define AppArch "x64"
 #endif
+#ifndef BinaryDir
+  #define BinaryDir "target\x86_64-pc-windows-msvc\release"
+#endif
 
 [Setup]
 AppId={{8E9D41B2-5A4C-4B28-9E27-7A3F1C50D942}
@@ -41,7 +44,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "addtopath"; Description: "Add 'canopy' CLI & AI Agent MCP command to user PATH"; GroupDescription: "Developer & AI Agent Integration:"
 
 [Files]
-Source: "..\target\release\Canopy.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\{#BinaryDir}\Canopy.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\{#BinaryDir}\canopy-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\{#BinaryDir}\canopy-cli.exe"; DestDir: "{app}\bin"; DestName: "canopy.exe"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
